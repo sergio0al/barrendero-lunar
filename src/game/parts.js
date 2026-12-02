@@ -1,14 +1,14 @@
-// Piezas perdidas por la Luna. Con las 8 se construye la Supernave en el hangar secreto de la base.
-// zone = mini-zona; fx, fy = posición dentro de ella (0..1)
+// Piezas de la Supernave: están al fondo de las cuevas ocultas (2 en cada una, ver cave.js).
+// Con las 8 se construye la Supernave en el hangar secreto de la base.
 export const PARTS = [
-  { id: 'engine', name: 'Motor de fusión', zone: 2, fx: 0.3, fy: 0.6 },
-  { id: 'wingL', name: 'Ala izquierda', zone: 40, fx: 0.7, fy: 0.25 },
-  { id: 'wingR', name: 'Ala derecha', zone: 69, fx: 0.2, fy: 0.8 },
-  { id: 'cockpit', name: 'Cabina', zone: 94, fx: 0.85, fy: 0.5 },
-  { id: 'shield', name: 'Generador de escudo', zone: 141, fx: 0.4, fy: 0.3 },
-  { id: 'thruster', name: 'Propulsor', zone: 163, fx: 0.6, fy: 0.7 },
-  { id: 'core', name: 'Núcleo de antimateria', zone: 196, fx: 0.15, fy: 0.4 },
-  { id: 'antenna', name: 'Antena cuántica', zone: 222, fx: 0.5, fy: 0.5 },
+  { id: 'engine', name: 'Motor de fusión' },
+  { id: 'wingL', name: 'Ala izquierda' },
+  { id: 'wingR', name: 'Ala derecha' },
+  { id: 'cockpit', name: 'Cabina' },
+  { id: 'shield', name: 'Generador de escudo' },
+  { id: 'thruster', name: 'Propulsor' },
+  { id: 'core', name: 'Núcleo de antimateria' },
+  { id: 'antenna', name: 'Antena cuántica' },
 ]
 
 const circle = (g, x, y, r) => { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2) }

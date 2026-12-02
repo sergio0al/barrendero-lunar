@@ -67,6 +67,7 @@ export default function App() {
       buffs: { ...(e?.buffs ?? {}) },
       cap: e?.capacity() ?? 0,
       parts: [...(store.current.parts ?? [])],
+      caves: [...(store.current.caves ?? [])],
     })
   }
 

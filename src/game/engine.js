@@ -9,6 +9,7 @@ import { SUPER, brushOffset, drawVehicle, vehicle } from './vehicles'
 import { ENTRY, ROOMS, canWalk, drawInteriorDynamic, isExit, padAt, renderInterior } from './interior'
 import { ALIEN_R, MAX_HP, alienHp, drawAlien, drawBullet, drawCrystal, drawWeapon, weapon } from './aliens'
 import { PARTS, drawPart } from './parts'
+import { CAVES, MOUTH_R, caveWalk, drawCaveMouth, generateCave, renderCave } from './cave'
 import { BODY_R, drawPlayer } from './player'
 import { EVENT_GAP, EVENT_TTL, FIRST_EVENT, drawGift, kindById, pickKind } from './events'
 
@@ -60,6 +61,11 @@ export class Engine {
     this.regenWait = 0
     this.hurtFlash = 0
     this.sellFloat = 0
+    this.cave = null // plano de la cueva en la que estás
+    this.caveMap = null // dibujo de esa cueva
+    this.dark = null // lienzo de oscuridad (cuevas)
+    this.prompt = null // aviso "pulsa E" que se muestra encima del barrendero
+    this.ePressed = false
     this.selling = false
     this.shake = 0
     this.autoTimer = 0
@@ -73,6 +79,9 @@ export class Engine {
     if (this.s.hp === undefined) this.s.hp = MAX_HP
     if (!this.s.parts) this.s.parts = []
     if (!this.s.scene) this.s.scene = 'moon'
+    if (!this.s.caves) this.s.caves = [] // cuevas descubiertas
+    if (!this.s.caveLoot) this.s.caveLoot = [] // cristales de cueva ya recogidos
+    if (this.s.scene === 'cave') this.loadCave(this.s.cave)
     this.resize()
   }
 
@@ -320,6 +329,10 @@ export class Engine {
 
   // Teclado: WASD o flechas
   onKey(e, down) {
+    if (e.key.toLowerCase() === 'e') {
+      if (down) this.ePressed = true
+      return
+    }
     const k = { w: 'up', arrowup: 'up', s: 'down', arrowdown: 'down', a: 'left', arrowleft: 'left', d: 'right', arrowright: 'right', ' ': 'fire' }[e.key.toLowerCase()]
     if (!k) return
     if (e.key.startsWith('Arrow') || e.key === ' ') e.preventDefault()
@@ -329,6 +342,7 @@ export class Engine {
 
   walk(dt) {
     if (this.s.scene === 'base') return this.walkInterior(dt)
+    if (this.s.scene === 'cave') return this.walkCave(dt)
     const K = this.keys
     const p = this.pl
     const dx = (K.has('right') ? 1 : 0) - (K.has('left') ? 1 : 0)
@@ -562,15 +576,110 @@ export class Engine {
       }
     }
     this.crystals = this.crystals.filter((c) => !c.taken && this.dist(c.x, c.y) < 2200)
-    // piezas de la supernave
-    for (const pt of PARTS) {
-      if (s.parts.includes(pt.id)) continue
-      const x = zoneX(pt.zone) + pt.fx * ZW, y = zoneY(pt.zone) + pt.fy * ZH
-      if (this.dist(x, y) < 34) {
-        s.parts.push(pt.id)
+  }
+
+  // ---------- cuevas ----------
+  caveXY(c) {
+    return [zoneX(c.zone) + c.fx * ZW, zoneY(c.zone) + c.fy * ZH]
+  }
+
+  // En la Luna: descubrir bocas de cueva al barrer y avisar si estás encima
+  checkCaves() {
+    const s = this.s
+    this.prompt = null
+    CAVES.forEach((c, i) => {
+      const [x, y] = this.caveXY(c)
+      if (!s.caves.includes(i)) {
+        const z = this.zones.get(c.zone)
+        const clean = this.isDone(c.zone) || (z && this.dustAround(z.dust, c.fx * ZW, c.fy * ZH, MOUTH_R * 0.8) < 0.35)
+        if (!clean) return
+        s.caves.push(i)
+        this.notices.push('¡Has descubierto la boca de una cueva!')
+      }
+      if (this.dist(x, y) < MOUTH_R) {
+        const light = this.vehicle().light || 0
+        this.prompt = light ? { text: 'Pulsa E para entrar en la cueva', ok: true, cave: i } : { text: 'Está oscuro: necesitas una nave con luz (Aerodeslizador o mejor)', ok: false }
+      }
+    })
+  }
+
+  loadCave(i) {
+    const c = CAVES[i]
+    this.cave = generateCave(c.seed)
+    this.caveMap = renderCave(this.cave, moon(this.s.moon), c.seed)
+  }
+
+  enterCave(i) {
+    const s = this.s
+    s.scene = 'cave'
+    s.cave = i
+    this.loadCave(i)
+    s.cx = this.cave.start.x
+    s.cy = this.cave.start.y + 40
+    this.pl.a = Math.PI / 2
+    this.aliens = []
+    this.bullets = []
+    this.tip = this.brush = null
+  }
+
+  exitCave() {
+    const s = this.s
+    const [x, y] = this.caveXY(CAVES[s.cave])
+    s.scene = 'moon'
+    s.px = x
+    s.py = y + MOUTH_R * 1.6
+    s.sector = zoneAt(s.px, s.py)
+    this.pl.a = Math.PI / 2
+    this.cave = this.caveMap = null
+    this.tip = this.brush = null
+  }
+
+  // Dentro de la cueva vas en tu nave (más despacio) y las paredes bloquean
+  walkCave(dt) {
+    const K = this.keys
+    const p = this.pl
+    const s = this.s
+    const cv = this.cave
+    const dx = (K.has('right') ? 1 : 0) - (K.has('left') ? 1 : 0)
+    const dy = (K.has('down') ? 1 : 0) - (K.has('up') ? 1 : 0)
+    p.moving = !this.paused && !!(dx || dy)
+    if (p.moving) {
+      let d = Math.atan2(dy, dx) - p.a
+      d = Math.atan2(Math.sin(d), Math.cos(d))
+      p.a += Math.max(-10 * dt, Math.min(10 * dt, d))
+      const len = Math.hypot(dx, dy)
+      const v = Math.min(380, this.vehicle().v * 0.5) * dt
+      const nx = s.cx + (dx / len) * v, ny = s.cy + (dy / len) * v
+      if (caveWalk(cv, nx, ny)) { s.cx = nx; s.cy = ny }
+      else if (caveWalk(cv, nx, s.cy)) s.cx = nx
+      else if (caveWalk(cv, s.cx, ny)) s.cy = ny
+    }
+    // piezas al fondo y cristales de los ramales
+    const c = CAVES[s.cave]
+    c.parts.forEach((id, k) => {
+      if (s.parts.includes(id)) return
+      const [x, y] = this.partSpot(k)
+      if (Math.hypot(s.cx - x, s.cy - y) < 38) {
+        s.parts.push(id)
+        const pt = PARTS.find((q) => q.id === id)
         this.notices.push(`¡Pieza encontrada: ${pt.name}! (${s.parts.length}/${PARTS.length})`)
       }
-    }
+    })
+    cv.loot.forEach((l, k) => {
+      const key = `${s.cave}-${k}`
+      if (s.caveLoot.includes(key) || Math.hypot(s.cx - l.x, s.cy - l.y) > 34) return
+      s.caveLoot.push(key)
+      const coins = Math.max(100, Math.round(this.capacity() * this.price() * 3))
+      s.coins += coins
+      this.floats.push({ cave: true, x: l.x, y: l.y - 20, t: 0, text: `+${coins}` })
+    })
+    this.prompt = Math.hypot(s.cx - cv.start.x, s.cy - cv.start.y) < 80 ? { text: 'Pulsa E para salir de la cueva', ok: true } : null
+  }
+
+  // Dónde está la pieza k en la sala del fondo de la cueva actual
+  partSpot(k) {
+    const e = this.cave.end
+    return [e.x + (k ? 50 : -50), e.y]
   }
 
   // ---------- eventos ----------
@@ -779,6 +888,16 @@ export class Engine {
   update(dt) {
     const s = this.s
     this.walk(dt)
+    if (s.scene === 'moon') this.checkCaves()
+    else if (s.scene === 'base') this.prompt = null
+    if (this.ePressed) {
+      this.ePressed = false
+      if (!this.paused && this.prompt?.ok) {
+        if (s.scene === 'moon') this.enterCave(this.prompt.cave)
+        else if (s.scene === 'cave') this.exitCave()
+        this.prompt = null
+      }
+    }
     this.manageTimer -= dt
     if (this.manageTimer <= 0) { this.manageTimer = 1; this.manageZones() }
     this.zoneTimer -= dt
@@ -837,6 +956,7 @@ export class Engine {
       z.floor.width = ZW
       z.floor.height = ZH
       renderRock(z.floor.getContext('2d'), ZW, ZH, P, t.i * 977 + this.s.moon * 31 + 1)
+      for (const c of CAVES) if (c.zone === t.i) drawCaveMouth(z.floor.getContext('2d'), c.fx * ZW, c.fy * ZH, P)
     }
     if (!z.small) {
       z.small = document.createElement('canvas')
@@ -920,18 +1040,17 @@ export class Engine {
     g.fillText(label, tx, ty + 4)
   }
 
-  // Flecha morada hacia la pieza perdida más cercana (si está a menos de ~2 mini-zonas)
-  drawPartRadar(g) {
-    let best = null, bd = 2600
-    for (const pt of PARTS) {
-      if (this.s.parts.includes(pt.id)) continue
-      const x = zoneX(pt.zone) + pt.fx * ZW, y = zoneY(pt.zone) + pt.fy * ZH
+  // Flecha morada hacia la cueva sin descubrir más cercana (si está a menos de ~1 mini-zona)
+  drawCaveRadar(g) {
+    let best = null, bd = 1400
+    CAVES.forEach((c, i) => {
+      if (this.s.caves.includes(i)) return
+      const [x, y] = this.caveXY(c)
       const d = this.dist(x, y)
       if (d < bd) { bd = d; best = [x, y] }
-    }
+    })
     if (!best) return
     const dx = wrapD(best[0] - this.s.px, WORLD_W), dy = wrapD(best[1] - this.s.py, WORLD_H)
-    if (Math.abs(dx) < this.W / 2 - 40 && Math.abs(dy) < this.H / 2 - 40) return
     const a = Math.atan2(dy, dx), R = 150
     g.save()
     g.translate(this.W / 2 + Math.cos(a) * R, this.H / 2 + Math.sin(a) * R)
@@ -944,13 +1063,81 @@ export class Engine {
     g.font = '600 12px Fredoka, system-ui'
     g.textAlign = 'center'
     g.fillStyle = '#c4b5fd'
-    g.fillText(`señal de pieza · ${Math.round(bd / 20)} m`, this.W / 2 + Math.cos(a) * (R + 30), this.H / 2 + Math.sin(a) * (R + 26))
+    g.fillText(`eco de cueva bajo el polvo · ${Math.round(bd / 20)} m`, this.W / 2 + Math.cos(a) * (R + 30), this.H / 2 + Math.sin(a) * (R + 26))
   }
 
-  drawFloats(g, base) {
+  // Aviso encima del barrendero ("Pulsa E…")
+  drawPrompt(g) {
+    if (!this.prompt) return
+    const t = performance.now() / 1000
+    g.font = '700 15px Fredoka, system-ui'
+    g.textAlign = 'center'
+    const w = g.measureText(this.prompt.text).width + 28
+    const x = this.W / 2, y = this.H / 2 - 92 - Math.sin(t * 4) * 3
+    g.fillStyle = this.prompt.ok ? 'rgba(124,58,237,0.95)' : 'rgba(15,23,42,0.9)'
+    g.beginPath(); g.roundRect(x - w / 2, y - 16, w, 32, 16); g.fill()
+    g.strokeStyle = this.prompt.ok ? '#ddd6fe' : '#64748b'; g.lineWidth = 2; g.stroke()
+    g.fillStyle = '#fff'
+    g.fillText(this.prompt.text, x, y + 5)
+  }
+
+  // Dentro de la cueva: todo oscuro menos una esfera de luz alrededor de tu nave
+  drawCaveScene(g, t) {
+    const s = this.s
+    const cv = this.cave
+    const ox = this.W / 2 - s.cx, oy = this.H / 2 - s.cy
+    g.fillStyle = '#000'
+    g.fillRect(0, 0, this.W, this.H)
+    g.drawImage(this.caveMap, ox, oy)
+    g.save()
+    g.translate(ox, oy)
+    // cristales de los ramales
+    cv.loot.forEach((l, k) => { if (!s.caveLoot.includes(`${s.cave}-${k}`)) drawCrystal(g, l.x, l.y, t) })
+    // piezas al fondo
+    CAVES[s.cave].parts.forEach((id, k) => {
+      if (s.parts.includes(id)) return
+      const [x, y] = this.partSpot(k)
+      drawPart(g, id, x, y, t)
+    })
+    g.restore()
+    this.drawHero(g, t, true, true)
+    // oscuridad con un agujero de luz
+    if (!this.dark || this.dark.width !== this.W || this.dark.height !== this.H) {
+      this.dark = document.createElement('canvas')
+      this.dark.width = this.W
+      this.dark.height = this.H
+    }
+    const d = this.dark.getContext('2d')
+    const L = (this.vehicle().light || 120) * (1 + Math.sin(t * 7) * 0.015)
+    d.globalCompositeOperation = 'source-over'
+    d.clearRect(0, 0, this.W, this.H)
+    d.fillStyle = 'rgba(2,3,8,0.97)'
+    d.fillRect(0, 0, this.W, this.H)
+    d.globalCompositeOperation = 'destination-out'
+    const hole = d.createRadialGradient(this.W / 2, this.H / 2, L * 0.25, this.W / 2, this.H / 2, L)
+    hole.addColorStop(0, 'rgba(0,0,0,1)')
+    hole.addColorStop(0.75, 'rgba(0,0,0,0.85)')
+    hole.addColorStop(1, 'rgba(0,0,0,0)')
+    d.fillStyle = hole
+    d.beginPath(); d.arc(this.W / 2, this.H / 2, L, 0, Math.PI * 2); d.fill()
+    g.drawImage(this.dark, 0, 0)
+    // halo cálido de la luz
+    const glow = g.createRadialGradient(this.W / 2, this.H / 2, 0, this.W / 2, this.H / 2, L)
+    glow.addColorStop(0, 'rgba(254,240,138,0.10)')
+    glow.addColorStop(1, 'rgba(254,240,138,0)')
+    g.fillStyle = glow
+    g.beginPath(); g.arc(this.W / 2, this.H / 2, L, 0, Math.PI * 2); g.fill()
+    this.drawCanister(g)
+    this.drawPrompt(g)
+    this.drawFloats(g, 'cave')
+  }
+
+  drawFloats(g, where) {
     for (const f of this.floats) {
-      if (!!f.base !== base) continue
-      const [fx, fy] = base ? [this.W / 2 + f.x - this.s.ix, this.H / 2 + f.y - this.s.iy] : this.toScreen(f.x, f.y)
+      const fw = f.base ? true : f.cave ? 'cave' : false
+      if (fw !== where) continue
+      const [fx, fy] = where === 'cave' ? [this.W / 2 + f.x - this.s.cx, this.H / 2 + f.y - this.s.cy]
+        : where ? [this.W / 2 + f.x - this.s.ix, this.H / 2 + f.y - this.s.iy] : this.toScreen(f.x, f.y)
       g.font = '700 22px Fredoka, system-ui'
       g.textAlign = 'center'
       g.lineWidth = 4
@@ -962,14 +1149,14 @@ export class Engine {
   }
 
   // Barrendero en el centro de la pantalla (vehículo solo fuera de la base)
-  drawHero(g, t, onVehicle) {
+  drawHero(g, t, onVehicle, inCave = false) {
     const cx = this.W / 2, cy = this.H / 2
     const p = this.pl
     const veh = this.vehicle()
     const r = this.toolRadius()
-    if (onVehicle) drawVehicle(g, veh.id, cx, cy, p.a, t)
+    if (onVehicle) drawVehicle(g, veh.id, cx, cy, p.a, t, !inCave) // en la cueva no se barre: sin cepillo
     let tx, ty
-    if (onVehicle && this.tip) [tx, ty] = this.toScreen(this.tip.x, this.tip.y)
+    if (onVehicle && this.tip && !inCave) [tx, ty] = this.toScreen(this.tip.x, this.tip.y)
     else {
       const reach = BODY_R + 6 + r
       tx = cx + Math.cos(p.a) * reach
@@ -1006,6 +1193,7 @@ export class Engine {
     const P = moon(this.s.moon)
     const t = performance.now() / 1000
     if (this.s.scene === 'base') return this.drawInteriorScene(g, t)
+    if (this.s.scene === 'cave') return this.drawCaveScene(g, t)
     g.fillStyle = '#000'
     g.fillRect(0, 0, this.W, this.H)
     for (const tile of this.visibleTiles()) this.drawTile(g, tile, P)
@@ -1028,11 +1216,6 @@ export class Engine {
     for (const c of this.crystals) {
       const [sx, sy] = this.toScreen(c.x, c.y)
       if (this.onScreen(sx, sy)) drawCrystal(g, sx, sy, t)
-    }
-    for (const pt of PARTS) {
-      if (this.s.parts.includes(pt.id)) continue
-      const [sx, sy] = this.toScreen(zoneX(pt.zone) + pt.fx * ZW, zoneY(pt.zone) + pt.fy * ZH)
-      if (this.onScreen(sx, sy)) drawPart(g, pt.id, sx, sy, t)
     }
     // barrendero, vehículo, herramienta y arma
     this.drawHero(g, t, true)
@@ -1059,7 +1242,8 @@ export class Engine {
     }
     this.drawCanister(g)
     this.drawCompass(g)
-    this.drawPartRadar(g)
+    this.drawCaveRadar(g)
+    this.drawPrompt(g)
     this.drawFloats(g, false)
     if (this.hurtFlash > 0) {
       g.fillStyle = `rgba(220,38,38,${this.hurtFlash * 0.25})`

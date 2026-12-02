@@ -55,7 +55,9 @@ export default function Hud({ snap }) {
           </div>
         </div>
         <div className={`${panel} px-3 py-2 text-sm font-semibold text-slate-300 leading-snug`}>
-          {snap.scene === 'base' ? (
+          {snap.scene === 'cave' ? (
+            <>Estás en una <b className="text-violet-300">cueva</b>. Tu nave solo ilumina un poco a su alrededor. Las <b className="text-violet-300">piezas</b> están al fondo. Vuelve a la entrada y pulsa <b className="text-white">E</b> para salir.</>
+          ) : snap.scene === 'base' ? (
             <>Estás en la <b className="text-sky-300">base</b>. Pisa la plataforma de cada sala para comprar, la <b className="text-sky-300">Tolva</b> para descargar y la <b className="text-green-400">Enfermería</b> para curarte. Sal por abajo.</>
           ) : (
             <>

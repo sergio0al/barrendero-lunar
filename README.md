@@ -8,7 +8,7 @@ Juego incremental hecho con React + Tailwind (Vite). Manejas a un astronauta bar
   - **Hangar secreto**: con las 8 piezas perdidas construyes la **Supernave estelar**, el vehículo más potente (y con escudo contra los aliens).
   - Herramientas y robots son finos/autónomos: los robots limpian solos las mini-zonas más cercanas sin terminar y vuelven a la base a vaciarse.
 - **Aliens**: te persiguen por la Luna y te quitan vida. Compra un arma en la Armería y dispara con el **ratón** (apunta y haz clic) o con **espacio** (apunta sola al más cercano). Si te derrotan pierdes el polvo del bidón y vuelves a la base.
-- **Piezas perdidas**: 8 piezas repartidas por la Luna. Cuando estás cerca aparece una señal morada que te guía.
+- **Cuevas ocultas**: 4 cuevas cuya boca está bajo el polvo; aparece al barrer (un eco morado avisa si hay una cerca). Encima de la boca, pulsa **E** para entrar. Solo se puede entrar con una nave con luz (Aerodeslizador, Nave personal o Supernave): dentro está oscuro y solo ves una esfera de luz alrededor. Tienen túneles estrechos, salas grandes y ramales con cristales. Al fondo de cada una hay 2 piezas de la Supernave. Para salir, vuelve a la entrada y pulsa **E**.
 - **Cristales lunares**: aparecen cerca y dan monedas al recogerlos.
 - **Mapa**: 25 zonas de 3×3 mini-zonas (225 en total). Al llegar al 95 % una mini-zona se limpia sola al 100 %.
 - **Lunas**: al limpiar las 225 mini-zonas pasas a una luna nueva de otro color y el polvo vale más.

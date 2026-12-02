@@ -1,4 +1,5 @@
 import { BIG, DONE_AT, MAP_W, START_ZONE, SUB, ZH, ZONES, ZW, bigZone } from '../game/map'
+import { CAVES } from '../game/cave'
 import { panel } from './Hud'
 import { moon } from '../game/moons'
 
@@ -57,6 +58,7 @@ export default function Minimap({ snap }) {
         </div>
         {[...bots].map((z) => dot('b' + z, pos(z, 0.8, 0.2), 'size-2.5 rounded-full bg-cyan-400 ring-1 ring-slate-900'))}
         {snap.event && dot('ev', pos(snap.event.zone), 'size-3 rounded-full bg-pink-500 ring-2 ring-slate-900 animate-bounce')}
+        {(snap.caves ?? []).map((i) => dot('c' + i, pos(CAVES[i].zone, CAVES[i].fx, CAVES[i].fy), 'size-3 rounded-full bg-violet-950 ring-2 ring-violet-400'))}
         {dot('base', pos(START_ZONE), 'size-3 rounded-sm bg-sky-400 ring-2 ring-slate-900')}
         {dot('me', [mx, my], 'size-3 rounded-full bg-amber-400 ring-2 ring-slate-900')}
       </div>
@@ -66,6 +68,7 @@ export default function Minimap({ snap }) {
           <span className="ml-2 size-2 rounded-sm bg-sky-400" /> base
           <span className="ml-2 size-2 rounded-full bg-cyan-400" /> robot
           <span className="ml-2 size-2 rounded-full bg-pink-500" /> regalo
+          <span className="ml-2 size-2 rounded-full bg-violet-950 ring-1 ring-violet-400" /> cueva
         </span>
         <span>Aquí: {Math.floor(here * 100)} %</span>
       </div>

@@ -1,6 +1,7 @@
 // Vehículos: te subes al mejor que tengas. Cada uno es más rápido y lleva delante
 // un cepillo más ancho que limpia además de tu herramienta.
-// v = velocidad (px/s), w = radio del cepillo delantero (px), len = distancia del asiento al cepillo
+// v = velocidad (px/s), w = radio del cepillo delantero (px), len = distancia del asiento al cepillo,
+// light = radio de la luz (px): solo las naves con luz pueden entrar en las cuevas
 export const VEHICLES = [
   { id: 'foot', name: 'A pie', v: 150, w: 0, len: 0, cost: 0 },
   { id: 'scooter', name: 'Patinete lunar', v: 220, w: 5, len: 16, cost: 150 },
@@ -8,10 +9,10 @@ export const VEHICLES = [
   { id: 'moto', name: 'Moto lunar', v: 370, w: 14, len: 24, cost: 9000 },
   { id: 'quad', name: 'Quad barredor', v: 460, w: 20, len: 28, cost: 60000 },
   { id: 'buggy', name: 'Buggy lunar', v: 560, w: 28, len: 34, cost: 400000 },
-  { id: 'hover', name: 'Aerodeslizador', v: 680, w: 38, len: 38, cost: 3000000 },
-  { id: 'jet', name: 'Nave personal', v: 820, w: 50, len: 44, cost: 25000000 },
+  { id: 'hover', name: 'Aerodeslizador', v: 680, w: 38, len: 38, cost: 3000000, light: 200 },
+  { id: 'jet', name: 'Nave personal', v: 820, w: 50, len: 44, cost: 25000000, light: 250 },
   // no se compra: se construye con las 8 piezas perdidas en el hangar secreto de la base
-  { id: 'super', name: 'Supernave estelar', v: 1200, w: 75, len: 52, cost: 0, special: true },
+  { id: 'super', name: 'Supernave estelar', v: 1200, w: 75, len: 52, cost: 0, special: true, light: 320 },
 ]
 export const SUPER = VEHICLES.length - 1
 export const BUYABLE = VEHICLES.filter((v) => !v.special)
