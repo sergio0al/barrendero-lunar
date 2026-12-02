@@ -793,6 +793,8 @@ export class Engine {
     const cv = this.cave
     const A = cv.arena
     const ok = (x, y) => caveWalk(cv, x, y) && (!this.boss || Math.hypot(x - A.x, y - A.y) < A.r - 18)
+    // si estás dentro de la roca (p. ej. partida guardada con una versión antigua), vuelves a la entrada
+    if (!caveWalk(cv, s.cx, s.cy)) { s.cx = cv.start.x; s.cy = cv.start.y + 40 }
     const dx = (K.has('right') ? 1 : 0) - (K.has('left') ? 1 : 0)
     const dy = (K.has('down') ? 1 : 0) - (K.has('up') ? 1 : 0)
     p.moving = !this.paused && !!(dx || dy)
