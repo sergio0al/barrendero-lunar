@@ -3,14 +3,9 @@ import { drawTool } from './tools'
 import { ZONES, average, decode, encode, resample } from './map'
 import { ROBOTS, drawRobot } from './robots'
 import { moon } from './moons'
+import { DustLayer, renderRock } from './surface'
 
 const MAP_KEY = 'barrendero_v2_map'
-
-// Pseudoaleatorio estable (para colocar las nubes siempre igual).
-const hash = (i, j) => {
-  const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453
-  return s - Math.floor(s)
-}
 
 export class Engine {
   constructor({ bg, dust, ov }, store, events) {
@@ -53,11 +48,7 @@ export class Engine {
     this.dust = this.sectors[this.s.sector]
     this.zoneClean = this.sectors.map(average)
     this.clean = this.zoneClean[this.s.sector]
-    this.small = document.createElement('canvas')
-    this.small.width = this.cols
-    this.small.height = this.rows
-    this.sctx = this.small.getContext('2d')
-    this.img = this.sctx.createImageData(this.cols, this.rows)
+    this.layer = new DustLayer(this.cols, this.rows)
     this.drawFloor()
   }
 
@@ -99,36 +90,10 @@ export class Engine {
     }
   }
 
-  // Superficie lunar limpia (lo que aparece al barrer): regolito claro con cráteres.
-  // Cada zona tiene sus propios cráteres.
+  // Roca lunar (lo que aparece al barrer). Cada zona y cada luna tienen la suya.
   drawFloor() {
     const g = this.c.bg.getContext('2d')
-    const { W, H } = this
-    const o = this.s.sector * 977 + this.s.moon * 31 + 1
-    const P = moon(this.s.moon)
-    g.fillStyle = P.floor
-    g.fillRect(0, 0, W, H)
-    // motas finas de regolito
-    for (let k = 0; k < (W * H) / 90; k++) {
-      const x = hash(k + o, 7) * W, y = hash(k + o, 13) * H
-      g.fillStyle = hash(k + o, 5) > 0.5 ? P.speck : 'rgba(255,255,255,0.7)'
-      g.fillRect(x, y, 1 + hash(k + o, 3) * 2, 1 + hash(k + o, 4) * 2)
-    }
-    // cráteres (luz desde arriba a la izquierda)
-    const n = Math.floor((W * H) / 26000)
-    for (let k = 0; k < n; k++) {
-      const x = hash(k + o, 21) * W, y = hash(k + o, 22) * H
-      const r = 6 + hash(k + o, 23) ** 2.5 * 70
-      g.fillStyle = P.crater
-      g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill()
-      g.fillStyle = P.craterShadow // sombra interior
-      g.beginPath(); g.arc(x - r * 0.18, y - r * 0.18, r * 0.82, 0, Math.PI * 2); g.fill()
-      g.fillStyle = P.craterFloor // fondo del cráter
-      g.beginPath(); g.arc(x + r * 0.08, y + r * 0.08, r * 0.7, 0, Math.PI * 2); g.fill()
-      g.strokeStyle = 'rgba(255,255,255,0.9)' // borde iluminado
-      g.lineWidth = Math.max(1.5, r * 0.12)
-      g.beginPath(); g.arc(x, y, r, Math.PI * 0.1, Math.PI * 0.95); g.stroke()
-    }
+    renderRock(g, this.W, this.H, moon(this.s.moon), this.s.sector * 977 + this.s.moon * 31 + 1)
   }
 
   // ---------- lógica ----------
@@ -174,8 +139,9 @@ export class Engine {
           dust[i] = 0
           continue
         }
-        const w = 1 - Math.sqrt(d2) / r
-        let take = Math.min(v, v * pow * (0.4 + 0.6 * w) + 0.01)
+        // limpia igual en todo el círculo; solo el último píxel se suaviza (borde nítido)
+        const w = Math.min(1, (r - Math.sqrt(d2)) / CELL)
+        let take = Math.min(v, (v * pow + 0.01) * w)
         if ((got + take) * UNIT > room) {
           take = room / UNIT - got
           dust[i] -= take
@@ -324,20 +290,8 @@ export class Engine {
 
   // ---------- dibujo ----------
   drawDust() {
-    const { dust, img } = this
-    const d = img.data
-    const [cr, cg, cb] = moon(this.s.moon).dust
-    for (let i = 0, k = 0; i < dust.length; i++, k += 4) {
-      d[k] = cr // color plano del polvo de esta luna
-      d[k + 1] = cg
-      d[k + 2] = cb
-      d[k + 3] = Math.min(1, dust[i]) * 255
-    }
-    this.sctx.putImageData(img, 0, 0)
-    const g = this.c.dust.getContext('2d')
-    g.clearRect(0, 0, this.W, this.H)
-    g.imageSmoothingEnabled = true
-    g.drawImage(this.small, 0, 0, this.cols * CELL, this.rows * CELL)
+    const P = moon(this.s.moon)
+    this.layer.draw(this.c.dust.getContext("2d"), this.dust, P.dust, this.W, this.H, CELL, P.floorRgb)
   }
 
   // Posición del bidón: siempre pegado al cursor (abajo a la izquierda; el mango va a la derecha)

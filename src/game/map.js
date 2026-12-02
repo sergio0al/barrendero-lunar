@@ -50,10 +50,18 @@ export function decode(str, n) {
 // Cambia la resolución de una zona (si cambia el tamaño de la ventana)
 export function resample(src, oc, or, nc, nr) {
   if (oc === nc && or === nr) return src
+  // interpolación bilineal: al cambiar de resolución no salen bloques
   const dst = new Float32Array(nc * nr)
   for (let y = 0; y < nr; y++) {
-    const sy = Math.min(or - 1, Math.floor((y * or) / nr))
-    for (let x = 0; x < nc; x++) dst[y * nc + x] = src[sy * oc + Math.min(oc - 1, Math.floor((x * oc) / nc))]
+    const fy = Math.max(0, ((y + 0.5) * or) / nr - 0.5)
+    const y0 = Math.min(or - 1, Math.floor(fy)), y1 = Math.min(or - 1, y0 + 1), ty = fy - y0
+    for (let x = 0; x < nc; x++) {
+      const fx = Math.max(0, ((x + 0.5) * oc) / nc - 0.5)
+      const x0 = Math.min(oc - 1, Math.floor(fx)), x1 = Math.min(oc - 1, x0 + 1), tx = fx - x0
+      const top = src[y0 * oc + x0] * (1 - tx) + src[y0 * oc + x1] * tx
+      const bot = src[y1 * oc + x0] * (1 - tx) + src[y1 * oc + x1] * tx
+      dst[y * nc + x] = top * (1 - ty) + bot * ty
+    }
   }
   return dst
 }

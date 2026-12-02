@@ -1,6 +1,6 @@
 // Fórmulas del juego: todo lo que depende del nivel de una mejora.
-export const CELL = 5 // tamaño (px) de cada celda de polvo
-export const UNIT = 0.025 // unidades de polvo que da una celda llena
+export const CELL = 2 // tamaño (px) de cada celda de polvo: pequeño = bordes nítidos
+export const UNIT = 0.001 * CELL * CELL // kg que da una celda llena (igual por px² que antes)
 
 // Herramientas: cada nivel de "Herramienta" cambia el cursor por otra más grande.
 export const TOOLS = [
