@@ -1,13 +1,13 @@
 import { useEffect, useRef } from 'react'
 import { Engine } from '../game/engine'
 
-export default function GameCanvas({ store, engineRef }) {
+export default function GameCanvas({ store, engineRef, mapKey }) {
   const bg = useRef(null)
   const dust = useRef(null)
   const ov = useRef(null)
 
   useEffect(() => {
-    const engine = new Engine({ bg: bg.current, dust: dust.current, ov: ov.current }, store)
+    const engine = new Engine({ bg: bg.current, dust: dust.current, ov: ov.current }, store, mapKey)
     engineRef.current = engine
     if (import.meta.env.DEV) window.__engine = engine // para depurar desde la consola
     engine.start()
@@ -21,7 +21,7 @@ export default function GameCanvas({ store, engineRef }) {
       engine.stop()
       ro.disconnect()
     }
-  }, [store, engineRef])
+  }, [store, engineRef, mapKey])
 
   const pos = (e) => {
     const r = ov.current.getBoundingClientRect()

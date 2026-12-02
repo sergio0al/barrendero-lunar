@@ -15,6 +15,7 @@ Juego incremental hecho con React + Tailwind (Vite). Manejas a un astronauta bar
 - **Cristales lunares**: aparecen cerca y dan monedas al recogerlos.
 - **Logros** (tecla **L**): 26 logros, cada uno con un premio en monedas.
 - **Menú de administrador** (tecla **º** o **F2**): dinero, modo dios, velocidad, equipo, teletransporte a la base, cuevas y jefes, generar enemigos, descubrir cuevas, piezas, limpiar sectores, logros y reinicio. Para hacer pruebas.
+- **Menú de inicio** con 3 partidas guardadas (continuar, nueva y borrar) y ajustes (todavía sin efecto). En partida, **Esc** abre la pausa para guardar y volver al menú.
 - Todo se guarda en el navegador (localStorage).
 
 ## Ejecutar

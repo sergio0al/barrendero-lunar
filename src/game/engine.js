@@ -15,7 +15,6 @@ import { CAVES, MOUTH_R, TILE, caveWalk, drawCaveMouth, generateCave, renderCave
 import { BODY_R, drawPlayer } from './player'
 import { EVENT_GAP, EVENT_TTL, FIRST_EVENT, drawGift, kindById, pickKind } from './events'
 
-const MAP_KEY = 'barrendero_v4_map' // v4: mundo continuo con mini-zonas de tamaño fijo
 const COLS = ZW / CELL
 const ROWS = ZH / CELL
 const RETURN_T = 6 // s que tarda un robot lleno en ir a la base a vaciarse
@@ -38,7 +37,9 @@ function plate(g, x, y, w, h, fill, stroke) {
 export const SPAWN = { x: BASE.x, y: BASE.y + BASE.r * 1.9 }
 
 export class Engine {
-  constructor({ bg, dust, ov }, store) {
+  // mapKey = dónde se guarda el polvo de esta partida (cada ranura tiene la suya)
+  constructor({ bg, dust, ov }, store, mapKey = 'barrendero_slot1_map') {
+    this.mapKey = mapKey
     this.c = { bg, dust, ov }
     this.store = store // ref.current con el estado de la partida
     this.pl = { a: -Math.PI / 2, walk: 0, moving: false } // animación del barrendero
@@ -183,7 +184,7 @@ export class Engine {
     try {
       const z = { ...this.packed }
       for (const [i, zz] of this.zones) z[i] = { c: COLS, r: ROWS, s: encode(zz.dust), cl: this.zoneClean[i] }
-      localStorage.setItem(MAP_KEY, JSON.stringify({ z, clean: this.zoneClean }))
+      localStorage.setItem(this.mapKey, JSON.stringify({ z, clean: this.zoneClean }))
     } catch {
       /* sin espacio: solo se pierde el detalle del polvo */
     }
@@ -194,7 +195,7 @@ export class Engine {
     this.zoneClean = new Array(ZONES).fill(0)
     try {
       for (const k of ['barrendero_v2_map', 'barrendero_v3_map']) localStorage.removeItem(k) // mapas antiguos
-      const m = JSON.parse(localStorage.getItem(MAP_KEY))
+      const m = JSON.parse(localStorage.getItem(this.mapKey))
       if (!m || m.clean?.length !== ZONES) return
       this.packed = m.z
       this.zoneClean = m.clean
@@ -204,7 +205,7 @@ export class Engine {
   }
 
   reset() {
-    localStorage.removeItem(MAP_KEY)
+    localStorage.removeItem(this.mapKey)
     this.zones.clear()
     this.packed = {}
     this.zoneClean = new Array(ZONES).fill(0)
