@@ -62,7 +62,7 @@ export default function Minimap({ snap }) {
         {CAVES.map((c, i) => {
           const [x, y] = pos(c.zone, c.fx, c.fy)
           const found = (snap.caves ?? []).includes(i)
-          const emptied = c.parts.every((id) => (snap.parts ?? []).includes(id))
+          const emptied = (snap.bosses ?? []).includes(c.boss) // jefe derrotado
           return (
             <span
               key={'c' + i}
@@ -70,7 +70,7 @@ export default function Minimap({ snap }) {
                 found ? 'bg-violet-700 ring-violet-300 text-white' : 'bg-slate-900/80 ring-violet-400 text-violet-300 border border-dashed border-violet-400 animate-pulse'
               }`}
               style={{ left: x, top: y }}
-              title={found ? (emptied ? 'Cueva (ya tienes sus piezas)' : 'Cueva descubierta: entra con una nave con luz') : 'Cueva oculta: barre aquí para encontrar la boca'}
+              title={found ? (emptied ? 'Cueva (jefe derrotado)' : 'Cueva descubierta: entra con una nave con luz') : 'Cueva oculta: barre aquí para encontrar la boca'}
             >
               {found ? (emptied ? '✓' : '') : '?'}
             </span>

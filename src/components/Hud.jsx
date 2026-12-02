@@ -3,6 +3,7 @@ import { moon } from '../game/moons'
 import { kindById } from '../game/events'
 import { MAX_HP, weapon } from '../game/aliens'
 import { PARTS } from '../game/parts'
+import { ACHIEVEMENTS } from '../game/achievements'
 import { Coin, Moon, Target } from './Icons'
 
 // Estilos compartidos: paneles de cristal oscuro y botones planos.
@@ -48,6 +49,10 @@ export default function Hud({ snap }) {
             <span>🔫 {weapon(snap.lv.gun).name}</span>
           </div>
           <div className="flex justify-between text-slate-300">
+            <span className="text-amber-300">🏆 Logros <span className="text-slate-500">(L)</span></span>
+            <span className="tabular-nums">{snap.ach?.length ?? 0}/{ACHIEVEMENTS.length}</span>
+          </div>
+          <div className="flex justify-between text-slate-300">
             <span className="text-violet-300">⬡ Piezas</span>
             <span className="tabular-nums">
               {snap.superShip ? 'Supernave ✓' : `${snap.parts?.length ?? 0}/${PARTS.length}`}
@@ -56,7 +61,7 @@ export default function Hud({ snap }) {
         </div>
         <div className={`${panel} px-3 py-2 text-sm font-semibold text-slate-300 leading-snug`}>
           {snap.scene === 'cave' ? (
-            <>Estás en una <b className="text-violet-300">cueva</b>. Tu nave solo ilumina un poco a su alrededor. Las <b className="text-violet-300">piezas</b> están al fondo. Vuelve a la entrada y pulsa <b className="text-white">E</b> para salir.</>
+            <>Estás en una <b className="text-violet-300">cueva</b>. Busca cofres, cuidado con los enemigos y derrota al <b className="text-red-400">jefe</b> del fondo para conseguir una pieza. Vuelve a la entrada y pulsa <b className="text-white">E</b> para salir.</>
           ) : snap.scene === 'base' ? (
             <>Estás en la <b className="text-sky-300">base</b>. Pisa la plataforma de cada sala para comprar, la <b className="text-sky-300">Tolva</b> para descargar y la <b className="text-green-400">Enfermería</b> para curarte. Sal por abajo.</>
           ) : (

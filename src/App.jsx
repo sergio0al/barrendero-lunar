@@ -8,6 +8,9 @@ import Garage from './components/Garage'
 import Vehicles from './components/Vehicles'
 import Armory from './components/Armory'
 import SuperShip from './components/SuperShip'
+import Intro from './components/Intro'
+import Achievements from './components/Achievements'
+import { ACHIEVEMENTS } from './game/achievements'
 import { BUYABLE, SUPER } from './game/vehicles'
 import { WEAPONS } from './game/aliens'
 import { PARTS } from './game/parts'
@@ -68,14 +71,17 @@ export default function App() {
       cap: e?.capacity() ?? 0,
       parts: [...(store.current.parts ?? [])],
       caves: [...(store.current.caves ?? [])],
+      ach: [...(store.current.ach ?? [])],
+      bosses: [...(store.current.bosses ?? [])],
     })
   }
 
-  // con una tienda abierta el barrendero no se mueve
+  // con una tienda abierta (o durante la intro) el barrendero no se mueve
+  const intro = !snap.introSeen
   useEffect(() => {
     shopRef.current = shop
-    if (engineRef.current) engineRef.current.paused = shop !== null
-  }, [shop])
+    if (engineRef.current) engineRef.current.paused = shop !== null || intro
+  }, [shop, intro])
 
   useEffect(() => {
     const ui = setInterval(() => {
@@ -111,6 +117,14 @@ export default function App() {
           setToast({ text: `¡Luna completada! Ahora: ${m.name} · polvo ×${fmt(m.mult)}`, id: Date.now() })
         }
       }
+      // logros (uno por vez, para que se vea cada aviso)
+      const got = (s.ach ||= [])
+      const ach = ACHIEVEMENTS.find((a) => !got.includes(a.id) && a.test(s))
+      if (ach) {
+        got.push(ach.id)
+        s.coins += ach.reward
+        setToast({ text: `🏆 Logro: ${ach.name} (+${fmt(ach.reward)})`, id: Date.now() })
+      }
       const n = e?.notices
       if (n?.length) setToast({ text: n.splice(0).pop(), id: Date.now() })
       refresh()
@@ -141,8 +155,9 @@ export default function App() {
     const onKey = (e) => {
       const k = e.key.toLowerCase()
       const cur = shopRef.current
-      // Esc o moverte cierran la tienda (para volver a abrirla, sal de la plataforma y vuelve a pisarla)
-      if (cur && (k === 'escape' || (MOVE_KEYS.has(k) && !e.repeat))) setShop(null)
+      // L abre los logros; Esc o moverte cierran la ventana (para reabrir una tienda, vuelve a pisar su plataforma)
+      if (k === 'l' && !e.repeat) setShop((v) => (v === 'achievements' ? null : v === null ? 'achievements' : v))
+      else if (cur && (k === 'escape' || (MOVE_KEYS.has(k) && !e.repeat))) setShop(null)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -240,6 +255,15 @@ export default function App() {
       {shop === 'tools' && <ToolShop snap={snap} onBuy={buy} onClose={close} />}
       {shop === 'weapons' && <Armory snap={snap} onBuy={buyWeapon} onClose={close} />}
       {shop === 'super' && <SuperShip snap={snap} onBuild={buildSuper} onClose={close} />}
+      {shop === 'achievements' && <Achievements snap={snap} onClose={close} />}
+      {intro && (
+        <Intro
+          onDone={() => {
+            store.current.introSeen = true
+            refresh()
+          }}
+        />
+      )}
     </div>
   )
 }

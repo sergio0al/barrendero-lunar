@@ -27,7 +27,7 @@ export default function SuperShip({ snap, onBuild, onClose }) {
         <header className="flex items-center justify-between px-6 py-4 border-b border-white/10">
           <div>
             <h2 className="text-2xl font-bold">Hangar secreto</h2>
-            <p className="text-sm text-slate-400">Las {PARTS.length} piezas están al fondo de cuevas ocultas bajo el polvo: bárrelo para descubrir sus bocas (el eco morado te avisa si hay una cerca). Para entrar necesitas una nave con luz.</p>
+            <p className="text-sm text-slate-400">Cada uno de los {PARTS.length} jefes de las cuevas ocultas guarda una pieza: derrótalos. Las bocas de las cuevas están bajo el polvo (salen en el mapa con ?) y para entrar necesitas una nave con luz.</p>
           </div>
           <button onClick={onClose} className={`${btn} size-9 bg-white/10 hover:bg-white/20`} aria-label="Cerrar">
             <Close className="size-5" />

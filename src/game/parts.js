@@ -1,22 +1,17 @@
-// Piezas de la Supernave: están al fondo de las cuevas ocultas (2 en cada una, ver cave.js).
-// Con las 8 se construye la Supernave en el hangar secreto de la base.
+// Piezas de la Supernave: cada jefe de cueva suelta una al ser derrotado (ver bosses.js).
+// Con las 4 se construye la Supernave en el hangar secreto de la base.
 export const PARTS = [
   { id: 'engine', name: 'Motor de fusión' },
-  { id: 'wingL', name: 'Ala izquierda' },
-  { id: 'wingR', name: 'Ala derecha' },
-  { id: 'cockpit', name: 'Cabina' },
-  { id: 'shield', name: 'Generador de escudo' },
-  { id: 'thruster', name: 'Propulsor' },
+  { id: 'wings', name: 'Alas estelares' },
+  { id: 'cockpit', name: 'Cabina blindada' },
   { id: 'core', name: 'Núcleo de antimateria' },
-  { id: 'antenna', name: 'Antena cuántica' },
 ]
 
 const circle = (g, x, y, r) => { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2) }
 
 const icons = {
   engine(g) { g.fillStyle = '#f97316'; g.fillRect(-7, -5, 14, 10); g.fillStyle = '#fde047'; circle(g, 0, 0, 3); g.fill() },
-  wingL(g) { g.fillStyle = '#c4b5fd'; g.beginPath(); g.moveTo(6, -2); g.lineTo(-8, -8); g.lineTo(-6, 6); g.closePath(); g.fill() },
-  wingR(g) { g.fillStyle = '#c4b5fd'; g.beginPath(); g.moveTo(-6, -2); g.lineTo(8, -8); g.lineTo(6, 6); g.closePath(); g.fill() },
+  wings(g) { g.fillStyle = '#c4b5fd'; g.beginPath(); g.moveTo(0, -2); g.lineTo(-9, -8); g.lineTo(-7, 6); g.closePath(); g.fill(); g.beginPath(); g.moveTo(0, -2); g.lineTo(9, -8); g.lineTo(7, 6); g.closePath(); g.fill() },
   cockpit(g) { g.fillStyle = '#67e8f9'; g.beginPath(); g.ellipse(0, 0, 8, 5, 0, 0, Math.PI * 2); g.fill() },
   shield(g) { g.strokeStyle = '#38bdf8'; g.lineWidth = 3; circle(g, 0, 0, 7); g.stroke() },
   thruster(g) { g.fillStyle = '#94a3b8'; g.fillRect(-4, -7, 8, 10); g.fillStyle = '#f97316'; g.beginPath(); g.moveTo(-4, 3); g.lineTo(4, 3); g.lineTo(0, 9); g.fill() },

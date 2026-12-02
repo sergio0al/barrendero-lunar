@@ -1,19 +1,33 @@
-// Aliens que te persiguen por la Luna, y las armas para defenderte.
+// Enemigos (3 tipos) y armas para defenderte. Las balas son ilimitadas pero se disparan
+// despacio: cada bala cuenta.
 
-// Armas (ranura de arma). dmg = daño por disparo, rate = disparos/s, shots = balas por disparo, spread = apertura (rad)
+// Armas (ranura de arma). dmg = daño por bala, rate = disparos/s, shots = balas por disparo, spread = apertura (rad)
 export const WEAPONS = [
   { id: 'none', name: 'Sin arma', dmg: 0, rate: 0, shots: 0, spread: 0, speed: 0, cost: 0 },
-  { id: 'pistol', name: 'Pistola láser', dmg: 1, rate: 3, shots: 1, spread: 0, speed: 650, cost: 200, color: '#f87171' },
-  { id: 'rifle', name: 'Rifle de plasma', dmg: 2, rate: 5, shots: 1, spread: 0, speed: 800, cost: 2500, color: '#38bdf8' },
-  { id: 'triple', name: 'Blaster triple', dmg: 2, rate: 4, shots: 3, spread: 0.25, speed: 750, cost: 25000, color: '#a3e635' },
-  { id: 'ray', name: 'Cañón de rayos', dmg: 6, rate: 6, shots: 1, spread: 0, speed: 1000, cost: 300000, pierce: true, color: '#e879f9' },
-  { id: 'nova', name: 'Lanzador nova', dmg: 10, rate: 7, shots: 5, spread: 0.5, speed: 900, cost: 4000000, pierce: true, color: '#facc15' },
+  { id: 'pistol', name: 'Pistola láser', dmg: 1, rate: 1.2, shots: 1, spread: 0, speed: 700, cost: 200, color: '#f87171' },
+  { id: 'rifle', name: 'Rifle de plasma', dmg: 1.5, rate: 1.5, shots: 1, spread: 0, speed: 850, cost: 2500, color: '#38bdf8' },
+  { id: 'triple', name: 'Blaster triple', dmg: 1.5, rate: 1.3, shots: 3, spread: 0.2, speed: 800, cost: 25000, color: '#a3e635' },
+  { id: 'ray', name: 'Cañón de rayos', dmg: 3, rate: 1.6, shots: 1, spread: 0, speed: 1050, cost: 300000, pierce: true, color: '#e879f9' },
+  { id: 'nova', name: 'Lanzador nova', dmg: 4, rate: 1.8, shots: 3, spread: 0.3, speed: 950, cost: 4000000, pierce: true, color: '#facc15' },
 ]
 export const weapon = (l) => WEAPONS[Math.min(l || 0, WEAPONS.length - 1)]
 
 export const MAX_HP = 100
-export const alienHp = (moonLv) => 3 + moonLv * 3
-export const ALIEN_R = 14
+
+// Tipos de enemigo. hp = balas de pistola para matarlo; dmg = daño por golpe (vida máx. 100);
+// hitCd = segundos entre golpes; v = velocidad (px/s); r = tamaño; coins = monedas (× valor del polvo)
+export const ENEMIES = {
+  runner: { name: 'Saltarín', hp: 1, dmg: 17, hitCd: 0.45, v: 230, r: 9, coins: 8 },
+  brute: { name: 'Bruto', hp: 3, dmg: 34, hitCd: 0.9, v: 95, r: 17, coins: 14 },
+  titan: { name: 'Titán', hp: 10, dmg: 50, hitCd: 1.0, v: 45, r: 30, coins: 90 },
+}
+
+// Crea un enemigo del tipo dado (más vida en lunas avanzadas)
+export function makeEnemy(type, x, y, moonLv = 0) {
+  const T = ENEMIES[type]
+  const hp = T.hp * (1 + moonLv * 0.5)
+  return { type, x, y, a: 0, hp, max: hp, hit: 0, cd: 0, t: Math.random() * 10 }
+}
 
 const circle = (g, x, y, r) => { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2) }
 function rr(g, x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, Math.max(0, r)) } // radio nunca negativo
@@ -36,48 +50,94 @@ export function drawWeapon(g, id, x, y, a, k = 1) {
   g.restore()
 }
 
-// Alien: bichito verde con tres ojos, antenas y patitas
-export function drawAlien(g, x, y, a, t, hit, hpFrac) {
+// --- dibujos de los enemigos (vista desde arriba, mirando hacia +x) ---
+const designs = {
+  // pequeño y rápido: bichito verde de tres ojos
+  runner(g, r, t, hit) {
+    g.strokeStyle = '#166534'; g.lineWidth = 2; g.lineCap = 'round'
+    for (let i = 0; i < 3; i++) {
+      const w = Math.sin(t * 22 + i * 2) * 3
+      for (const s of [-1, 1]) { g.beginPath(); g.moveTo(-3 + i * 3, s * 5); g.lineTo(-4 + i * 3 + w, s * 12); g.stroke() }
+    }
+    g.lineCap = 'butt'
+    const body = g.createRadialGradient(-2, -2, 1, 0, 0, r)
+    body.addColorStop(0, hit ? '#fecaca' : '#bef264'); body.addColorStop(1, hit ? '#dc2626' : '#16a34a')
+    g.fillStyle = body; circle(g, 0, 0, r); g.fill()
+    for (const [ex, ey] of [[4, -4], [6, 0], [4, 4]]) { g.fillStyle = '#fff'; circle(g, ex, ey, 2.4); g.fill(); g.fillStyle = '#7f1d1d'; circle(g, ex + 0.7, ey, 1.2); g.fill() }
+  },
+  // mediano y lento: escarabajo naranja con caparazón
+  brute(g, r, t, hit) {
+    g.strokeStyle = '#7c2d12'; g.lineWidth = 3.5; g.lineCap = 'round'
+    for (let i = 0; i < 3; i++) {
+      const w = Math.sin(t * 9 + i * 2) * 4
+      for (const s of [-1, 1]) { g.beginPath(); g.moveTo(-6 + i * 6, s * 10); g.lineTo(-8 + i * 6 + w, s * 22); g.stroke() }
+    }
+    g.lineCap = 'butt'
+    g.fillStyle = hit ? '#fecaca' : '#9a3412'
+    g.beginPath(); g.ellipse(0, 0, r * 1.15, r, 0, 0, Math.PI * 2); g.fill()
+    g.fillStyle = hit ? '#f87171' : '#f97316'
+    g.beginPath(); g.ellipse(-3, -r * 0.45, r * 0.85, r * 0.45, 0, 0, Math.PI * 2); g.fill()
+    g.beginPath(); g.ellipse(-3, r * 0.45, r * 0.85, r * 0.45, 0, 0, Math.PI * 2); g.fill()
+    g.fillStyle = '#431407'; circle(g, r * 0.95, 0, r * 0.45); g.fill()
+    g.strokeStyle = '#fde68a'; g.lineWidth = 2.5
+    for (const s of [-1, 1]) { g.beginPath(); g.moveTo(r * 1.2, s * 4); g.quadraticCurveTo(r * 1.7, s * 6, r * 1.6, s * 12); g.stroke() }
+    g.fillStyle = '#facc15'; circle(g, r * 1.1, -4, 2.5); g.fill(); circle(g, r * 1.1, 4, 2.5); g.fill()
+  },
+  // grande y muy lento: titán morado con placas y un gran ojo
+  titan(g, r, t, hit) {
+    g.strokeStyle = '#3b0764'; g.lineWidth = 6; g.lineCap = 'round'
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + Math.PI / 4
+      const w = Math.sin(t * 4 + i) * 6
+      g.beginPath(); g.moveTo(Math.cos(a) * r * 0.6, Math.sin(a) * r * 0.6); g.lineTo(Math.cos(a) * (r * 1.35 + w), Math.sin(a) * (r * 1.35 + w)); g.stroke()
+    }
+    g.lineCap = 'butt'
+    const body = g.createRadialGradient(-r * 0.3, -r * 0.3, 2, 0, 0, r)
+    body.addColorStop(0, hit ? '#fecaca' : '#c084fc'); body.addColorStop(1, hit ? '#b91c1c' : '#581c87')
+    g.fillStyle = body; circle(g, 0, 0, r); g.fill()
+    g.fillStyle = 'rgba(0,0,0,0.25)'
+    for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; circle(g, Math.cos(a) * r * 0.65, Math.sin(a) * r * 0.65, r * 0.18); g.fill() }
+    g.fillStyle = '#fef9c3'; circle(g, r * 0.35, 0, r * 0.38); g.fill()
+    g.fillStyle = '#dc2626'; circle(g, r * 0.45, 0, r * 0.2); g.fill()
+    g.fillStyle = '#000'; circle(g, r * 0.5, 0, r * 0.09); g.fill()
+  },
+}
+
+export function drawEnemy(g, e, x, y, t) {
+  const T = ENEMIES[e.type]
   g.save()
   g.translate(x, y)
   g.fillStyle = 'rgba(0,0,0,0.25)'
-  g.beginPath(); g.ellipse(3, 5, ALIEN_R, ALIEN_R * 0.8, 0, 0, Math.PI * 2); g.fill()
-  g.rotate(a)
-  // patitas
-  g.strokeStyle = '#166534'; g.lineWidth = 3; g.lineCap = 'round'
-  for (let i = 0; i < 3; i++) {
-    const w = Math.sin(t * 14 + i * 2) * 4
-    for (const s of [-1, 1]) { g.beginPath(); g.moveTo(-4 + i * 5, s * 8); g.lineTo(-6 + i * 5 + w, s * 17); g.stroke() }
-  }
-  g.lineCap = 'butt'
-  // cuerpo
-  const body = g.createRadialGradient(-3, -3, 2, 0, 0, ALIEN_R)
-  body.addColorStop(0, hit ? '#fecaca' : '#bef264'); body.addColorStop(1, hit ? '#dc2626' : '#16a34a')
-  g.fillStyle = body
-  circle(g, 0, 0, ALIEN_R); g.fill()
-  // antenas
-  g.strokeStyle = '#14532d'; g.lineWidth = 2
-  for (const s of [-1, 1]) { g.beginPath(); g.moveTo(6, s * 5); g.lineTo(16, s * 11); g.stroke(); g.fillStyle = '#f472b6'; circle(g, 16, s * 11, 3); g.fill() }
-  // tres ojos
-  for (const [ex, ey] of [[6, -6], [8, 0], [6, 6]]) {
-    g.fillStyle = '#fff'; circle(g, ex, ey, 3.5); g.fill()
-    g.fillStyle = '#7f1d1d'; circle(g, ex + 1, ey, 1.8); g.fill()
-  }
+  g.beginPath(); g.ellipse(3, 5, T.r * 1.1, T.r * 0.85, 0, 0, Math.PI * 2); g.fill()
+  g.rotate(e.a)
+  designs[e.type](g, T.r, t + e.t, e.hit > 0)
   g.restore()
-  if (hpFrac < 1) {
-    g.fillStyle = 'rgba(15,23,42,0.8)'; rr(g, x - 15, y - ALIEN_R - 12, 30, 5, 2); g.fill()
-    g.fillStyle = '#ef4444'; rr(g, x - 15, y - ALIEN_R - 12, 30 * hpFrac, 5, 2); g.fill()
+  if (e.hp < e.max) {
+    const w = Math.max(24, T.r * 2)
+    g.fillStyle = 'rgba(15,23,42,0.8)'; rr(g, x - w / 2, y - T.r - 12, w, 5, 2); g.fill()
+    g.fillStyle = '#ef4444'; rr(g, x - w / 2, y - T.r - 12, w * Math.max(0, e.hp / e.max), 5, 2); g.fill()
   }
 }
 
-export function drawBullet(g, x, y, a, color) {
+export function drawBullet(g, x, y, a, color, size = 1) {
   g.save()
   g.translate(x, y)
   g.rotate(a)
   g.fillStyle = color
   g.shadowColor = color
   g.shadowBlur = 8
-  rr(g, -8, -2, 16, 4, 2); g.fill()
+  rr(g, -8 * size, -2 * size, 16 * size, 4 * size, 2 * size); g.fill()
+  g.restore()
+}
+
+// Disparo enemigo: bola brillante
+export function drawOrb(g, x, y, r, color) {
+  g.save()
+  g.fillStyle = color
+  g.shadowColor = color
+  g.shadowBlur = 12
+  circle(g, x, y, r); g.fill()
+  g.fillStyle = 'rgba(255,255,255,0.7)'; circle(g, x - r * 0.3, y - r * 0.3, r * 0.35); g.fill()
   g.restore()
 }
 
@@ -93,6 +153,25 @@ export function drawCrystal(g, x, y, t) {
   for (const [dx, h, c] of [[-5, 14, '#22d3ee'], [0, 20, '#67e8f9'], [6, 12, '#06b6d4']]) {
     g.fillStyle = c
     g.beginPath(); g.moveTo(dx, -h); g.lineTo(dx + 4, 2); g.lineTo(dx, 5); g.lineTo(dx - 4, 2); g.closePath(); g.fill()
+  }
+  g.restore()
+}
+
+// Cofre del tesoro (abierto = ya cogido)
+export function drawChest(g, x, y, t, open) {
+  g.save()
+  g.translate(x, y)
+  g.fillStyle = 'rgba(0,0,0,0.3)'; rr(g, -18, -8, 40, 30, 6); g.fill()
+  g.fillStyle = '#92400e'; rr(g, -20, -12, 40, 28, 5); g.fill()
+  g.fillStyle = '#b45309'; rr(g, -20, -12, 40, open ? 6 : 12, 5); g.fill()
+  g.fillStyle = '#facc15'; g.fillRect(-20, -2, 40, 3); g.fillRect(-3, -12, 6, 28)
+  g.fillStyle = '#fde68a'; rr(g, -4, -3, 8, 7, 2); g.fill()
+  if (!open) {
+    const p = 0.5 + 0.5 * Math.sin(t * 3)
+    g.strokeStyle = `rgba(250,204,21,${0.3 + p * 0.4})`; g.lineWidth = 2
+    rr(g, -25, -17, 50, 38, 9); g.stroke()
+  } else {
+    g.fillStyle = '#facc15'; for (const [cx, cy] of [[-8, -10], [0, -14], [8, -10]]) { circle(g, cx, cy, 3); g.fill() }
   }
   g.restore()
 }

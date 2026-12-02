@@ -7,9 +7,10 @@ import { renderRock } from './surface'
 import { drawBase } from './station'
 import { SUPER, brushOffset, drawVehicle, vehicle } from './vehicles'
 import { ENTRY, ROOMS, canWalk, drawInteriorDynamic, isExit, padAt, renderInterior } from './interior'
-import { ALIEN_R, MAX_HP, alienHp, drawAlien, drawBullet, drawCrystal, drawWeapon, weapon } from './aliens'
-import { PARTS, drawPart } from './parts'
-import { CAVES, MOUTH_R, caveWalk, drawCaveMouth, generateCave, renderCave } from './cave'
+import { ENEMIES, MAX_HP, drawBullet, drawChest, drawCrystal, drawEnemy, drawOrb, drawWeapon, makeEnemy, weapon } from './aliens'
+import { BOSSES, CONTACT_DMG, drawBoss, makeBoss, updateBoss } from './bosses'
+import { PARTS } from './parts'
+import { CAVES, MOUTH_R, TILE, caveWalk, drawCaveMouth, generateCave, renderCaveTile } from './cave'
 import { BODY_R, drawPlayer } from './player'
 import { EVENT_GAP, EVENT_TTL, FIRST_EVENT, drawGift, kindById, pickKind } from './events'
 
@@ -48,8 +49,12 @@ export class Engine {
     this.interior = null // lienzo con el interior de la base (se dibuja una vez)
     this.pad = null // plataforma de la base que pisas
     this.padEntered = null // lo recoge App para abrir la tienda de esa sala
-    this.aliens = []
-    this.bullets = []
+    this.enemies = [] // enemigos (en la Luna o en la cueva)
+    this.bullets = [] // tus disparos
+    this.orbs = [] // disparos de los jefes
+    this.rings = [] // ondas expansivas
+    this.marks = [] // zonas marcadas que van a explotar
+    this.boss = null
     this.crystals = []
     this.firing = false // botón del ratón pulsado
     this.aim = null // punto de la pantalla al que apuntas
@@ -194,8 +199,7 @@ export class Engine {
     this.s.px = SPAWN.x
     this.s.py = SPAWN.y
     this.s.scene = 'moon'
-    this.aliens = []
-    this.bullets = []
+    this.clearFight()
     this.crystals = []
   }
 
@@ -372,8 +376,7 @@ export class Engine {
     this.s.ix = ENTRY.x
     this.s.iy = ENTRY.y
     this.pl.a = -Math.PI / 2
-    this.aliens = []
-    this.bullets = []
+    this.clearFight()
     this.tip = this.brush = null
     this.pad = null
   }
@@ -428,6 +431,7 @@ export class Engine {
     s.bucket -= kg
     if (s.bucket < 1e-6) s.bucket = 0
     s.coins += kg * this.price()
+    this.stat('sold', kg)
     this.sellAcc = (this.sellAcc || 0) + kg * this.price()
     this.sellFloat -= dt
     if (this.sellFloat <= 0 || s.bucket === 0) this.flushSell()
@@ -440,7 +444,7 @@ export class Engine {
     this.sellFloat = 0.4
   }
 
-  // ---------- aliens, disparos, cristales y piezas (en la Luna) ----------
+  // ---------- combate (en la Luna y en las cuevas) ----------
   dist(x, y) {
     return Math.hypot(wrapD(x - this.s.px, WORLD_W), wrapD(y - this.s.py, WORLD_H))
   }
@@ -458,50 +462,150 @@ export class Engine {
     this.aim = [sx, sy]
   }
 
+  // "Espacio" donde se combate: en la Luna las distancias dan la vuelta al mundo; en la cueva no
+  space() {
+    const s = this.s
+    if (s.scene === 'cave') {
+      const cv = this.cave
+      return {
+        px: s.cx, py: s.cy,
+        d: (ax, ay, bx, by) => [bx - ax, by - ay],
+        fix: (x, y) => [x, y],
+        free: (x, y, r) => caveWalk(cv, x, y, r),
+      }
+    }
+    return {
+      px: s.px, py: s.py,
+      d: (ax, ay, bx, by) => [wrapD(bx - ax, WORLD_W), wrapD(by - ay, WORLD_H)],
+      fix: (x, y) => [mod(x, WORLD_W), mod(y, WORLD_H)],
+      free: (x, y) => Math.hypot(wrapD(x - BASE.x, WORLD_W), wrapD(y - BASE.y, WORLD_H)) > BASE.r * 3.5, // no se acercan a la base
+    }
+  }
+
+  stat(key, n = 1) {
+    const st = (this.s.stats ||= {})
+    st[key] = (st[key] || 0) + n
+  }
+
+  hurt(dmg) {
+    if ((this.s.lv.veh || 0) >= SUPER && this.s.scene === 'moon') return // escudo de la supernave (en la superficie)
+    this.s.hp -= dmg
+    this.regenWait = 4
+    this.hurtFlash = 1
+    this.shake = 1
+  }
+
+  // Coloca un enemigo cerca de ti en la Luna (los titanes salen poco: son difíciles de encontrar)
+  spawnMoonEnemy() {
+    const s = this.s
+    const r = Math.random()
+    const type = r < 0.07 ? 'titan' : r < 0.45 ? 'brute' : 'runner'
+    const a = Math.random() * Math.PI * 2, d = 650 + Math.random() * 300
+    const x = mod(s.px + Math.cos(a) * d, WORLD_W), y = mod(s.py + Math.sin(a) * d, WORLD_H)
+    if (Math.hypot(wrapD(x - BASE.x, WORLD_W), wrapD(y - BASE.y, WORLD_H)) > 900) this.enemies.push(makeEnemy(type, x, y, s.moon))
+  }
+
+  killEnemy(e) {
+    const T = ENEMIES[e.type]
+    const coins = Math.round(T.coins * this.price() * (1 + this.s.moon * 0.5))
+    this.s.coins += coins
+    this.stat('kills')
+    this.stat('kill_' + e.type)
+    this.floats.push({ cave: this.s.scene === 'cave', x: e.x, y: e.y - 20, t: 0, text: `+${coins}` })
+  }
+
+  killBoss() {
+    const s = this.s
+    const b = this.boss
+    const B = BOSSES[b.i]
+    this.boss = null
+    this.orbs = []
+    this.rings = []
+    this.marks = []
+    s.bosses = [...(s.bosses || []), b.i]
+    if (!s.parts.includes(B.part)) s.parts.push(B.part)
+    const coins = Math.round(400 * this.price() * (1 + s.moon))
+    s.coins += coins
+    this.stat('bossKills')
+    this.floats.push({ cave: true, x: b.x, y: b.y - 40, t: 0, text: `+${coins}` })
+    const pt = PARTS.find((q) => q.id === B.part)
+    this.notices.push(`¡Has derrotado a ${B.name}! Pieza conseguida: ${pt.name} (${s.parts.length}/${PARTS.length})`)
+  }
+
   updateCombat(dt) {
     const s = this.s
-    const lvMoon = s.moon
+    const sp = this.space()
     const gun = weapon(s.lv.gun)
-    const safe = (s.lv.veh || 0) >= SUPER // la supernave tiene escudo: los aliens no te hacen daño
-    // aparecen aliens lejos de ti (nunca cerca de la base)
-    this.alienTimer -= dt
-    const maxA = Math.min(14, 4 + lvMoon * 2)
-    if (this.alienTimer <= 0) {
-      this.alienTimer = Math.max(1.5, 5 - lvMoon * 0.4) * (0.6 + Math.random() * 0.8)
-      if (this.aliens.length < maxA) {
-        const a = Math.random() * Math.PI * 2, d = 650 + Math.random() * 300
-        const x = mod(s.px + Math.cos(a) * d, WORLD_W), y = mod(s.py + Math.sin(a) * d, WORLD_H)
-        const db = Math.hypot(wrapD(x - BASE.x, WORLD_W), wrapD(y - BASE.y, WORLD_H))
-        if (db > 800) { const hp = alienHp(lvMoon); this.aliens.push({ x, y, a: 0, hp, max: hp, hit: 0, cd: 0 }) }
+    // aparecen enemigos: en la Luna al azar, en la cueva los que hay colocados al acercarte
+    if (s.scene === 'moon') {
+      this.alienTimer -= dt
+      if (this.alienTimer <= 0) {
+        this.alienTimer = Math.max(1.5, 5 - s.moon * 0.4) * (0.6 + Math.random() * 0.8)
+        if (this.enemies.length < Math.min(14, 4 + s.moon * 2)) this.spawnMoonEnemy()
       }
+    } else {
+      this.cave.spawns.forEach((p, k) => {
+        // durante la pelea con el jefe no entran enemigos de fuera (solo los que llama él)
+        if (this.boss || this.caveSpawned.has(k) || Math.hypot(p.x - sp.px, p.y - sp.py) > 650) return
+        this.caveSpawned.add(k)
+        this.enemies.push(makeEnemy(p.type, p.x, p.y, s.moon))
+      })
     }
-    const speed = Math.min(170, 95 + lvMoon * 12)
-    for (const al of this.aliens) {
-      const dx = wrapD(s.px - al.x, WORLD_W), dy = wrapD(s.py - al.y, WORLD_H)
+    // enemigos: van a por ti y te pegan al tocarte
+    for (const e of this.enemies) {
+      const T = ENEMIES[e.type]
+      const [dx, dy] = sp.d(e.x, e.y, sp.px, sp.py)
       const d = Math.hypot(dx, dy)
-      al.a = Math.atan2(dy, dx)
-      // no se acercan a la base
-      const bx = wrapD(BASE.x - al.x, WORLD_W), by = wrapD(BASE.y - al.y, WORLD_H)
-      const nearBase = Math.hypot(bx, by) < BASE.r * 3.5
-      const k = nearBase ? -1 : 1
-      al.x = mod(al.x + Math.cos(al.a) * speed * k * dt, WORLD_W)
-      al.y = mod(al.y + Math.sin(al.a) * speed * k * dt, WORLD_H)
-      al.hit = Math.max(0, al.hit - dt)
-      al.cd -= dt
-      if (d < ALIEN_R + BODY_R && al.cd <= 0) {
-        al.cd = 0.8
-        // empujón hacia atrás
-        al.x = mod(al.x - Math.cos(al.a) * 40, WORLD_W)
-        al.y = mod(al.y - Math.sin(al.a) * 40, WORLD_H)
-        if (!safe) {
-          s.hp -= 8 + lvMoon * 2
-          this.regenWait = 4
-          this.hurtFlash = 1
-          this.shake = 1
+      e.a = Math.atan2(dy, dx)
+      e.hit = Math.max(0, e.hit - dt)
+      e.cd -= dt
+      if (d < 1600 && d > T.r + BODY_R - 4) {
+        const v = T.v * dt
+        const [nx, ny] = sp.fix(e.x + Math.cos(e.a) * v, e.y + Math.sin(e.a) * v)
+        if (sp.free(nx, ny, T.r)) { e.x = nx; e.y = ny }
+        else {
+          // rodea el obstáculo
+          const [ax, ay] = sp.fix(e.x + Math.cos(e.a + 1.2) * v, e.y + Math.sin(e.a + 1.2) * v)
+          if (sp.free(ax, ay, T.r)) { e.x = ax; e.y = ay }
         }
       }
+      if (d < T.r + BODY_R + 2 && e.cd <= 0) {
+        e.cd = T.hitCd
+        this.hurt(T.dmg)
+      }
     }
-    this.aliens = this.aliens.filter((al) => al.hp > 0 && this.dist(al.x, al.y) < 1800)
+    // jefe
+    if (this.boss) {
+      const b = this.boss
+      const A = this.cave.arena
+      updateBoss(b, dt, {
+        px: sp.px, py: sp.py, arena: A,
+        shoot: (x, y, a, speed, r, dmg, color) => this.orbs.push({ x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, r, dmg, color, life: 4 }),
+        ring: (x, y, max, speed, dmg, color) => this.rings.push({ x, y, r: 10, max, speed, dmg, color, hit: false }),
+        mark: (x, y, r, delay, dmg, color) => this.marks.push({ x, y, r, t: delay, total: delay, dmg, color }),
+        spawn: (type, x, y) => { if (this.enemies.length < 12 && caveWalk(this.cave, x, y, 12)) this.enemies.push(makeEnemy(type, x, y, s.moon)) },
+      })
+      b.cd = (b.cd || 0) - dt
+      if (Math.hypot(b.x - sp.px, b.y - sp.py) < BOSSES[b.i].r + BODY_R && b.cd <= 0) { b.cd = 1; this.hurt(CONTACT_DMG) }
+    }
+    for (const o of this.orbs) {
+      o.x += o.vx * dt
+      o.y += o.vy * dt
+      o.life -= dt
+      if (!caveWalk(this.cave, o.x, o.y, 0)) o.life = 0
+      else if (Math.hypot(o.x - sp.px, o.y - sp.py) < o.r + BODY_R - 2) { o.life = 0; this.hurt(o.dmg) }
+    }
+    this.orbs = this.orbs.filter((o) => o.life > 0)
+    for (const w of this.rings) {
+      w.r += w.speed * dt
+      if (!w.hit && Math.abs(Math.hypot(w.x - sp.px, w.y - sp.py) - w.r) < 20) { w.hit = true; this.hurt(w.dmg) }
+    }
+    this.rings = this.rings.filter((w) => w.r < w.max)
+    for (const m of this.marks) {
+      m.t -= dt
+      if (m.t <= 0 && Math.hypot(m.x - sp.px, m.y - sp.py) < m.r + BODY_R * 0.5) this.hurt(m.dmg)
+    }
+    this.marks = this.marks.filter((m) => m.t > 0)
     // vida: se recupera sola si llevas un rato sin recibir daño
     this.regenWait -= dt
     if (this.regenWait <= 0) s.hp = Math.min(MAX_HP, s.hp + 4 * dt)
@@ -509,21 +613,25 @@ export class Engine {
     if (s.hp <= 0) {
       s.hp = MAX_HP
       s.bucket = 0
-      this.notices.push('¡Los aliens te han derrotado! Pierdes el polvo del bidón y vuelves a la base')
+      this.stat('deaths')
+      this.notices.push('¡Te han derrotado! Pierdes el polvo del bidón y vuelves a la base')
+      if (s.scene === 'cave') this.exitCave()
       this.enterBase()
       return
     }
-    // disparar: ratón (apuntas tú) o espacio (apunta al alien más cercano)
+    // disparar: ratón (apuntas tú) o espacio (apunta al enemigo más cercano). Balas ilimitadas, pero despacio.
     this.fireCd -= dt
     const wantFire = this.firing || this.keys.has('fire')
     if (gun.dmg > 0) {
       let target = null
       if (this.firing && this.aim) target = Math.atan2(this.aim[1] - this.H / 2, this.aim[0] - this.W / 2)
       else {
-        let best = 650
-        for (const al of this.aliens) {
-          const d = this.dist(al.x, al.y)
-          if (d < best) { best = d; target = Math.atan2(wrapD(al.y - s.py, WORLD_H), wrapD(al.x - s.px, WORLD_W)) }
+        let best = 700
+        const cands = [...this.enemies, ...(this.boss ? [this.boss] : [])]
+        for (const e of cands) {
+          const [dx, dy] = sp.d(sp.px, sp.py, e.x, e.y)
+          const d = Math.hypot(dx, dy)
+          if (d < best) { best = d; target = Math.atan2(dy, dx) }
         }
       }
       this.aimA = target ?? this.pl.a
@@ -531,7 +639,7 @@ export class Engine {
         this.fireCd = 1 / gun.rate
         for (let i = 0; i < gun.shots; i++) {
           const a = this.aimA + (gun.shots > 1 ? (i / (gun.shots - 1) - 0.5) * gun.spread * 2 : 0)
-          this.bullets.push({ x: s.px + Math.cos(a) * 20, y: s.py + Math.sin(a) * 20, a, life: 0.9, dmg: gun.dmg, pierce: gun.pierce, hits: new Set(), color: gun.color, speed: gun.speed })
+          this.bullets.push({ x: sp.px + Math.cos(a) * 20, y: sp.py + Math.sin(a) * 20, a, life: 1.1, dmg: gun.dmg, pierce: gun.pierce, hits: new Set(), color: gun.color, speed: gun.speed })
         }
       }
     } else if (wantFire && this.fireCd <= 0) {
@@ -539,26 +647,33 @@ export class Engine {
       this.notices.push('No tienes arma: cómprala en la Armería de la base')
     }
     for (const b of this.bullets) {
-      b.x = mod(b.x + Math.cos(b.a) * b.speed * dt, WORLD_W)
-      b.y = mod(b.y + Math.sin(b.a) * b.speed * dt, WORLD_H)
+      ;[b.x, b.y] = sp.fix(b.x + Math.cos(b.a) * b.speed * dt, b.y + Math.sin(b.a) * b.speed * dt)
       b.life -= dt
-      for (const al of this.aliens) {
-        if (al.hp <= 0 || b.hits.has(al)) continue
-        if (Math.hypot(wrapD(al.x - b.x, WORLD_W), wrapD(al.y - b.y, WORLD_H)) < ALIEN_R + 4) {
-          al.hp -= b.dmg
-          al.hit = 0.15
-          b.hits.add(al)
-          if (al.hp <= 0) {
-            const coins = Math.round(15 * this.price() * (1 + lvMoon))
-            s.coins += coins
-            this.floats.push({ x: al.x, y: al.y - 20, t: 0, text: `+${coins}` })
-          }
+      if (s.scene === 'cave' && !caveWalk(this.cave, b.x, b.y, 0)) { b.life = 0; continue }
+      for (const e of this.enemies) {
+        if (e.hp <= 0 || b.hits.has(e)) continue
+        const [dx, dy] = sp.d(b.x, b.y, e.x, e.y)
+        if (Math.hypot(dx, dy) < ENEMIES[e.type].r + 4) {
+          e.hp -= b.dmg
+          e.hit = 0.15
+          b.hits.add(e)
+          if (e.hp <= 0.001) this.killEnemy(e)
           if (!b.pierce) { b.life = 0; break }
         }
       }
+      const boss = this.boss
+      if (b.life > 0 && boss && !b.hits.has(boss) && Math.hypot(boss.x - b.x, boss.y - b.y) < BOSSES[boss.i].r + 4) {
+        boss.hp -= b.dmg
+        boss.hit = 0.15
+        b.hits.add(boss)
+        if (!b.pierce) b.life = 0
+        if (boss.hp <= 0) this.killBoss()
+      }
     }
     this.bullets = this.bullets.filter((b) => b.life > 0)
-    // cristales lunares: aparecen cerca y dan monedas
+    this.enemies = this.enemies.filter((e) => e.hp > 0.001 && (s.scene === 'cave' || this.dist(e.x, e.y) < 1800))
+    // cristales lunares (solo en la superficie): aparecen cerca y dan monedas
+    if (s.scene !== 'moon') return
     this.crystalTimer -= dt
     if (this.crystalTimer <= 0) {
       this.crystalTimer = 5 + Math.random() * 5
@@ -572,10 +687,20 @@ export class Engine {
         const coins = Math.max(10, Math.round(this.capacity() * this.price() * 0.4))
         s.coins += coins
         c.taken = true
+        this.stat('crystals')
         this.floats.push({ x: c.x, y: c.y - 20, t: 0, text: `+${coins}` })
       }
     }
     this.crystals = this.crystals.filter((c) => !c.taken && this.dist(c.x, c.y) < 2200)
+  }
+
+  clearFight() {
+    this.enemies = []
+    this.bullets = []
+    this.orbs = []
+    this.rings = []
+    this.marks = []
+    this.boss = null
   }
 
   // ---------- cuevas ----------
@@ -604,9 +729,10 @@ export class Engine {
   }
 
   loadCave(i) {
-    const c = CAVES[i]
-    this.cave = generateCave(c.seed)
-    this.caveMap = renderCave(this.cave, moon(this.s.moon), c.seed)
+    this.cave = generateCave(CAVES[i].seed)
+    this.caveTiles = new Map()
+    this.caveSpawned = new Set()
+    this.clearFight()
   }
 
   enterCave(i) {
@@ -617,8 +743,6 @@ export class Engine {
     s.cx = this.cave.start.x
     s.cy = this.cave.start.y + 40
     this.pl.a = Math.PI / 2
-    this.aliens = []
-    this.bullets = []
     this.tip = this.brush = null
   }
 
@@ -630,16 +754,21 @@ export class Engine {
     s.py = y + MOUTH_R * 1.6
     s.sector = zoneAt(s.px, s.py)
     this.pl.a = Math.PI / 2
-    this.cave = this.caveMap = null
+    this.cave = null
+    this.caveTiles = null
+    this.clearFight()
     this.tip = this.brush = null
   }
 
-  // Dentro de la cueva vas en tu nave (más despacio) y las paredes bloquean
+  // Dentro de la cueva vas en tu nave (más despacio) y las paredes bloquean.
+  // Durante la pelea con el jefe no puedes salir de la arena.
   walkCave(dt) {
     const K = this.keys
     const p = this.pl
     const s = this.s
     const cv = this.cave
+    const A = cv.arena
+    const ok = (x, y) => caveWalk(cv, x, y) && (!this.boss || Math.hypot(x - A.x, y - A.y) < A.r - 18)
     const dx = (K.has('right') ? 1 : 0) - (K.has('left') ? 1 : 0)
     const dy = (K.has('down') ? 1 : 0) - (K.has('up') ? 1 : 0)
     p.moving = !this.paused && !!(dx || dy)
@@ -648,38 +777,32 @@ export class Engine {
       d = Math.atan2(Math.sin(d), Math.cos(d))
       p.a += Math.max(-10 * dt, Math.min(10 * dt, d))
       const len = Math.hypot(dx, dy)
-      const v = Math.min(380, this.vehicle().v * 0.5) * dt
+      const v = Math.min(360, this.vehicle().v * 0.5) * dt
       const nx = s.cx + (dx / len) * v, ny = s.cy + (dy / len) * v
-      if (caveWalk(cv, nx, ny)) { s.cx = nx; s.cy = ny }
-      else if (caveWalk(cv, nx, s.cy)) s.cx = nx
-      else if (caveWalk(cv, s.cx, ny)) s.cy = ny
+      if (ok(nx, ny)) { s.cx = nx; s.cy = ny }
+      else if (ok(nx, s.cy)) s.cx = nx
+      else if (ok(s.cx, ny)) s.cy = ny
     }
-    // piezas al fondo y cristales de los ramales
-    const c = CAVES[s.cave]
-    c.parts.forEach((id, k) => {
-      if (s.parts.includes(id)) return
-      const [x, y] = this.partSpot(k)
-      if (Math.hypot(s.cx - x, s.cy - y) < 38) {
-        s.parts.push(id)
-        const pt = PARTS.find((q) => q.id === id)
-        this.notices.push(`¡Pieza encontrada: ${pt.name}! (${s.parts.length}/${PARTS.length})`)
-      }
-    })
-    cv.loot.forEach((l, k) => {
+    // cofres con dinero
+    cv.chests.forEach((c, k) => {
       const key = `${s.cave}-${k}`
-      if (s.caveLoot.includes(key) || Math.hypot(s.cx - l.x, s.cy - l.y) > 34) return
+      if (s.caveLoot.includes(key) || Math.hypot(s.cx - c.x, s.cy - c.y) > 36) return
       s.caveLoot.push(key)
-      const coins = Math.max(100, Math.round(this.capacity() * this.price() * 3))
+      const coins = Math.max(150, Math.round(this.capacity() * this.price() * 4 + 100 * (1 + s.moon)))
       s.coins += coins
-      this.floats.push({ cave: true, x: l.x, y: l.y - 20, t: 0, text: `+${coins}` })
+      this.stat('chests')
+      this.floats.push({ cave: true, x: c.x, y: c.y - 24, t: 0, text: `+${coins}` })
+      this.notices.push(`¡Cofre! +${coins} monedas`)
     })
+    // entrar en la arena del jefe
+    const bi = CAVES[s.cave].boss
+    if (!this.boss && !(s.bosses || []).includes(bi) && Math.hypot(s.cx - A.x, s.cy - A.y) < A.r - 90) {
+      const a = Math.atan2(s.cy - A.y, s.cx - A.x) + Math.PI
+      this.boss = makeBoss(bi, A.x + Math.cos(a) * A.r * 0.4, A.y + Math.sin(a) * A.r * 0.4)
+      this.enemies = []
+      this.notices.push(`¡JEFE: ${BOSSES[bi].name}!`)
+    }
     this.prompt = Math.hypot(s.cx - cv.start.x, s.cy - cv.start.y) < 80 ? { text: 'Pulsa E para salir de la cueva', ok: true } : null
-  }
-
-  // Dónde está la pieza k en la sala del fondo de la cueva actual
-  partSpot(k) {
-    const e = this.cave.end
-    return [e.x + (k ? 50 : -50), e.y]
   }
 
   // ---------- eventos ----------
@@ -702,6 +825,7 @@ export class Engine {
       } else if (near({ x: this.s.px, y: this.s.py }) || near(this.tip)) this.claimEvent()
       return
     }
+    if (this.s.scene !== 'moon') return // los regalos solo salen en la superficie
     this.eventTimer -= dt
     if (this.eventTimer <= 0) this.spawnEvent()
   }
@@ -907,7 +1031,7 @@ export class Engine {
     this.workAway(dt)
     this.returnFull(dt)
     this.sell(dt)
-    if (s.scene === 'moon' && !this.paused) this.updateCombat(dt)
+    if ((s.scene === 'moon' || s.scene === 'cave') && !this.paused) this.updateCombat(dt)
     this.updateEvents(dt)
     const every = stats.autoEvery(s.lv.auto)
     if (every > 0) {
@@ -1081,37 +1205,53 @@ export class Engine {
     g.fillText(this.prompt.text, x, y + 5)
   }
 
-  // Dentro de la cueva: todo oscuro menos una esfera de luz alrededor de tu nave
+  // Dentro de la cueva: todo oscuro menos una esfera de luz alrededor de tu nave.
+  // En la arena del jefe hay más luz para poder pelear.
   drawCaveScene(g, t) {
     const s = this.s
     const cv = this.cave
+    const P = moon(s.moon)
     const ox = this.W / 2 - s.cx, oy = this.H / 2 - s.cy
     g.fillStyle = '#000'
     g.fillRect(0, 0, this.W, this.H)
-    g.drawImage(this.caveMap, ox, oy)
+    // trozos de la cueva que se ven (se dibujan la primera vez y se guardan)
+    const need = new Set()
+    for (let ty = Math.floor((s.cy - this.H / 2) / TILE); ty <= Math.floor((s.cy + this.H / 2) / TILE); ty++)
+      for (let tx = Math.floor((s.cx - this.W / 2) / TILE); tx <= Math.floor((s.cx + this.W / 2) / TILE); tx++) {
+        if (tx < 0 || ty < 0 || tx * TILE > cv.w || ty * TILE > cv.h) continue
+        const key = tx + ',' + ty
+        need.add(key)
+        if (!this.caveTiles.has(key)) this.caveTiles.set(key, renderCaveTile(cv, P, tx, ty))
+        g.drawImage(this.caveTiles.get(key), tx * TILE + ox, ty * TILE + oy)
+      }
+    if (this.caveTiles.size > 16) for (const k of [...this.caveTiles.keys()]) if (!need.has(k)) this.caveTiles.delete(k)
     g.save()
     g.translate(ox, oy)
-    // cristales de los ramales
-    cv.loot.forEach((l, k) => { if (!s.caveLoot.includes(`${s.cave}-${k}`)) drawCrystal(g, l.x, l.y, t) })
-    // piezas al fondo
-    CAVES[s.cave].parts.forEach((id, k) => {
-      if (s.parts.includes(id)) return
-      const [x, y] = this.partSpot(k)
-      drawPart(g, id, x, y, t)
-    })
+    cv.chests.forEach((c, k) => drawChest(g, c.x, c.y, t, s.caveLoot.includes(`${s.cave}-${k}`)))
+    for (const m of this.marks) {
+      const k = 1 - m.t / m.total
+      g.strokeStyle = m.color; g.lineWidth = 3
+      g.beginPath(); g.arc(m.x, m.y, m.r, 0, Math.PI * 2); g.stroke()
+      g.fillStyle = `rgba(239,68,68,${0.15 + k * 0.35})`
+      g.beginPath(); g.arc(m.x, m.y, m.r * k, 0, Math.PI * 2); g.fill()
+    }
+    for (const e of this.enemies) drawEnemy(g, e, e.x, e.y, t)
+    if (this.boss) drawBoss(g, this.boss, this.boss.x, this.boss.y, t, (x, y) => [x, y])
     g.restore()
     this.drawHero(g, t, true, true)
     // oscuridad con un agujero de luz
+    const A = cv.arena
+    const inArena = Math.hypot(s.cx - A.x, s.cy - A.y) < A.r
     if (!this.dark || this.dark.width !== this.W || this.dark.height !== this.H) {
       this.dark = document.createElement('canvas')
       this.dark.width = this.W
       this.dark.height = this.H
     }
     const d = this.dark.getContext('2d')
-    const L = (this.vehicle().light || 120) * (1 + Math.sin(t * 7) * 0.015)
+    const L = (this.vehicle().light || 120) * (inArena ? 2.2 : 1) * (1 + Math.sin(t * 7) * 0.015)
     d.globalCompositeOperation = 'source-over'
     d.clearRect(0, 0, this.W, this.H)
-    d.fillStyle = 'rgba(2,3,8,0.97)'
+    d.fillStyle = inArena ? 'rgba(2,3,8,0.8)' : 'rgba(2,3,8,0.97)'
     d.fillRect(0, 0, this.W, this.H)
     d.globalCompositeOperation = 'destination-out'
     const hole = d.createRadialGradient(this.W / 2, this.H / 2, L * 0.25, this.W / 2, this.H / 2, L)
@@ -1121,15 +1261,39 @@ export class Engine {
     d.fillStyle = hole
     d.beginPath(); d.arc(this.W / 2, this.H / 2, L, 0, Math.PI * 2); d.fill()
     g.drawImage(this.dark, 0, 0)
-    // halo cálido de la luz
     const glow = g.createRadialGradient(this.W / 2, this.H / 2, 0, this.W / 2, this.H / 2, L)
     glow.addColorStop(0, 'rgba(254,240,138,0.10)')
     glow.addColorStop(1, 'rgba(254,240,138,0)')
     g.fillStyle = glow
     g.beginPath(); g.arc(this.W / 2, this.H / 2, L, 0, Math.PI * 2); g.fill()
+    // los disparos brillan: se ven también en la oscuridad
+    g.save()
+    g.translate(ox, oy)
+    for (const w of this.rings) {
+      g.strokeStyle = w.color; g.lineWidth = 10; g.globalAlpha = 0.7
+      g.beginPath(); g.arc(w.x, w.y, w.r, 0, Math.PI * 2); g.stroke()
+    }
+    g.globalAlpha = 1
+    for (const o of this.orbs) drawOrb(g, o.x, o.y, o.r, o.color)
+    for (const b of this.bullets) drawBullet(g, b.x, b.y, b.a, b.color)
+    g.restore()
+    // barra de vida del jefe
+    if (this.boss) {
+      const B = BOSSES[this.boss.i]
+      const w = Math.min(560, this.W - 80), x = this.W / 2 - w / 2, y = 96
+      g.fillStyle = 'rgba(15,23,42,0.9)'; g.beginPath(); g.roundRect(x - 6, y - 26, w + 12, 50, 12); g.fill()
+      g.font = '700 16px Fredoka, system-ui'; g.textAlign = 'center'; g.fillStyle = '#fff'
+      g.fillText(B.name + (this.boss.hp < this.boss.max / 2 ? ' · ¡FURIOSO!' : ''), this.W / 2, y - 6)
+      g.fillStyle = '#334155'; g.beginPath(); g.roundRect(x, y + 2, w, 12, 6); g.fill()
+      g.fillStyle = B.color; g.beginPath(); g.roundRect(x, y + 2, w * Math.max(0, this.boss.hp / this.boss.max), 12, 6); g.fill()
+    }
     this.drawCanister(g)
     this.drawPrompt(g)
     this.drawFloats(g, 'cave')
+    if (this.hurtFlash > 0) {
+      g.fillStyle = `rgba(220,38,38,${this.hurtFlash * 0.25})`
+      g.fillRect(0, 0, this.W, this.H)
+    }
   }
 
   drawFloats(g, where) {
@@ -1219,10 +1383,10 @@ export class Engine {
     }
     // barrendero, vehículo, herramienta y arma
     this.drawHero(g, t, true)
-    // aliens y disparos
-    for (const al of this.aliens) {
-      const [sx, sy] = this.toScreen(al.x, al.y)
-      if (this.onScreen(sx, sy)) drawAlien(g, sx, sy, al.a, t, al.hit > 0, al.hp / al.max)
+    // enemigos y disparos
+    for (const e of this.enemies) {
+      const [sx, sy] = this.toScreen(e.x, e.y)
+      if (this.onScreen(sx, sy)) drawEnemy(g, e, sx, sy, t)
     }
     for (const b of this.bullets) {
       const [sx, sy] = this.toScreen(b.x, b.y)
