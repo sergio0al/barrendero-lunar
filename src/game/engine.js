@@ -6,7 +6,7 @@ import { moon } from './moons'
 import { renderRock } from './surface'
 import { drawBase } from './station'
 import { SUPER, brushOffset, drawVehicle, vehicle } from './vehicles'
-import { DOOR, ENTRY, IH, IW, ROOMS, drawInteriorDynamic, padAt, renderInterior } from './interior'
+import { ENTRY, ROOMS, canWalk, drawInteriorDynamic, isExit, padAt, renderInterior } from './interior'
 import { ALIEN_R, MAX_HP, alienHp, drawAlien, drawBullet, drawCrystal, drawWeapon, weapon } from './aliens'
 import { PARTS, drawPart } from './parts'
 import { BODY_R, drawPlayer } from './player'
@@ -389,10 +389,12 @@ export class Engine {
       const len = Math.hypot(dx, dy)
       p.walk += dt * 12
       const v = 280 * dt
-      s.ix = Math.max(60, Math.min(IW - 60, s.ix + (dx / len) * v))
-      const inDoor = Math.abs(s.ix - DOOR.x) < DOOR.w / 2 - 15
-      s.iy = Math.max(70, Math.min(inDoor ? IH + 20 : IH - 60, s.iy + (dy / len) * v))
-      if (s.iy > IH - 25) return this.exitBase()
+      const nx = s.ix + (dx / len) * v, ny = s.iy + (dy / len) * v
+      // las paredes bloquean: si no cabes, intenta deslizarte en un solo eje
+      if (canWalk(nx, ny)) { s.ix = nx; s.iy = ny }
+      else if (canWalk(nx, s.iy)) s.ix = nx
+      else if (canWalk(s.ix, ny)) s.iy = ny
+      if (isExit(s.ix, s.iy)) return this.exitBase()
     }
     const pad = padAt(s.ix, s.iy)
     if (pad && pad !== this.pad) this.padEntered = pad

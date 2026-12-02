@@ -27,7 +27,7 @@ export const speed = (v) => (v / 20).toFixed(1) + ' m/s'
 // ---------------- dibujo (vista desde arriba, mirando hacia +x) ----------------
 function rr(g, x, y, w, h, r) {
   g.beginPath()
-  g.roundRect(x, y, w, h, r)
+  g.roundRect(x, y, w, h, Math.max(0, r)) // radio nunca negativo (herramientas muy finas)
 }
 const circle = (g, x, y, r) => { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2) }
 

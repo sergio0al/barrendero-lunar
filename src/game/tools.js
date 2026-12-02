@@ -11,7 +11,7 @@ const R1 = rnd(80, 1), R2 = rnd(80, 2), R3 = rnd(80, 3)
 
 function rr(g, x, y, w, h, r) {
   g.beginPath()
-  g.roundRect(x, y, w, h, r)
+  g.roundRect(x, y, w, h, Math.max(0, r)) // radio nunca negativo (herramientas muy finas)
 }
 
 function shadow(g, fn) {

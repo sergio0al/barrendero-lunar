@@ -16,7 +16,7 @@ export const alienHp = (moonLv) => 3 + moonLv * 3
 export const ALIEN_R = 14
 
 const circle = (g, x, y, r) => { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2) }
-function rr(g, x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r) }
+function rr(g, x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, Math.max(0, r)) } // radio nunca negativo
 
 // Arma vista desde arriba, apuntando hacia +x
 export function drawWeapon(g, id, x, y, a, k = 1) {

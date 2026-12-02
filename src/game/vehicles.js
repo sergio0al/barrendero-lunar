@@ -22,7 +22,7 @@ export const speedText = (v) => (v / 20).toFixed(1) + ' m/s'
 // ---------------- dibujo (vista desde arriba, mirando hacia +x; el asiento está en 0,0) ----------------
 function rr(g, x, y, w, h, r) {
   g.beginPath()
-  g.roundRect(x, y, w, h, r)
+  g.roundRect(x, y, w, h, Math.max(0, r)) // radio nunca negativo (herramientas muy finas)
 }
 const circle = (g, x, y, r) => { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2) }
 const wheel = (g, x, y, w, h) => { g.fillStyle = '#111827'; rr(g, x - w / 2, y - h / 2, w, h, h / 2); g.fill() }
