@@ -1,6 +1,6 @@
 // Dibujo de cada herramienta (vista desde arriba). La cabeza está en (0,0) y,
 // si tiene mango, este sale hacia abajo a la derecha, como si lo sujetaras.
-const HANDLE = 0.8 // ángulo del mango (rad)
+export const HANDLE = 0.8 // ángulo del mango (rad)
 
 const rnd = (n, seed) =>
   Array.from({ length: n }, (_, i) => {

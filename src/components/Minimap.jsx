@@ -16,6 +16,7 @@ export default function Minimap({ snap, onGo }) {
   const done = new Set(snap.done)
   const P = moon(snap.moon)
   const here = snap.zoneClean[snap.sector] ?? 0
+  const bots = new Set(snap.bays.filter((b) => b.model >= 0).map((b) => b.zone))
 
   return (
     <div className={`pointer-events-auto absolute bottom-4 right-4 ${panel} p-3 font-game text-white select-none`}>
@@ -55,6 +56,9 @@ export default function Minimap({ snap, onGo }) {
                       title={`¡Regalo! Desaparece en ${Math.ceil(snap.event.ttl)} s`}
                     />
                   )}
+                  {bots.has(i) && i !== snap.sector && (
+                    <span className="absolute -top-1 -right-1 size-2.5 rounded-full bg-cyan-400 ring-1 ring-slate-900" title="Aquí trabaja un robot" />
+                  )}
                   {i === START_ZONE && (
                     <span className="absolute -bottom-1 -right-1 size-2.5 rounded-full bg-emerald-500 ring-1 ring-slate-900" title="Punto de venta" />
                   )}
@@ -68,6 +72,7 @@ export default function Minimap({ snap, onGo }) {
         <span className="flex items-center gap-1">
           <span className="size-2 rounded-full bg-emerald-500" /> venta
           <span className="ml-2 size-2 rounded-full bg-pink-500" /> regalo
+          <span className="ml-2 size-2 rounded-full bg-cyan-400" /> robot
         </span>
         <span>Aquí: {Math.floor(here * 100)} %</span>
       </div>

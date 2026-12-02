@@ -145,8 +145,11 @@ function Fleet({ snap, onPick }) {
                 </div>
               )}
             </div>
-            <span className={`text-sm font-bold ${full ? 'text-red-400' : m ? 'text-emerald-400' : 'text-slate-500'}`}>
-              {full ? 'Lleno: haz clic en él' : m ? 'Barriendo' : 'Sin robot'}
+            <span className={`text-sm font-bold text-right ${full ? 'text-red-400' : m ? 'text-emerald-400' : 'text-slate-500'}`}>
+              {!m ? 'Sin robot' : full ? `Volviendo a la base… ${Math.ceil(b.wait ?? 6)} s` : b.zone === snap.sector ? 'Barriendo aquí contigo' : 'Barriendo en otra mini-zona'}
+              {m && b.zone != null && (
+                <span className="block text-xs text-slate-400">zona {Math.floor(b.zone / 15) + 1}·{(b.zone % 15) + 1} · {Math.floor((snap.zoneClean[b.zone] ?? 0) * 100)} %</span>
+              )}
             </span>
           </button>
         )
@@ -198,7 +201,7 @@ export default function Garage({ snap, onPay, onClose }) {
         </div>
 
         <footer className="flex items-center gap-2 px-6 pb-4 text-sm text-slate-400">
-          <Key k="R" /> abrir / cerrar · Cuando un robot se llena se para: haz clic en él para cobrar.
+          <Key k="R" /> abrir / cerrar · Los robots limpian solos las mini-zonas abiertas, aunque no estés. Cuando se llenan vuelven a la base a vaciarse (o haz clic en ellos para cobrar ya).
         </footer>
       </div>
     </div>

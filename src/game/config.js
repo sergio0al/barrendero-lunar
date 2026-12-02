@@ -2,19 +2,20 @@
 export const CELL = 2 // tamaño (px) de cada celda de polvo: pequeño = bordes nítidos
 export const UNIT = 0.001 * CELL * CELL // kg que da una celda llena (igual por px² que antes)
 
-// Herramientas: cada nivel de "Herramienta" cambia el cursor por otra más grande.
+// Herramientas: lo que lleva el barrendero en las manos. Son finas a propósito:
+// para limpiar mucho hacen falta robots y vehículos.
 export const TOOLS = [
-  { id: 'swab', name: 'Bastoncillo', r: 14 },
-  { id: 'cloth', name: 'Paño', r: 22, cost: 30 },
-  { id: 'sponge', name: 'Esponja', r: 30, cost: 150 },
-  { id: 'brush', name: 'Cepillo', r: 40, cost: 700 },
-  { id: 'broom', name: 'Escoba', r: 52, cost: 3500 },
-  { id: 'mop', name: 'Fregona', r: 66, cost: 18000 },
-  { id: 'wide', name: 'Mopa ancha', r: 82, cost: 90000 },
-  { id: 'machine', name: 'Barredora lunar', r: 105, cost: 500000 },
-  { id: 'broom2', name: 'Escoba doble', r: 125, cost: 2800000 },
-  { id: 'magic', name: 'Escoba mágica', r: 145, cost: 16000000 },
-  { id: 'cosmic', name: 'Escoba cósmica', r: 170, cost: 90000000 },
+  { id: 'swab', name: 'Bastoncillo', r: 8 },
+  { id: 'cloth', name: 'Paño', r: 10, cost: 30 },
+  { id: 'sponge', name: 'Esponja', r: 12, cost: 150 },
+  { id: 'brush', name: 'Cepillo', r: 14, cost: 700 },
+  { id: 'broom', name: 'Escoba', r: 16, cost: 3500 },
+  { id: 'mop', name: 'Fregona', r: 19, cost: 18000 },
+  { id: 'wide', name: 'Mopa ancha', r: 22, cost: 90000 },
+  { id: 'machine', name: 'Barredora lunar', r: 26, cost: 500000 },
+  { id: 'broom2', name: 'Escoba doble', r: 30, cost: 2800000 },
+  { id: 'magic', name: 'Escoba mágica', r: 34, cost: 16000000 },
+  { id: 'cosmic', name: 'Escoba cósmica', r: 38, cost: 90000000 },
 ]
 export const tool = (l) => TOOLS[Math.min(l, TOOLS.length - 1)]
 
@@ -105,6 +106,7 @@ export const newState = () => ({
   sector: 112, // mini-zona actual (centro del mapa 15x15)
   unlocked: [112],
   done: [],
-  bays: Array.from({ length: 4 }, () => ({ model: -1, paid: 0, load: 0 })), // garaje de robots
-  lv: Object.fromEntries(UPGRADES.map((u) => [u.id, 0])),
+  // garaje de robots: zone = mini-zona donde trabaja; wait = segundos para volver de la base
+  bays: Array.from({ length: 4 }, () => ({ model: -1, paid: 0, load: 0, zone: null, wait: null })),
+  lv: { ...Object.fromEntries(UPGRADES.map((u) => [u.id, 0])), veh: 0 }, // veh = vehículo
 })

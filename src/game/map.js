@@ -7,7 +7,7 @@ export const MAP_H = BIG * SUB
 export const ZONES = MAP_W * MAP_H
 export const START_ZONE = Math.floor(ZONES / 2) // la del centro
 export const UNLOCK_AT = 0.75 // al limpiar este % se abren las mini-zonas vecinas
-export const DONE_AT = 0.98 // a partir de aquí la mini-zona cuenta como limpia
+export const DONE_AT = 0.95 // al llegar aquí la mini-zona se limpia sola al 100 %
 export const zoneReward = (nDone) => Math.round(20 * 1.9 ** (nDone / SUB ** 2))
 
 // Mini-zonas (índices) que forman la zona grande número z

@@ -17,7 +17,7 @@ export default function ToolPreview({ tool, width = 64, height = 64, upright = f
       height,
       (o) => {
         if (upright && WITH_HANDLE.has(tool.id)) o.rotate(-HANDLE - Math.PI / 2)
-        drawTool(o, tool.id, 0, 0, tool.r, 0, false, 0.3)
+        drawTool(o, tool.id, 0, 0, tool.r * 3, 0, false, 0.3) // se dibuja más grande para que se vea bien
       },
       { silhouette, bottom: upright, maxScale: upright ? 1.6 : 3 }
     )

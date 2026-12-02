@@ -5,6 +5,8 @@ import Shop from './components/Shop'
 import ToolShop from './components/ToolShop'
 import Minimap from './components/Minimap'
 import Garage from './components/Garage'
+import Vehicles from './components/Vehicles'
+import { VEHICLES } from './game/vehicles'
 import { ROBOTS, robotCost } from './game/robots'
 import { DONE_AT, START_ZONE, UNLOCK_AT, ZONES, neighbors, zoneReward } from './game/map'
 import { moon } from './game/moons'
@@ -60,20 +62,20 @@ export default function App() {
         s.goal++
         setToast({ text: `¡Objetivo cumplido! +${fmt(g.reward)} monedas`, id: Date.now() })
       }
-      // zonas: abrir vecinas y premiar la zona limpia
-      const zc = engineRef.current?.zoneClean[s.sector] ?? 0
-      if (zc >= UNLOCK_AT) {
-        const nuevas = neighbors(s.sector).filter((n) => !s.unlocked.includes(n))
-        if (nuevas.length) {
-          s.unlocked.push(...nuevas)
-          setToast({ text: '¡Nuevas mini-zonas en el mapa!', id: Date.now() })
-        }
+      // mini-zonas (también las que limpian los robots sin ti): abrir vecinas y premiar las terminadas
+      const zcAll = engineRef.current?.zoneClean ?? []
+      let opened = false
+      for (const z of [...s.unlocked]) {
+        if ((zcAll[z] ?? 0) < UNLOCK_AT) continue
+        for (const n of neighbors(z)) if (!s.unlocked.includes(n)) { s.unlocked.push(n); opened = true }
       }
-      if (zc >= DONE_AT && !s.done.includes(s.sector)) {
+      if (opened) setToast({ text: '¡Nuevas mini-zonas en el mapa!', id: Date.now() })
+      const fin = s.unlocked.find((z) => (zcAll[z] ?? 0) >= DONE_AT && !s.done.includes(z))
+      if (fin !== undefined) {
         const reward = zoneReward(s.done.length) * moon(s.moon).mult
-        s.done.push(s.sector)
+        s.done.push(fin)
         s.coins += reward
-        setToast({ text: `¡Mini-zona limpia! +${fmt(reward)} monedas`, id: Date.now() })
+        setToast({ text: `${fin === s.sector ? '¡Mini-zona limpia!' : '¡Tus robots han limpiado una mini-zona!'} +${fmt(reward)} monedas`, id: Date.now() })
         // ¿luna entera limpia? → siguiente luna, de otro color y con polvo más valioso
         if (s.done.length >= ZONES) {
           s.moon++
@@ -118,6 +120,7 @@ export default function App() {
       if (k === 'p') setShop((v) => (v === 'upgrades' ? null : 'upgrades'))
       else if (k === 'h') setShop((v) => (v === 'tools' ? null : 'tools'))
       else if (k === 'r') setShop((v) => (v === 'robots' ? null : 'robots'))
+      else if (k === 'v') setShop((v) => (v === 'vehicles' ? null : 'vehicles'))
       else if (k === 'escape') setShop(null)
       else if (k === 'e') goSell()
     }
@@ -132,6 +135,17 @@ export default function App() {
     if (s.coins < c || (u.max !== undefined && s.lv[id] >= u.max)) return
     s.coins -= c
     s.lv[id]++
+    refresh()
+  }
+
+  // Comprar el siguiente vehículo
+  const buyVehicle = () => {
+    const s = store.current
+    const next = (s.lv.veh || 0) + 1
+    if (next >= VEHICLES.length || s.coins < VEHICLES[next].cost) return
+    s.coins -= VEHICLES[next].cost
+    s.lv.veh = next
+    setToast({ text: `¡Ahora vas en ${VEHICLES[next].name}!`, id: Date.now() })
     refresh()
   }
 
@@ -176,6 +190,7 @@ export default function App() {
         onShop={() => setShop('upgrades')}
         onTools={() => setShop('tools')}
         onRobots={() => setShop('robots')}
+        onVehicles={() => setShop('vehicles')}
         onSell={goSell}
       />
       <Minimap snap={snap} onGo={(i) => { engineRef.current?.goTo(i); refresh() }} />
@@ -189,6 +204,7 @@ export default function App() {
       )}
       {shop === 'upgrades' && <Shop snap={snap} onBuy={buy} onClose={() => setShop(null)} onReset={reset} />}
       {shop === 'robots' && <Garage snap={snap} onPay={payBay} onClose={() => setShop(null)} />}
+      {shop === 'vehicles' && <Vehicles snap={snap} onBuy={buyVehicle} onClose={() => setShop(null)} />}
       {shop === 'tools' && <ToolShop snap={snap} onBuy={buy} onClose={() => setShop(null)} />}
     </div>
   )

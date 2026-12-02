@@ -16,7 +16,7 @@ export function Key({ k }) {
   )
 }
 
-export default function Hud({ snap, onShop, onTools, onRobots, onSell }) {
+export default function Hud({ snap, onShop, onTools, onRobots, onVehicles, onSell }) {
   const g = goal(snap.goal)
   const m = moon(snap.moon)
   const prevTarget = snap.goal > 0 ? goal(snap.goal - 1).target : 0
@@ -48,6 +48,12 @@ export default function Hud({ snap, onShop, onTools, onRobots, onSell }) {
             className={`${btn} pointer-events-auto bg-teal-500 hover:bg-teal-400 text-white px-4 py-2 text-lg shadow-lg shadow-teal-900/30`}
           >
             <UpgradeIcon.robot className="size-5" /> Robots <Key k="R" />
+          </button>
+          <button
+            onClick={onVehicles}
+            className={`${btn} pointer-events-auto bg-rose-500 hover:bg-rose-400 text-white px-4 py-2 text-lg shadow-lg shadow-rose-900/30`}
+          >
+            <span className="text-lg leading-none">🛵</span> Vehículos <Key k="V" />
           </button>
           <button
             onClick={onSell}
