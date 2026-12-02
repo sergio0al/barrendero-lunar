@@ -4,4 +4,5 @@ import { defineConfig } from 'vite'
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  server: { port: 5180, strictPort: true }, // puerto fijo para no chocar con otros proyectos
 })

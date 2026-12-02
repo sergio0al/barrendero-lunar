@@ -1,9 +1,10 @@
 import { DONE_AT, MAP_W, ZONES, neighbors } from '../game/map'
 import { panel } from './Hud'
+import { moon } from '../game/moons'
 
 // Color de la casilla: gris polvo → blanco luna según lo limpia que esté
-const mix = (t) => {
-  const a = [128, 131, 140], b = [233, 236, 242]
+const mix = (t, P) => {
+  const a = P.dust, b = P.floorRgb
   return `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * t)).join(',')})`
 }
 
@@ -12,6 +13,7 @@ export default function Minimap({ snap, onGo }) {
   // casillas bloqueadas pero vecinas de alguna abierta: se ven como "por descubrir"
   const frontier = new Set(snap.unlocked.flatMap(neighbors).filter((i) => !unlocked.has(i)))
   const doneCount = snap.done.length
+  const P = moon(snap.moon)
 
   return (
     <div className={`pointer-events-auto absolute bottom-4 right-4 ${panel} p-3 font-game text-white select-none`}>
@@ -47,7 +49,7 @@ export default function Minimap({ snap, onGo }) {
               className={`relative size-10 rounded-md cursor-pointer transition hover:scale-110 hover:z-10 ${
                 here ? 'ring-[3px] ring-amber-400 z-10' : 'ring-1 ring-black/30 hover:ring-2 hover:ring-white'
               }`}
-              style={{ background: mix(c) }}
+              style={{ background: mix(c, P) }}
             >
               <span className="absolute inset-0 grid place-items-center text-[11px] font-bold text-slate-900/80">
                 {done ? '✓' : `${Math.floor(c * 100)}%`}

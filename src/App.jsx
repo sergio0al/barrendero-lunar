@@ -6,7 +6,8 @@ import ToolShop from './components/ToolShop'
 import Minimap from './components/Minimap'
 import Garage from './components/Garage'
 import { ROBOTS, robotCost } from './game/robots'
-import { DONE_AT, UNLOCK_AT, neighbors, zoneReward } from './game/map'
+import { DONE_AT, START_ZONE, UNLOCK_AT, ZONES, neighbors, zoneReward } from './game/map'
+import { moon } from './game/moons'
 import { UPGRADES, cost, fmt, goal, newState } from './game/config'
 
 const SAVE_KEY = 'barrendero_v2' // v2: partida nueva con las herramientas
@@ -65,10 +66,20 @@ export default function App() {
         }
       }
       if (zc >= DONE_AT && !s.done.includes(s.sector)) {
-        const reward = zoneReward(s.done.length)
+        const reward = zoneReward(s.done.length) * moon(s.moon).mult
         s.done.push(s.sector)
         s.coins += reward
         setToast({ text: `¡Zona limpia! +${fmt(reward)} monedas`, id: Date.now() })
+        // ¿luna entera limpia? → siguiente luna, de otro color y con polvo más valioso
+        if (s.done.length >= ZONES) {
+          s.moon++
+          s.sector = START_ZONE
+          s.unlocked = [START_ZONE]
+          s.done = []
+          engineRef.current?.newMoon()
+          const m = moon(s.moon)
+          setToast({ text: `¡Luna completada! Ahora: ${m.name} · polvo ×${fmt(m.mult)}`, id: Date.now() })
+        }
       }
       refresh()
     }, 100)

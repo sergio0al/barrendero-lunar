@@ -20,7 +20,6 @@ export const stats = {
   power: (l) => Math.min(1, 0.35 * 1.22 ** l),
   capacity: (l) => Math.floor(60 * 1.45 ** l),
   value: (l) => 1.4 ** l,
-  regen: (l) => 1.2 * 1.35 ** l, // nubes de polvo por segundo
   autoEvery: (l) => (l > 0 ? Math.max(1.5, 16 - 1.6 * l) : 0), // segundos
 }
 
@@ -54,13 +53,6 @@ export const UPGRADES = [
     base: 50,
     mult: 1.75,
     desc: (l) => `×${stats.value(l).toFixed(2)} → ×${stats.value(l + 1).toFixed(2)} monedas`,
-  },
-  {
-    id: 'regen',
-    name: 'Ventana abierta',
-    base: 40,
-    mult: 1.7,
-    desc: (l) => `Entra más polvo: ${stats.regen(l).toFixed(1)} → ${stats.regen(l + 1).toFixed(1)}/s`,
   },
   {
     id: 'auto',
@@ -97,6 +89,7 @@ export const newState = () => ({
   bucket: 0,
   total: 0,
   goal: 0,
+  moon: 0, // luna actual (cambia de color al limpiarla entera)
   sector: 12, // zona actual (centro del mapa 5x5)
   unlocked: [12],
   done: [],

@@ -1,4 +1,5 @@
 import { fmt, goal } from '../game/config'
+import { moon } from '../game/moons'
 import { Cart, Coin, Drop, Moon, Target, UpgradeIcon } from './Icons'
 
 // Estilos compartidos: paneles de cristal oscuro y botones planos.
@@ -16,6 +17,7 @@ export function Key({ k }) {
 
 export default function Hud({ snap, onShop, onTools, onRobots, onEmpty }) {
   const g = goal(snap.goal)
+  const m = moon(snap.moon)
   const prevTarget = snap.goal > 0 ? goal(snap.goal - 1).target : 0
   const gProg = Math.max(0, Math.min(1, (snap.total - prevTarget) / (g.target - prevTarget)))
 
@@ -79,12 +81,26 @@ export default function Hud({ snap, onShop, onTools, onRobots, onEmpty }) {
         </div>
       </div>
 
-      {/* Arriba derecha: % limpio */}
-      <div className={`absolute top-4 right-4 ${panel} flex items-center gap-3 pl-3 pr-5 py-2`}>
-        <Moon className="size-8 text-slate-300" />
-        <div className="leading-none">
-          <div className="text-3xl font-bold tabular-nums text-cyan-300">{Math.floor(snap.clean * 100)}%</div>
-          <div className="text-xs font-semibold tracking-wider text-slate-400 mt-1">ZONA LIMPIA</div>
+      {/* Arriba derecha: luna actual + % limpio */}
+      <div className="absolute top-4 right-4 flex flex-col items-end gap-2">
+        <div className={`${panel} flex items-center gap-3 pl-3 pr-4 py-2`}>
+          <Moon className="size-8" style={{ color: m.accent }} />
+          <div className="leading-tight">
+            <div className="font-bold" style={{ color: m.accent }}>
+              {m.name}
+            </div>
+            <div className="text-xs font-semibold text-slate-400">
+              Luna {snap.moon + 1} · polvo <span className="text-emerald-300">×{fmt(m.mult)}</span>
+            </div>
+          </div>
+        </div>
+        <div className={`${panel} flex items-center gap-3 px-4 py-2`}>
+          <div className="text-3xl font-bold tabular-nums text-cyan-300 leading-none">{Math.floor(snap.clean * 100)}%</div>
+          <div className="text-xs font-semibold tracking-wider text-slate-400 leading-tight">
+            ZONA
+            <br />
+            LIMPIA
+          </div>
         </div>
       </div>
     </div>

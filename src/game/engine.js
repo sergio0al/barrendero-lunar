@@ -2,6 +2,7 @@ import { CELL, UNIT, stats, tool } from './config'
 import { drawTool } from './tools'
 import { ZONES, average, decode, encode, resample } from './map'
 import { ROBOTS, drawRobot } from './robots'
+import { moon } from './moons'
 
 const MAP_KEY = 'barrendero_v2_map'
 
@@ -24,7 +25,6 @@ export class Engine {
     this.clean = 0
     this.shake = 0
     this.autoTimer = 0
-    this.puffAcc = 0
     this.fade = 0
     this.sectors = null // polvo de cada zona
     this.zoneClean = new Array(ZONES).fill(0)
@@ -104,13 +104,14 @@ export class Engine {
   drawFloor() {
     const g = this.c.bg.getContext('2d')
     const { W, H } = this
-    const o = this.s.sector * 977 + 1
-    g.fillStyle = '#e9ecf2'
+    const o = this.s.sector * 977 + this.s.moon * 31 + 1
+    const P = moon(this.s.moon)
+    g.fillStyle = P.floor
     g.fillRect(0, 0, W, H)
     // motas finas de regolito
     for (let k = 0; k < (W * H) / 90; k++) {
       const x = hash(k + o, 7) * W, y = hash(k + o, 13) * H
-      g.fillStyle = hash(k + o, 5) > 0.5 ? 'rgba(150,158,175,0.25)' : 'rgba(255,255,255,0.7)'
+      g.fillStyle = hash(k + o, 5) > 0.5 ? P.speck : 'rgba(255,255,255,0.7)'
       g.fillRect(x, y, 1 + hash(k + o, 3) * 2, 1 + hash(k + o, 4) * 2)
     }
     // cráteres (luz desde arriba a la izquierda)
@@ -118,11 +119,11 @@ export class Engine {
     for (let k = 0; k < n; k++) {
       const x = hash(k + o, 21) * W, y = hash(k + o, 22) * H
       const r = 6 + hash(k + o, 23) ** 2.5 * 70
-      g.fillStyle = 'rgba(160,168,185,0.45)'
+      g.fillStyle = P.crater
       g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill()
-      g.fillStyle = 'rgba(120,128,148,0.35)' // sombra interior
+      g.fillStyle = P.craterShadow // sombra interior
       g.beginPath(); g.arc(x - r * 0.18, y - r * 0.18, r * 0.82, 0, Math.PI * 2); g.fill()
-      g.fillStyle = 'rgba(205,210,222,0.9)' // fondo del cráter
+      g.fillStyle = P.craterFloor // fondo del cráter
       g.beginPath(); g.arc(x + r * 0.08, y + r * 0.08, r * 0.7, 0, Math.PI * 2); g.fill()
       g.strokeStyle = 'rgba(255,255,255,0.9)' // borde iluminado
       g.lineWidth = Math.max(1.5, r * 0.12)
@@ -131,6 +132,24 @@ export class Engine {
   }
 
   // ---------- lógica ----------
+  // Monedas por kg: mejora "Polvo valioso" × multiplicador de la luna actual
+  price() {
+    return stats.value(this.s.lv.value) * moon(this.s.moon).mult
+  }
+
+  // Luna nueva: todo el polvo vuelve, con los colores de la siguiente luna
+  newMoon() {
+    const n = this.cols * this.rows
+    this.sectors = Array.from({ length: ZONES }, () => new Float32Array(n).fill(1))
+    this.zoneClean = new Array(ZONES).fill(0)
+    this.dust = this.sectors[this.s.sector]
+    this.clean = 0
+    this.particles = []
+    this.fade = 1.5
+    this.drawFloor()
+    this.saveMap()
+  }
+
   room() {
     return Math.max(0, stats.capacity(this.s.lv.cap) - this.s.bucket)
   }
@@ -168,22 +187,6 @@ export class Engine {
       }
     }
     return got * UNIT
-  }
-
-  puff() {
-    const x = Math.random() * this.W, y = Math.random() * this.H
-    const r = 15 + Math.random() * 35, amt = 0.15 + Math.random() * 0.25
-    const { cols, rows, dust } = this
-    const c0 = Math.max(0, Math.floor((x - r) / CELL)), c1 = Math.min(cols - 1, Math.floor((x + r) / CELL))
-    const r0 = Math.max(0, Math.floor((y - r) / CELL)), r1 = Math.min(rows - 1, Math.floor((y + r) / CELL))
-    for (let cy = r0; cy <= r1; cy++)
-      for (let cx = c0; cx <= c1; cx++) {
-        const dx = (cx + 0.5) * CELL - x, dy = (cy + 0.5) * CELL - y
-        const d = Math.sqrt(dx * dx + dy * dy) / r
-        if (d > 1) continue
-        const i = cy * cols + cx
-        dust[i] = Math.min(1, dust[i] + amt * (1 - d) * (0.6 + Math.random() * 0.4))
-      }
   }
 
   move(x, y) {
@@ -228,7 +231,7 @@ export class Engine {
   empty() {
     const s = this.s
     if (s.bucket <= 0) return
-    const coins = s.bucket * stats.value(s.lv.value)
+    const coins = s.bucket * this.price()
     s.coins += coins
     s.bucket = 0
     const p = this.mouse.in ? this.canisterPos() : { x: this.W / 2, y: this.H / 2 }
@@ -256,7 +259,7 @@ export class Engine {
   collectRobot(rb) {
     const b = this.s.bays[rb.bay]
     if (b.load <= 0) return
-    const coins = b.load * stats.value(this.s.lv.value)
+    const coins = b.load * this.price()
     this.s.coins += coins
     b.load = 0
     this.floats.push({ x: rb.x, y: rb.y - 30, t: 0, text: `+${Math.floor(coins)}` })
@@ -271,12 +274,6 @@ export class Engine {
 
   update(dt) {
     const s = this.s
-    // polvo que vuelve a entrar
-    this.puffAcc += stats.regen(s.lv.regen) * dt
-    while (this.puffAcc >= 1) {
-      this.puff()
-      this.puffAcc--
-    }
     // robots
     this.syncRobots()
     for (const rb of this.robots) {
@@ -329,10 +326,11 @@ export class Engine {
   drawDust() {
     const { dust, img } = this
     const d = img.data
+    const [cr, cg, cb] = moon(this.s.moon).dust
     for (let i = 0, k = 0; i < dust.length; i++, k += 4) {
-      d[k] = 128 // gris puro y plano
-      d[k + 1] = 131
-      d[k + 2] = 140
+      d[k] = cr // color plano del polvo de esta luna
+      d[k + 1] = cg
+      d[k + 2] = cb
       d[k + 3] = Math.min(1, dust[i]) * 255
     }
     this.sctx.putImageData(img, 0, 0)
@@ -439,7 +437,7 @@ export class Engine {
     }
     // partículas volando al bidón
     const b = this.canisterPos()
-    g.fillStyle = 'rgba(128,131,140,0.95)'
+    g.fillStyle = `rgba(${moon(this.s.moon).dust.join(',')},0.95)`
     for (const p of this.particles) {
       const t = p.t * p.t
       const x = p.x0 + (b.x - p.x0) * t + Math.sin(p.t * Math.PI) * p.arc * 0.3
