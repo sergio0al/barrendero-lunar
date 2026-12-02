@@ -3,7 +3,7 @@ import { drawTool } from '../game/tools'
 import { renderFit } from './fitDraw'
 
 const HANDLE = 0.8 // mismo ángulo de mango que en tools.js
-const WITH_HANDLE = new Set(['swab', 'broom', 'mop', 'wide'])
+const WITH_HANDLE = new Set(['swab', 'broom', 'mop', 'wide', 'broom2', 'magic', 'cosmic'])
 
 // Miniatura de una herramienta.
 // upright: gira la herramienta para que el mango quede hacia arriba (como colgada).

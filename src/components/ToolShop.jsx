@@ -38,7 +38,7 @@ export default function ToolShop({ snap, onBuy, onClose }) {
               backgroundPosition: '15px 15px',
             }}
           >
-            <div className="flex min-w-[900px]">
+            <div className="flex" style={{ minWidth: TOOLS.length * 112 }}>
               {TOOLS.map((t, i) => {
                 const have = i <= owned
                 const isNext = i === owned + 1

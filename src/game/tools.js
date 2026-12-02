@@ -42,6 +42,40 @@ function handle(g, from, len, width, color, tip) {
   g.restore()
 }
 
+// Cabeza de escoba trapezoidal (en coordenadas ya giradas hacia el mango)
+function broomHead(g, w, d, fill, line, band) {
+  const head = () => {
+    g.beginPath()
+    g.moveTo(-w / 2, -d / 2)
+    g.lineTo(w / 2, -d / 2)
+    g.lineTo(w / 2 + d * 0.15, d / 2)
+    g.lineTo(-w / 2 - d * 0.15, d / 2)
+    g.closePath()
+  }
+  shadow(g, () => { head(); g.fill() })
+  g.fillStyle = fill
+  head()
+  g.fill()
+  g.strokeStyle = line
+  g.lineWidth = 1.5
+  const n = Math.round(w / 8)
+  for (let i = 0; i <= n; i++) {
+    const x = -w / 2 + (w * i) / n
+    g.beginPath(); g.moveTo(x, -d / 2 + 2); g.lineTo(x * 1.06, d / 2 - 1); g.stroke()
+  }
+  g.fillStyle = band
+  rr(g, -w / 2 - 2, -d / 2 - 8, w + 4, 12, 5)
+  g.fill()
+}
+
+const sparkle = (g, x, y, s) => {
+  g.beginPath()
+  g.moveTo(x, y - s); g.lineTo(x + s * 0.3, y - s * 0.3); g.lineTo(x + s, y)
+  g.lineTo(x + s * 0.3, y + s * 0.3); g.lineTo(x, y + s); g.lineTo(x - s * 0.3, y + s * 0.3)
+  g.lineTo(x - s, y); g.lineTo(x - s * 0.3, y - s * 0.3)
+  g.closePath(); g.fill()
+}
+
 const tools = {
   swab(g, r) {
     handle(g, 0, r * 5, 5, ['#ffffff', '#cbd5e1'])
@@ -263,6 +297,74 @@ const tools = {
       rr(g, sx * r * 0.8 - (sx > 0 ? 0 : r * 0.18), r * 0.15, r * 0.18, r * 0.5, 4)
       g.fill()
     }
+  },
+  broom2(g, r) {
+    handle(g, r * 0.3, r * 2.6, 12, ['#a16207', '#713f12'], '#1e293b')
+    const w = r * 0.95, d = r * 0.75
+    g.save()
+    g.rotate(HANDLE - Math.PI / 2)
+    // travesaño que une las dos cabezas
+    g.fillStyle = '#334155'
+    rr(g, -r * 1.05, -d / 2 - 14, r * 2.1, 10, 5)
+    g.fill()
+    for (const sx of [-1, 1]) {
+      g.save()
+      g.translate(sx * r * 0.52, 0)
+      broomHead(g, w, d, sx < 0 ? '#facc15' : '#fb923c', 'rgba(124,45,18,0.5)', '#2563eb')
+      g.restore()
+    }
+    g.restore()
+  },
+
+  magic(g, r, t = 0) {
+    handle(g, r * 0.35, r * 2.4, 12, ['#7c3aed', '#3b0764'], '#facc15')
+    const w = r * 2, d = r * 0.85
+    g.save()
+    g.rotate(HANDLE - Math.PI / 2)
+    const grd = g.createLinearGradient(0, -d / 2, 0, d / 2)
+    grd.addColorStop(0, '#e879f9')
+    grd.addColorStop(1, '#7c3aed')
+    broomHead(g, w, d, grd, 'rgba(59,7,100,0.45)', '#facc15')
+    // destellos que parpadean
+    for (let i = 0; i < 9; i++) {
+      const a = 0.5 + 0.5 * Math.sin(t * 4 + i * 1.7)
+      g.fillStyle = `rgba(254,249,195,${a})`
+      sparkle(g, (R1[i] - 0.5) * w * 1.2, (R2[i] - 0.5) * d * 2.2, 4 + R3[i] * 6)
+    }
+    g.restore()
+  },
+
+  cosmic(g, r, t = 0) {
+    handle(g, r * 0.35, r * 2.2, 14, ['#1e1b4b', '#020617'], '#fbbf24')
+    const w = r * 2, d = r * 0.9
+    g.save()
+    g.rotate(HANDLE - Math.PI / 2)
+    // aura
+    const aura = g.createRadialGradient(0, 0, 1, 0, 0, w * 0.75)
+    aura.addColorStop(0, `rgba(56,189,248,${0.25 + 0.1 * Math.sin(t * 3)})`)
+    aura.addColorStop(1, 'rgba(56,189,248,0)')
+    g.fillStyle = aura
+    g.beginPath(); g.arc(0, 0, w * 0.75, 0, 7); g.fill()
+    const grd = g.createLinearGradient(-w / 2, -d / 2, w / 2, d / 2)
+    grd.addColorStop(0, '#1e3a8a')
+    grd.addColorStop(0.5, '#7e22ce')
+    grd.addColorStop(1, '#0e7490')
+    broomHead(g, w, d, grd, 'rgba(165,243,252,0.35)', '#fbbf24')
+    // estrellas dentro de las cerdas
+    for (let i = 0; i < 30; i++) {
+      const a = 0.4 + 0.6 * Math.abs(Math.sin(t * 2 + i))
+      g.fillStyle = `rgba(255,255,255,${a})`
+      g.beginPath()
+      g.arc((R1[i + 20] - 0.5) * w * 0.9, (R2[i + 20] - 0.5) * d * 0.8, 1 + R3[i + 20] * 2, 0, 7)
+      g.fill()
+    }
+    // pequeños planetas en órbita
+    for (let i = 0; i < 3; i++) {
+      const a = t * (0.8 + i * 0.3) + i * 2.1
+      g.fillStyle = ['#f472b6', '#facc15', '#4ade80'][i]
+      g.beginPath(); g.arc(Math.cos(a) * w * 0.62, Math.sin(a) * d * 0.9, 5 + i * 2, 0, 7); g.fill()
+    }
+    g.restore()
   },
 }
 

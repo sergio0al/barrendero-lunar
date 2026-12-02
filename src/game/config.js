@@ -12,6 +12,9 @@ export const TOOLS = [
   { id: 'mop', name: 'Fregona', r: 66, cost: 18000 },
   { id: 'wide', name: 'Mopa ancha', r: 82, cost: 90000 },
   { id: 'machine', name: 'Barredora lunar', r: 105, cost: 500000 },
+  { id: 'broom2', name: 'Escoba doble', r: 125, cost: 2800000 },
+  { id: 'magic', name: 'Escoba mágica', r: 145, cost: 16000000 },
+  { id: 'cosmic', name: 'Escoba cósmica', r: 170, cost: 90000000 },
 ]
 export const tool = (l) => TOOLS[Math.min(l, TOOLS.length - 1)]
 

@@ -9,8 +9,8 @@ export const ROBOTS = [
   { id: 'drone', name: 'Dron aspirador lunar', r: 60, v: 125, tank: 2400, pow: 0.45, cost: 750000 },
   { id: 'rover', name: 'Todoterreno lunar', r: 70, v: 135, tank: 5800, pow: 0.52, cost: 3800000 },
   { id: 'monster', name: 'Coche monstruo', r: 82, v: 145, tank: 14000, pow: 0.6, cost: 19000000 },
-  { id: 'ufo', name: 'Platillo volante', r: 95, v: 160, tank: 34000, pow: 0.7, cost: 95000000 },
-  { id: 'mothership', name: 'Nave nodriza OVNI', r: 110, v: 175, tank: 85000, pow: 0.8, cost: 480000000 },
+  { id: 'ufo', name: 'Platillo volante', r: 95, v: 270, tank: 34000, pow: 0.7, cost: 95000000 },
+  { id: 'mothership', name: 'Nave nodriza OVNI', r: 110, v: 320, tank: 85000, pow: 0.8, cost: 480000000 },
 ]
 
 // Modelos que vuelan: sombra más separada y suave
