@@ -7,7 +7,14 @@ export const ROBOTS = [
   { id: 'scrubber', name: 'Fregadora con tanque', r: 38, v: 92, tank: 450, pow: 0.32, cost: 32000 },
   { id: 'truck', name: 'Camión barredor', r: 48, v: 105, tank: 1000, pow: 0.38, cost: 150000 },
   { id: 'drone', name: 'Dron aspirador lunar', r: 60, v: 125, tank: 2400, pow: 0.45, cost: 750000 },
+  { id: 'rover', name: 'Todoterreno lunar', r: 70, v: 135, tank: 5800, pow: 0.52, cost: 3800000 },
+  { id: 'monster', name: 'Coche monstruo', r: 82, v: 145, tank: 14000, pow: 0.6, cost: 19000000 },
+  { id: 'ufo', name: 'Platillo volante', r: 95, v: 160, tank: 34000, pow: 0.7, cost: 95000000 },
+  { id: 'mothership', name: 'Nave nodriza OVNI', r: 110, v: 175, tank: 85000, pow: 0.8, cost: 480000000 },
 ]
+
+// Modelos que vuelan: sombra más separada y suave
+const FLYING = new Set(['drone', 'ufo', 'mothership'])
 
 export const BAYS = 4
 export const bayMult = (i) => [1, 1.6, 2.5, 4][i] // las bahías siguientes cuestan más
@@ -178,15 +185,191 @@ const designs = {
     g.fillStyle = '#ecfeff'
     circle(g, r * 0.3, 0, r * 0.08); g.fill()
   },
+  rover(g, r, t) {
+    const w = r * 2.1, h = r * 1.35
+    // cepillos delanteros
+    spinner(g, w * 0.5, -h * 0.42, r * 0.3, t * 9, '#f97316', 8)
+    spinner(g, w * 0.5, h * 0.42, r * 0.3, -t * 9, '#f97316', 8)
+    // seis ruedas grandes
+    for (const x of [-w * 0.34, 0, w * 0.34]) {
+      wheel(g, x, -h * 0.58, r * 0.42, r * 0.26)
+      wheel(g, x, h * 0.58, r * 0.42, r * 0.26)
+    }
+    // chasis
+    const body = g.createLinearGradient(0, -h / 2, 0, h / 2)
+    body.addColorStop(0, '#f8fafc'); body.addColorStop(1, '#cbd5e1')
+    g.fillStyle = body
+    rr(g, -w / 2, -h / 2, w, h, r * 0.25); g.fill()
+    g.fillStyle = '#ea580c'
+    rr(g, -w / 2, -h * 0.08, w, h * 0.16, 2); g.fill()
+    // panel solar trasero
+    g.fillStyle = '#1e3a8a'
+    rr(g, -w * 0.46, -h * 0.4, w * 0.42, h * 0.8, 4); g.fill()
+    g.strokeStyle = 'rgba(147,197,253,0.5)'; g.lineWidth = 1.5
+    for (let i = 1; i < 4; i++) {
+      const x = -w * 0.46 + (w * 0.42 * i) / 4
+      g.beginPath(); g.moveTo(x, -h * 0.4); g.lineTo(x, h * 0.4); g.stroke()
+    }
+    g.beginPath(); g.moveTo(-w * 0.46, 0); g.lineTo(-w * 0.04, 0); g.stroke()
+    // cabina con cristal
+    g.fillStyle = '#0f172a'
+    rr(g, w * 0.14, -h * 0.34, w * 0.26, h * 0.68, r * 0.15); g.fill()
+    g.fillStyle = 'rgba(125,211,252,0.55)'
+    rr(g, w * 0.26, -h * 0.28, w * 0.1, h * 0.56, 4); g.fill()
+    // antena parabólica que gira
+    g.save(); g.translate(w * 0.04, -h * 0.25); g.rotate(t * 2)
+    g.fillStyle = '#e2e8f0'
+    g.beginPath(); g.ellipse(0, 0, r * 0.22, r * 0.1, 0, 0, Math.PI * 2); g.fill()
+    g.fillStyle = '#ef4444'
+    circle(g, 0, 0, r * 0.05); g.fill()
+    g.restore()
+  },
+
+  monster(g, r, t) {
+    const w = r * 2.0, h = r * 1.3
+    // rodillo barredor delantero
+    g.save(); g.translate(w * 0.56, 0)
+    g.fillStyle = '#facc15'
+    rr(g, -r * 0.16, -h * 0.62, r * 0.32, h * 1.24, r * 0.16); g.fill()
+    g.strokeStyle = 'rgba(0,0,0,0.35)'; g.lineWidth = 2
+    for (let i = 0; i < 7; i++) {
+      const y = -h * 0.6 + ((((i / 7) + t * 1.5) % 1) * h * 1.2)
+      g.beginPath(); g.moveTo(-r * 0.16, y); g.lineTo(r * 0.16, y); g.stroke()
+    }
+    g.restore()
+    // ruedas gigantes con tacos
+    for (const x of [-w * 0.3, w * 0.3]) {
+      for (const y of [-h * 0.62, h * 0.62]) {
+        g.fillStyle = '#0b0f19'
+        rr(g, x - r * 0.42, y - r * 0.3, r * 0.84, r * 0.6, r * 0.18); g.fill()
+        g.fillStyle = '#374151'
+        for (let i = 0; i < 6; i++) {
+          const k = (((i / 6) + t * 0.8) % 1)
+          rr(g, x - r * 0.4 + k * r * 0.76, y - r * 0.3, r * 0.06, r * 0.6, 2); g.fill()
+        }
+        g.fillStyle = '#9ca3af'
+        circle(g, x, y, r * 0.1); g.fill()
+      }
+    }
+    // carrocería
+    const body = g.createLinearGradient(0, -h / 2, 0, h / 2)
+    body.addColorStop(0, '#f87171'); body.addColorStop(1, '#b91c1c')
+    g.fillStyle = body
+    rr(g, -w * 0.45, -h * 0.42, w * 0.9, h * 0.84, r * 0.3); g.fill()
+    // llamas pintadas
+    g.fillStyle = '#fbbf24'
+    for (const sy of [-1, 1]) {
+      g.beginPath()
+      g.moveTo(w * 0.3, sy * h * 0.3)
+      for (let i = 0; i <= 4; i++) {
+        g.lineTo(w * 0.3 - i * w * 0.12, sy * h * (i % 2 ? 0.22 : 0.36))
+      }
+      g.lineTo(w * 0.3 - w * 0.48, sy * h * 0.3)
+      g.closePath(); g.fill()
+    }
+    // cabina
+    g.fillStyle = '#111827'
+    rr(g, -w * 0.12, -h * 0.26, w * 0.3, h * 0.52, r * 0.12); g.fill()
+    g.fillStyle = 'rgba(125,211,252,0.6)'
+    rr(g, w * 0.06, -h * 0.2, w * 0.08, h * 0.4, 3); g.fill()
+    // tubos de escape
+    for (const y of [-h * 0.2, h * 0.2]) {
+      g.fillStyle = '#d1d5db'
+      rr(g, -w * 0.52, y - r * 0.06, r * 0.3, r * 0.12, 3); g.fill()
+      g.fillStyle = `rgba(249,115,22,${0.4 + 0.4 * Math.sin(t * 20 + y)})`
+      circle(g, -w * 0.55, y, r * 0.08); g.fill()
+    }
+  },
+
+  ufo(g, r, t) {
+    // rayo tractor que aspira el polvo
+    const beam = g.createRadialGradient(0, 0, 1, 0, 0, r * 1.05)
+    const p = 0.25 + 0.12 * Math.sin(t * 5)
+    beam.addColorStop(0, `rgba(134,239,172,${p})`); beam.addColorStop(1, 'rgba(134,239,172,0)')
+    g.fillStyle = beam
+    circle(g, 0, 0, r * 1.05); g.fill()
+    // platillo
+    const disc = g.createRadialGradient(-r * 0.2, -r * 0.2, 1, 0, 0, r * 0.8)
+    disc.addColorStop(0, '#f1f5f9'); disc.addColorStop(1, '#64748b')
+    g.fillStyle = disc
+    circle(g, 0, 0, r * 0.8); g.fill()
+    g.strokeStyle = '#475569'; g.lineWidth = r * 0.04
+    circle(g, 0, 0, r * 0.6); g.stroke()
+    // luces giratorias en el borde
+    const n = 10
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + t * 1.5
+      const on = (i + Math.floor(t * 8)) % 3 === 0
+      g.fillStyle = on ? '#fde047' : '#a16207'
+      circle(g, Math.cos(a) * r * 0.7, Math.sin(a) * r * 0.7, r * 0.06); g.fill()
+    }
+    // cúpula de cristal con alienígena
+    g.fillStyle = 'rgba(165,243,252,0.45)'
+    circle(g, 0, 0, r * 0.38); g.fill()
+    g.fillStyle = '#4ade80'
+    circle(g, 0, 0, r * 0.18); g.fill()
+    g.fillStyle = '#052e16'
+    g.beginPath(); g.ellipse(r * 0.08, -r * 0.07, r * 0.06, r * 0.035, 0.5, 0, Math.PI * 2); g.fill()
+    g.beginPath(); g.ellipse(r * 0.08, r * 0.07, r * 0.06, r * 0.035, -0.5, 0, Math.PI * 2); g.fill()
+    g.fillStyle = 'rgba(255,255,255,0.7)'
+    circle(g, -r * 0.15, -r * 0.15, r * 0.07); g.fill()
+  },
+
+  mothership(g, r, t) {
+    // rayo tractor
+    const p = 0.22 + 0.12 * Math.sin(t * 4)
+    const beam = g.createRadialGradient(0, 0, 1, 0, 0, r * 1.1)
+    beam.addColorStop(0, `rgba(196,181,253,${p})`); beam.addColorStop(1, 'rgba(196,181,253,0)')
+    g.fillStyle = beam
+    circle(g, 0, 0, r * 1.1); g.fill()
+    // anillo exterior que gira
+    g.save(); g.rotate(t * 0.6)
+    g.fillStyle = '#334155'
+    circle(g, 0, 0, r * 0.9); g.fill()
+    g.fillStyle = '#1e293b'
+    circle(g, 0, 0, r * 0.74); g.fill()
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2
+      g.fillStyle = i % 2 ? '#a78bfa' : '#22d3ee'
+      g.globalAlpha = 0.5 + 0.5 * Math.sin(t * 6 + i)
+      circle(g, Math.cos(a) * r * 0.82, Math.sin(a) * r * 0.82, r * 0.045); g.fill()
+    }
+    g.globalAlpha = 1
+    g.restore()
+    // tres cápsulas que giran al revés
+    g.save(); g.rotate(-t * 1.2)
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2
+      const x = Math.cos(a) * r * 0.52, y = Math.sin(a) * r * 0.52
+      g.fillStyle = '#94a3b8'
+      circle(g, x, y, r * 0.14); g.fill()
+      g.fillStyle = `rgba(103,232,249,${0.6 + 0.4 * Math.sin(t * 5 + i * 2)})`
+      circle(g, x, y, r * 0.07); g.fill()
+    }
+    g.restore()
+    // casco central
+    const hull = g.createRadialGradient(-r * 0.12, -r * 0.12, 1, 0, 0, r * 0.38)
+    hull.addColorStop(0, '#ede9fe'); hull.addColorStop(1, '#6d28d9')
+    g.fillStyle = hull
+    circle(g, 0, 0, r * 0.36); g.fill()
+    g.strokeStyle = `rgba(250,204,21,${0.6 + 0.4 * Math.sin(t * 3)})`
+    g.lineWidth = 3
+    circle(g, 0, 0, r * 0.26); g.stroke()
+    g.fillStyle = 'rgba(165,243,252,0.6)'
+    circle(g, 0, 0, r * 0.16); g.fill()
+    g.fillStyle = 'rgba(255,255,255,0.75)'
+    circle(g, -r * 0.06, -r * 0.06, r * 0.05); g.fill()
+  },
 }
 
 // Dibuja un robot. a = rumbo; load/cap para la barrita de depósito (opcional).
 export function drawRobot(g, id, x, y, r, a, t, load = 0, cap = 0) {
   const full = cap > 0 && load >= cap
-  // sombra (el dron flota: sombra más separada y suave)
+  // sombra (los que vuelan: sombra más separada y suave)
+  const fly = FLYING.has(id)
   g.save()
-  g.fillStyle = id === 'drone' ? 'rgba(0,0,0,0.15)' : 'rgba(0,0,0,0.25)'
-  const off = id === 'drone' ? r * 0.5 : 4
+  g.fillStyle = fly ? 'rgba(0,0,0,0.15)' : 'rgba(0,0,0,0.25)'
+  const off = fly ? r * 0.5 : 4
   g.beginPath(); g.ellipse(x + off, y + off * 1.3, r * 1.05, r * 0.95, 0, 0, Math.PI * 2); g.fill()
   g.translate(x, y)
   g.rotate(a)
