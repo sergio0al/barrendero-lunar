@@ -29,15 +29,13 @@ export default function GameCanvas({ store, engineRef }) {
   }
 
   return (
-    <div className="relative flex-1 overflow-hidden cursor-none">
+    <div className="relative flex-1 overflow-hidden">
       <canvas ref={bg} className="absolute inset-0" />
       <canvas ref={dust} className="absolute inset-0" />
       <canvas
         ref={ov}
         className="absolute inset-0"
-        onMouseMove={(e) => engineRef.current?.move(...pos(e))}
-        onMouseLeave={() => engineRef.current && (engineRef.current.mouse.in = false)}
-        onMouseDown={(e) => engineRef.current?.click(...pos(e))} // clic: vaciar robot (si hay uno) o tu bidón
+        onMouseDown={(e) => engineRef.current?.click(...pos(e))} // clic: cobrar un robot lleno (la herramienta va con WASD)
       />
     </div>
   )

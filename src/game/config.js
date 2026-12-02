@@ -102,8 +102,8 @@ export const newState = () => ({
   total: 0,
   goal: 0,
   moon: 0, // luna actual (cambia de color al limpiarla entera)
-  sector: 12, // zona actual (centro del mapa 5x5)
-  unlocked: [12],
+  sector: 112, // mini-zona actual (centro del mapa 15x15)
+  unlocked: [112],
   done: [],
   bays: Array.from({ length: 4 }, () => ({ model: -1, paid: 0, load: 0 })), // garaje de robots
   lv: Object.fromEntries(UPGRADES.map((u) => [u.id, 0])),

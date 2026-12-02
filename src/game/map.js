@@ -1,11 +1,22 @@
-// Mapa de zonas: la Luna se divide en una cuadrícula de zonas del tamaño de la pantalla.
-export const MAP_W = 5
-export const MAP_H = 5
+// Mapa: la Luna tiene 5x5 zonas grandes y cada una se divide en 3x3 mini-zonas
+// del tamaño de la pantalla. Internamente es una cuadrícula de 15x15 mini-zonas.
+export const BIG = 5 // zonas grandes por lado
+export const SUB = 3 // mini-zonas por lado dentro de cada zona grande
+export const MAP_W = BIG * SUB
+export const MAP_H = BIG * SUB
 export const ZONES = MAP_W * MAP_H
 export const START_ZONE = Math.floor(ZONES / 2) // la del centro
-export const UNLOCK_AT = 0.75 // al limpiar este % se abren las zonas vecinas
-export const DONE_AT = 0.98 // a partir de aquí la zona cuenta como limpia
-export const zoneReward = (nDone) => Math.round(60 * 1.9 ** nDone)
+export const UNLOCK_AT = 0.75 // al limpiar este % se abren las mini-zonas vecinas
+export const DONE_AT = 0.98 // a partir de aquí la mini-zona cuenta como limpia
+export const zoneReward = (nDone) => Math.round(20 * 1.9 ** (nDone / SUB ** 2))
+
+// Mini-zonas (índices) que forman la zona grande número z
+export function bigZone(z) {
+  const bx = (z % BIG) * SUB, by = Math.floor(z / BIG) * SUB
+  const out = []
+  for (let y = 0; y < SUB; y++) for (let x = 0; x < SUB; x++) out.push((by + y) * MAP_W + bx + x)
+  return out
+}
 
 export function neighbors(i) {
   const x = i % MAP_W, y = Math.floor(i / MAP_W)

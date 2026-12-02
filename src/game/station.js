@@ -1,5 +1,5 @@
 // Punto de venta: plataforma en la primera casilla (zona de inicio).
-// Con el cursor encima, el bidón se va vaciando poco a poco y cobras lo que sale.
+// Con la herramienta encima, el bidón se va vaciando poco a poco y cobras lo que sale.
 
 function rr(g, x, y, w, h, r) {
   g.beginPath()

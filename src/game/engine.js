@@ -8,14 +8,16 @@ import { drawStation } from './station'
 import { EVENT_GAP, EVENT_TTL, FIRST_EVENT, drawGift, kindById, pickKind } from './events'
 import { START_ZONE } from './map'
 
-const MAP_KEY = 'barrendero_v2_map'
+const MAP_KEY = 'barrendero_v3_map' // v3: 225 mini-zonas
+const SPEED = 260 // px/s al moverte con WASD
 
 export class Engine {
   constructor({ bg, dust, ov }, store, events) {
     this.c = { bg, dust, ov }
     this.store = store // ref.current con { coins, bucket, total, lv }
     this.events = events // { onEmpty(amount) }
-    this.mouse = { x: -999, y: -999, in: false, tilt: 0 }
+    this.mouse = { x: -999, y: -999, in: false, tilt: 0 } // posición de la herramienta (se mueve con WASD)
+    this.keys = new Set()
     this.particles = []
     this.sellParticles = []
     this.floats = []
@@ -34,7 +36,8 @@ export class Engine {
     this.shake = 0
     this.autoTimer = 0
     this.fade = 0
-    this.sectors = null // polvo de cada zona
+    this.dust = null // polvo de la mini-zona actual
+    this.packed = {} // polvo comprimido del resto de mini-zonas visitadas: i → { c, r, s }
     this.zoneClean = new Array(ZONES).fill(0)
     this.last = performance.now()
     this.resize()
@@ -55,12 +58,15 @@ export class Engine {
     const oc = this.cols, or = this.rows
     this.cols = Math.ceil(W / CELL)
     this.rows = Math.ceil(H / CELL)
-    const n = this.cols * this.rows
-    if (this.sectors) this.sectors = this.sectors.map((a) => resample(a, oc, or, this.cols, this.rows))
-    else this.sectors = this.loadMap() || Array.from({ length: ZONES }, () => new Float32Array(n).fill(1))
-    this.dust = this.sectors[this.s.sector]
-    this.zoneClean = this.sectors.map(average)
+    if (this.dust) this.dust = resample(this.dust, oc, or, this.cols, this.rows)
+    else {
+      this.loadMap()
+      this.dust = this.unpack(this.s.sector)
+    }
     this.clean = this.zoneClean[this.s.sector]
+    const m = this.mouse
+    if (!m.in) Object.assign(m, { x: W / 2, y: H * 0.3, in: true })
+    m.x = Math.min(W, m.x); m.y = Math.min(H, m.y)
     this.layer = new DustLayer(this.cols, this.rows)
     this.station = { x: W / 2, y: H * 0.55, r: 72 } // punto de venta (solo en la zona de inicio)
     this.drawFloor()
@@ -70,8 +76,9 @@ export class Engine {
   goTo(i) {
     if (i === this.s.sector || !this.s.unlocked.includes(i)) return
     this.zoneClean[this.s.sector] = average(this.dust)
+    this.pack(this.s.sector)
     this.s.sector = i
-    this.dust = this.sectors[i]
+    this.dust = this.unpack(i)
     this.clean = this.zoneClean[i]
     this.particles = []
     this.sellParticles = []
@@ -82,27 +89,46 @@ export class Engine {
   }
 
   reset() {
-    this.sectors = null
+    this.dust = null
+    this.packed = {}
     localStorage.removeItem(MAP_KEY)
     this.cols = this.rows = undefined
     this.resize()
   }
 
+  // Guarda comprimido el polvo de la mini-zona actual (para salir de ella)
+  pack(i) {
+    this.packed[i] = { c: this.cols, r: this.rows, s: encode(this.dust) }
+  }
+
+  // Polvo de la mini-zona i: descomprimido si ya la visitaste, lleno si no
+  unpack(i) {
+    const p = this.packed[i]
+    delete this.packed[i]
+    if (!p) return new Float32Array(this.cols * this.rows).fill(1)
+    return resample(decode(p.s, p.c * p.r), p.c, p.r, this.cols, this.rows)
+  }
+
   saveMap() {
     try {
-      localStorage.setItem(MAP_KEY, JSON.stringify({ cols: this.cols, rows: this.rows, z: this.sectors.map(encode) }))
+      const z = { ...this.packed, [this.s.sector]: { c: this.cols, r: this.rows, s: encode(this.dust) } }
+      localStorage.setItem(MAP_KEY, JSON.stringify({ z, clean: this.zoneClean }))
     } catch {
       /* sin espacio: no pasa nada, solo se pierde el progreso del polvo */
     }
   }
 
   loadMap() {
+    this.packed = {}
+    this.zoneClean = new Array(ZONES).fill(0)
     try {
+      localStorage.removeItem('barrendero_v2_map') // mapa antiguo de 25 zonas
       const m = JSON.parse(localStorage.getItem(MAP_KEY))
-      if (!m || m.z.length !== ZONES) return null
-      return m.z.map((str) => resample(decode(str, m.cols * m.rows), m.cols, m.rows, this.cols, this.rows))
+      if (!m || m.clean?.length !== ZONES) return
+      this.packed = m.z
+      this.zoneClean = m.clean
     } catch {
-      return null
+      /* mapa corrupto: empezamos con todo el polvo */
     }
   }
 
@@ -128,10 +154,9 @@ export class Engine {
 
   // Luna nueva: todo el polvo vuelve, con los colores de la siguiente luna
   newMoon() {
-    const n = this.cols * this.rows
-    this.sectors = Array.from({ length: ZONES }, () => new Float32Array(n).fill(1))
+    this.packed = {}
     this.zoneClean = new Array(ZONES).fill(0)
-    this.dust = this.sectors[this.s.sector]
+    this.dust = new Float32Array(this.cols * this.rows).fill(1)
     this.clean = 0
     this.particles = []
     this.fade = 1.5
@@ -339,8 +364,31 @@ export class Engine {
     if (rb && this.s.bays[rb.bay].load > 0) this.collectRobot(rb)
   }
 
+  // Teclado: WASD o flechas mueven la herramienta
+  onKey(e, down) {
+    const k = { w: 'up', arrowup: 'up', s: 'down', arrowdown: 'down', a: 'left', arrowleft: 'left', d: 'right', arrowright: 'right' }[e.key.toLowerCase()]
+    if (!k) return
+    if (e.key.startsWith('Arrow')) e.preventDefault()
+    if (down) this.keys.add(k)
+    else this.keys.delete(k)
+  }
+
+  walk(dt) {
+    const K = this.keys
+    let dx = (K.has('right') ? 1 : 0) - (K.has('left') ? 1 : 0)
+    let dy = (K.has('down') ? 1 : 0) - (K.has('up') ? 1 : 0)
+    if (!dx && !dy) return
+    const len = Math.hypot(dx, dy)
+    const v = SPEED * (this.buffs.turbo ? 1.5 : 1) * dt
+    const m = this.mouse
+    const x = Math.max(0, Math.min(this.W, m.x + (dx / len) * v))
+    const y = Math.max(0, Math.min(this.H, m.y + (dy / len) * v))
+    this.move(x, y)
+  }
+
   update(dt) {
     const s = this.s
+    this.walk(dt)
     // robots
     this.syncRobots()
     for (const rb of this.robots) {
@@ -400,7 +448,7 @@ export class Engine {
     this.layer.draw(this.c.dust.getContext("2d"), this.dust, P.dust, this.W, this.H, CELL, P.floorRgb)
   }
 
-  // Posición del bidón: siempre pegado al cursor (abajo a la izquierda; el mango va a la derecha)
+  // Posición del bidón: siempre pegado a la herramienta (abajo a la izquierda; el mango va a la derecha)
   canisterPos() {
     const m = this.mouse
     const r = this.toolRadius()
@@ -535,6 +583,12 @@ export class Engine {
   }
 
   start() {
+    this.kd = (e) => !e.repeat && this.onKey(e, true)
+    this.ku = (e) => this.onKey(e, false)
+    this.blur = () => this.keys.clear()
+    window.addEventListener('keydown', this.kd)
+    window.addEventListener('keyup', this.ku)
+    window.addEventListener('blur', this.blur)
     const loop = (now) => {
       const dt = Math.min(0.1, (now - this.last) / 1000)
       this.last = now
@@ -547,5 +601,8 @@ export class Engine {
 
   stop() {
     cancelAnimationFrame(this.raf)
+    window.removeEventListener('keydown', this.kd)
+    window.removeEventListener('keyup', this.ku)
+    window.removeEventListener('blur', this.blur)
   }
 }

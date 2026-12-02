@@ -51,7 +51,7 @@ export default function Hud({ snap, onShop, onTools, onRobots, onSell }) {
           </button>
           <button
             onClick={onSell}
-            title="Ir a la primera casilla: pon el cursor sobre la plataforma para vender"
+            title="Ir a la primera casilla: ponte con WASD sobre la plataforma para vender"
             className={`${btn} pointer-events-auto bg-sky-500 hover:bg-sky-400 text-white px-4 py-2 text-lg shadow-lg shadow-sky-900/30`}
           >
             <Drop className="size-5" /> Ir a vender <Key k="E" />

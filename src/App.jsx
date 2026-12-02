@@ -19,12 +19,14 @@ function load() {
       const base = newState()
       const st = { ...base, ...saved, lv: { ...base.lv, ...saved.lv } }
       for (const u of UPGRADES) if (u.max !== undefined) st.lv[u.id] = Math.min(st.lv[u.id], u.max)
+      // partida del mapa antiguo (25 zonas): se conserva el dinero y las mejoras, el mapa empieza de nuevo
+      if (st.zones !== ZONES) Object.assign(st, { zones: ZONES, sector: START_ZONE, unlocked: [START_ZONE], done: [] })
       return st
     }
   } catch {
     /* partida corrupta: empezamos de cero */
   }
-  return newState()
+  return { ...newState(), zones: ZONES }
 }
 
 export default function App() {
@@ -64,14 +66,14 @@ export default function App() {
         const nuevas = neighbors(s.sector).filter((n) => !s.unlocked.includes(n))
         if (nuevas.length) {
           s.unlocked.push(...nuevas)
-          setToast({ text: '¡Nuevas zonas en el mapa!', id: Date.now() })
+          setToast({ text: '¡Nuevas mini-zonas en el mapa!', id: Date.now() })
         }
       }
       if (zc >= DONE_AT && !s.done.includes(s.sector)) {
         const reward = zoneReward(s.done.length) * moon(s.moon).mult
         s.done.push(s.sector)
         s.coins += reward
-        setToast({ text: `¡Zona limpia! +${fmt(reward)} monedas`, id: Date.now() })
+        setToast({ text: `¡Mini-zona limpia! +${fmt(reward)} monedas`, id: Date.now() })
         // ¿luna entera limpia? → siguiente luna, de otro color y con polvo más valioso
         if (s.done.length >= ZONES) {
           s.moon++
@@ -160,7 +162,7 @@ export default function App() {
 
   const reset = () => {
     if (!confirm('¿Borrar toda la partida?')) return
-    store.current = newState()
+    store.current = { ...newState(), zones: ZONES }
     localStorage.removeItem(SAVE_KEY)
     engineRef.current?.reset()
     setShop(null)

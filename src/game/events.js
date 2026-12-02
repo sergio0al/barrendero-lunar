@@ -1,5 +1,5 @@
 // Eventos: de vez en cuando aparece un regalo misterioso en una casilla del mapa.
-// Si llegas a tiempo y lo tocas con el cursor, te da una mejora temporal o un premio.
+// Si llegas a tiempo y lo tocas con la herramienta, te da una mejora temporal o un premio.
 
 export const FIRST_EVENT = 35 // segundos hasta el primer regalo
 export const EVENT_GAP = [50, 100] // segundos entre regalos (mín, máx)
