@@ -201,7 +201,7 @@ export default function Garage({ snap, onPay, onClose }) {
         </div>
 
         <footer className="flex items-center gap-2 px-6 pb-4 text-sm text-slate-400">
-          <Key k="Esc" /> volver a la base · Los robots limpian solos las mini-zonas abiertas, aunque no estés. Cuando se llenan vuelven a la base a vaciarse (o haz clic en ellos para cobrar ya).
+          <Key k="Esc" /> cerrar (o muévete) · Los robots limpian solos las mini-zonas abiertas, aunque no estés. Cuando se llenan vuelven a la base a vaciarse (o haz clic en ellos para cobrar ya).
         </footer>
       </div>
     </div>

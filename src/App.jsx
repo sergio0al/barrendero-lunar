@@ -6,8 +6,11 @@ import ToolShop from './components/ToolShop'
 import Minimap from './components/Minimap'
 import Garage from './components/Garage'
 import Vehicles from './components/Vehicles'
-import BaseMenu from './components/BaseMenu'
-import { VEHICLES } from './game/vehicles'
+import Armory from './components/Armory'
+import SuperShip from './components/SuperShip'
+import { BUYABLE, SUPER } from './game/vehicles'
+import { WEAPONS } from './game/aliens'
+import { PARTS } from './game/parts'
 import { ROBOTS, robotCost } from './game/robots'
 import { DONE_AT, START_ZONE, ZONES, zoneReward } from './game/map'
 import { moon } from './game/moons'
@@ -46,8 +49,8 @@ export default function App() {
   const store = useRef(null)
   if (store.current === null) store.current = load()
   const engineRef = useRef(null)
-  const [snap, setSnap] = useState(() => ({ ...store.current, clean: 0, zoneClean: [], event: null, buffs: {}, cap: 0, sold: 0 }))
-  // null = jugando · 'base' = menú de la base · 'upgrades' | 'tools' | 'robots' | 'vehicles' = módulo de la base
+  const [snap, setSnap] = useState(() => ({ ...store.current, clean: 0, zoneClean: [], event: null, buffs: {}, cap: 0 }))
+  // null = jugando · 'upgrades' | 'tools' | 'robots' | 'vehicles' | 'weapons' | 'super' = tienda de una sala de la base
   const [shop, setShop] = useState(null)
   const shopRef = useRef(null)
   const [toast, setToast] = useState(null)
@@ -63,31 +66,25 @@ export default function App() {
       event: e?.event ? { ...e.event } : null,
       buffs: { ...(e?.buffs ?? {}) },
       cap: e?.capacity() ?? 0,
-      sold: e?.soldNow ?? 0,
+      parts: [...(store.current.parts ?? [])],
     })
   }
 
-  // con cualquier menú abierto el barrendero no se mueve y el bidón se descarga en la base
+  // con una tienda abierta el barrendero no se mueve
   useEffect(() => {
     shopRef.current = shop
-    const e = engineRef.current
-    if (e) {
-      e.paused = shop !== null
-      e.menuOpen = shop !== null
-    }
+    if (engineRef.current) engineRef.current.paused = shop !== null
   }, [shop])
 
   useEffect(() => {
     const ui = setInterval(() => {
       const s = store.current
       const e = engineRef.current
-      // al entrar caminando en la base se abre su menú
-      if (e?.baseEntered) {
-        e.baseEntered = false
-        if (shopRef.current === null) {
-          e.soldNow = 0
-          setShop('base')
-        }
+      // al pisar la plataforma de una sala de la base se abre su tienda
+      if (e?.padEntered) {
+        const id = e.padEntered
+        e.padEntered = null
+        if (shopRef.current === null && id !== 'tolva' && id !== 'heal') setShop(id)
       }
       // ¿objetivo cumplido?
       const g = goal(s.goal)
@@ -143,9 +140,8 @@ export default function App() {
     const onKey = (e) => {
       const k = e.key.toLowerCase()
       const cur = shopRef.current
-      if (k === 'escape') setShop(cur && cur !== 'base' ? 'base' : null)
-      // en el menú principal de la base, moverte te saca de ella
-      else if (cur === 'base' && MOVE_KEYS.has(k)) setShop(null)
+      // Esc o moverte cierran la tienda (para volver a abrirla, sal de la plataforma y vuelve a pisarla)
+      if (cur && (k === 'escape' || (MOVE_KEYS.has(k) && !e.repeat))) setShop(null)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -164,10 +160,30 @@ export default function App() {
   const buyVehicle = () => {
     const s = store.current
     const next = (s.lv.veh || 0) + 1
-    if (next >= VEHICLES.length || s.coins < VEHICLES[next].cost) return
-    s.coins -= VEHICLES[next].cost
+    if (next >= BUYABLE.length || s.coins < BUYABLE[next].cost) return
+    s.coins -= BUYABLE[next].cost
     s.lv.veh = next
-    setToast({ text: `¡Ahora vas en ${VEHICLES[next].name}!`, id: Date.now() })
+    setToast({ text: `¡Ahora vas en ${BUYABLE[next].name}!`, id: Date.now() })
+    refresh()
+  }
+
+  const buyWeapon = () => {
+    const s = store.current
+    const next = (s.lv.gun || 0) + 1
+    if (next >= WEAPONS.length || s.coins < WEAPONS[next].cost) return
+    s.coins -= WEAPONS[next].cost
+    s.lv.gun = next
+    setToast({ text: `¡Equipada: ${WEAPONS[next].name}!`, id: Date.now() })
+    refresh()
+  }
+
+  // Supernave: con las 8 piezas se construye y pasa a ser tu vehículo
+  const buildSuper = () => {
+    const s = store.current
+    if (s.superShip || (s.parts?.length ?? 0) < PARTS.length) return
+    s.superShip = true
+    s.lv.veh = SUPER
+    setToast({ text: '¡Supernave estelar construida!', id: Date.now() })
     refresh()
   }
 
@@ -198,7 +214,7 @@ export default function App() {
     setShop(null)
   }
 
-  const back = () => setShop('base')
+  const close = () => setShop(null)
 
   return (
     <div className="relative h-full flex bg-black">
@@ -206,7 +222,7 @@ export default function App() {
       {shop === null && (
         <>
           <Hud snap={snap} />
-          <Minimap snap={snap} />
+          {snap.scene === 'moon' && <Minimap snap={snap} />}
         </>
       )}
       {toast && (
@@ -217,11 +233,12 @@ export default function App() {
           {toast.text}
         </div>
       )}
-      {shop !== null && <BaseMenu snap={snap} onOpen={setShop} onClose={() => setShop(null)} />}
-      {shop === 'upgrades' && <Shop snap={snap} onBuy={buy} onClose={back} onReset={reset} />}
-      {shop === 'robots' && <Garage snap={snap} onPay={payBay} onClose={back} />}
-      {shop === 'vehicles' && <Vehicles snap={snap} onBuy={buyVehicle} onClose={back} />}
-      {shop === 'tools' && <ToolShop snap={snap} onBuy={buy} onClose={back} />}
+      {shop === 'upgrades' && <Shop snap={snap} onBuy={buy} onClose={close} onReset={reset} />}
+      {shop === 'robots' && <Garage snap={snap} onPay={payBay} onClose={close} />}
+      {shop === 'vehicles' && <Vehicles snap={snap} onBuy={buyVehicle} onClose={close} />}
+      {shop === 'tools' && <ToolShop snap={snap} onBuy={buy} onClose={close} />}
+      {shop === 'weapons' && <Armory snap={snap} onBuy={buyWeapon} onClose={close} />}
+      {shop === 'super' && <SuperShip snap={snap} onBuild={buildSuper} onClose={close} />}
     </div>
   )
 }

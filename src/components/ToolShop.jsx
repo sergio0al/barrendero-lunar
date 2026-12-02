@@ -103,7 +103,7 @@ export default function ToolShop({ snap, onBuy, onClose }) {
         </div>
 
         <footer className="flex items-center gap-2 px-6 pb-4 text-sm text-slate-400">
-          <Key k="Esc" /> volver a la base
+          <Key k="Esc" /> cerrar (o muévete)
         </footer>
       </div>
     </div>

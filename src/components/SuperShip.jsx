@@ -1,0 +1,72 @@
+import { useEffect, useRef } from 'react'
+import { PARTS, drawPart } from '../game/parts'
+import { VEHICLES, SUPER, drawVehicle, speedText } from '../game/vehicles'
+import { renderFit } from './fitDraw'
+import { btn, Key, panel } from './Hud'
+import { Close } from './Icons'
+
+function Preview({ draw, w, h }) {
+  const ref = useRef(null)
+  useEffect(() => {
+    renderFit(ref.current, w, h, draw, { maxScale: 3 })
+  }, [draw, w, h])
+  return <canvas ref={ref} style={{ width: w, height: h }} />
+}
+
+const drawShip = (o) => drawVehicle(o, 'super', 0, 0, -Math.PI / 2, 0.5, false)
+const partDrawers = Object.fromEntries(PARTS.map((p) => [p.id, (o) => drawPart(o, p.id, 0, 0, 0)]))
+
+// Hangar secreto: junta las 8 piezas perdidas por la Luna para construir la Supernave
+export default function SuperShip({ snap, onBuild, onClose }) {
+  const have = new Set(snap.parts)
+  const all = have.size >= PARTS.length
+  const v = VEHICLES[SUPER]
+  return (
+    <div className="absolute inset-0 z-20 grid place-items-center bg-slate-950/60 backdrop-blur-sm font-game text-white" onMouseDown={onClose}>
+      <div className={`${panel} w-[min(760px,94vw)] max-h-[90vh] flex flex-col`} onMouseDown={(e) => e.stopPropagation()}>
+        <header className="flex items-center justify-between px-6 py-4 border-b border-white/10">
+          <div>
+            <h2 className="text-2xl font-bold">Hangar secreto</h2>
+            <p className="text-sm text-slate-400">Encuentra las {PARTS.length} piezas perdidas por la Luna (sigue la señal morada cuando estés cerca).</p>
+          </div>
+          <button onClick={onClose} className={`${btn} size-9 bg-white/10 hover:bg-white/20`} aria-label="Cerrar">
+            <Close className="size-5" />
+          </button>
+        </header>
+        <div className="flex flex-col items-center gap-4 p-5 overflow-y-auto">
+          <div className={snap.superShip ? '' : 'opacity-40 grayscale'}>
+            <Preview draw={drawShip} w={240} h={170} />
+          </div>
+          <div className="text-center">
+            <div className="text-xl font-bold text-violet-300">{v.name}</div>
+            <div className="text-sm text-slate-400">
+              {speedText(v.v)} · cepillo {((v.w * 2) / 20).toFixed(1)} m · escudo: los aliens no te hacen daño
+            </div>
+          </div>
+          <div className="grid grid-cols-4 gap-3 w-full">
+            {PARTS.map((p) => (
+              <div key={p.id} className={`flex flex-col items-center gap-1 rounded-xl p-2 ring-1 ${have.has(p.id) ? 'bg-violet-500/15 ring-violet-400' : 'bg-white/5 ring-white/10 opacity-50'}`}>
+                <Preview draw={partDrawers[p.id]} w={48} h={48} />
+                <span className="text-xs font-semibold text-center leading-tight">{have.has(p.id) ? p.name : '???'}</span>
+              </div>
+            ))}
+          </div>
+          {snap.superShip ? (
+            <span className="rounded-full bg-violet-500 px-4 py-1.5 font-bold">¡Construida! Ya vas en ella</span>
+          ) : (
+            <button
+              onClick={onBuild}
+              disabled={!all}
+              className={`${btn} px-6 py-2.5 text-lg ${all ? 'bg-violet-500 hover:bg-violet-400 text-white' : 'bg-slate-700 text-slate-300'}`}
+            >
+              {all ? 'Construir la Supernave' : `Faltan ${PARTS.length - have.size} piezas`}
+            </button>
+          )}
+        </div>
+        <footer className="flex items-center gap-2 px-6 pb-4 text-sm text-slate-400">
+          <Key k="Esc" /> cerrar
+        </footer>
+      </div>
+    </div>
+  )
+}

@@ -5,7 +5,10 @@ import { ROBOTS, drawRobot } from './robots'
 import { moon } from './moons'
 import { renderRock } from './surface'
 import { drawBase } from './station'
-import { brushOffset, drawVehicle, vehicle } from './vehicles'
+import { SUPER, brushOffset, drawVehicle, vehicle } from './vehicles'
+import { DOOR, ENTRY, IH, IW, ROOMS, drawInteriorDynamic, padAt, renderInterior } from './interior'
+import { ALIEN_R, MAX_HP, alienHp, drawAlien, drawBullet, drawCrystal, drawWeapon, weapon } from './aliens'
+import { PARTS, drawPart } from './parts'
 import { BODY_R, drawPlayer } from './player'
 import { EVENT_GAP, EVENT_TTL, FIRST_EVENT, drawGift, kindById, pickKind } from './events'
 
@@ -40,9 +43,23 @@ export class Engine {
     this.buffs = {}
     this.notices = []
     this.paused = false // con un menú abierto no te mueves
-    this.menuOpen = false // menú de la base abierto: se descarga el polvo
     this.inBase = false
-    this.baseEntered = false // lo recoge App para abrir el menú
+    this.interior = null // lienzo con el interior de la base (se dibuja una vez)
+    this.pad = null // plataforma de la base que pisas
+    this.padEntered = null // lo recoge App para abrir la tienda de esa sala
+    this.aliens = []
+    this.bullets = []
+    this.crystals = []
+    this.firing = false // botón del ratón pulsado
+    this.aim = null // punto de la pantalla al que apuntas
+    this.aimA = 0
+    this.fireCd = 0
+    this.alienTimer = 8
+    this.crystalTimer = 3
+    this.hurtCd = 0
+    this.regenWait = 0
+    this.hurtFlash = 0
+    this.sellFloat = 0
     this.selling = false
     this.shake = 0
     this.autoTimer = 0
@@ -53,6 +70,9 @@ export class Engine {
     this.loadMap()
     if (this.s.px === undefined) { this.s.px = SPAWN.x; this.s.py = SPAWN.y }
     this.s.sector = zoneAt(this.s.px, this.s.py)
+    if (this.s.hp === undefined) this.s.hp = MAX_HP
+    if (!this.s.parts) this.s.parts = []
+    if (!this.s.scene) this.s.scene = 'moon'
     this.resize()
   }
 
@@ -164,6 +184,10 @@ export class Engine {
     this.robots = []
     this.s.px = SPAWN.x
     this.s.py = SPAWN.y
+    this.s.scene = 'moon'
+    this.aliens = []
+    this.bullets = []
+    this.crystals = []
   }
 
   // Luna nueva: todo el polvo vuelve, con los colores de la siguiente luna
@@ -296,14 +320,15 @@ export class Engine {
 
   // Teclado: WASD o flechas
   onKey(e, down) {
-    const k = { w: 'up', arrowup: 'up', s: 'down', arrowdown: 'down', a: 'left', arrowleft: 'left', d: 'right', arrowright: 'right' }[e.key.toLowerCase()]
+    const k = { w: 'up', arrowup: 'up', s: 'down', arrowdown: 'down', a: 'left', arrowleft: 'left', d: 'right', arrowright: 'right', ' ': 'fire' }[e.key.toLowerCase()]
     if (!k) return
-    if (e.key.startsWith('Arrow')) e.preventDefault()
+    if (e.key.startsWith('Arrow') || e.key === ' ') e.preventDefault()
     if (down) this.keys.add(k)
     else this.keys.delete(k)
   }
 
   walk(dt) {
+    if (this.s.scene === 'base') return this.walkInterior(dt)
     const K = this.keys
     const p = this.pl
     const dx = (K.has('right') ? 1 : 0) - (K.has('left') ? 1 : 0)
@@ -324,21 +349,226 @@ export class Engine {
     this.sweepPlayer()
     // ¿has entrado en la base?
     const d = Math.hypot(wrapD(this.s.px - BASE.x, WORLD_W), wrapD(this.s.py - BASE.y, WORLD_H))
-    const inside = d < BASE.r * 0.8
-    if (inside && !this.inBase) this.baseEntered = true
-    this.inBase = inside
+    if (d < BASE.r * 0.8) this.enterBase()
+  }
+
+  // ---------- dentro de la base ----------
+  enterBase() {
+    this.s.scene = 'base'
+    this.s.ix = ENTRY.x
+    this.s.iy = ENTRY.y
+    this.pl.a = -Math.PI / 2
+    this.aliens = []
+    this.bullets = []
+    this.tip = this.brush = null
+    this.pad = null
+  }
+
+  exitBase() {
+    this.s.scene = 'moon'
+    this.s.px = SPAWN.x
+    this.s.py = SPAWN.y
+    this.s.sector = zoneAt(SPAWN.x, SPAWN.y)
+    this.pl.a = Math.PI / 2
+    this.tip = this.brush = null
+    this.pad = null
+  }
+
+  // Dentro de la base vas a pie; al pisar una plataforma se abre su sala
+  walkInterior(dt) {
+    const K = this.keys
+    const p = this.pl
+    const s = this.s
+    const dx = (K.has('right') ? 1 : 0) - (K.has('left') ? 1 : 0)
+    const dy = (K.has('down') ? 1 : 0) - (K.has('up') ? 1 : 0)
+    p.moving = !this.paused && !!(dx || dy)
+    if (p.moving) {
+      let d = Math.atan2(dy, dx) - p.a
+      d = Math.atan2(Math.sin(d), Math.cos(d))
+      p.a += Math.max(-14 * dt, Math.min(14 * dt, d))
+      const len = Math.hypot(dx, dy)
+      p.walk += dt * 12
+      const v = 280 * dt
+      s.ix = Math.max(60, Math.min(IW - 60, s.ix + (dx / len) * v))
+      const inDoor = Math.abs(s.ix - DOOR.x) < DOOR.w / 2 - 15
+      s.iy = Math.max(70, Math.min(inDoor ? IH + 20 : IH - 60, s.iy + (dy / len) * v))
+      if (s.iy > IH - 25) return this.exitBase()
+    }
+    const pad = padAt(s.ix, s.iy)
+    if (pad && pad !== this.pad) this.padEntered = pad
+    this.pad = pad
+    if (pad === 'heal') s.hp = Math.min(MAX_HP, s.hp + 50 * dt)
   }
 
   // Con el menú de la base abierto, el bidón se descarga a "drain" kg/s
   sell(dt) {
     const s = this.s
-    this.selling = this.inBase && this.menuOpen && s.bucket > 0
-    if (!this.selling) return
+    this.selling = s.scene === 'base' && this.pad === 'tolva' && s.bucket > 0
+    if (!this.selling) {
+      if (this.sellAcc > 0) this.flushSell()
+      return
+    }
     const kg = Math.min(s.bucket, stats.drain(s.lv.drain) * (this.buffs.express ? 5 : 1) * dt)
     s.bucket -= kg
     if (s.bucket < 1e-6) s.bucket = 0
     s.coins += kg * this.price()
-    this.soldNow = (this.soldNow || 0) + kg * this.price()
+    this.sellAcc = (this.sellAcc || 0) + kg * this.price()
+    this.sellFloat -= dt
+    if (this.sellFloat <= 0 || s.bucket === 0) this.flushSell()
+  }
+
+  flushSell() {
+    const tv = ROOMS.find((r) => r.id === 'tolva')
+    if (this.sellAcc >= 1) this.floats.push({ base: true, x: tv.px, y: tv.py - 80, t: 0, text: `+${Math.floor(this.sellAcc)}` })
+    this.sellAcc = 0
+    this.sellFloat = 0.4
+  }
+
+  // ---------- aliens, disparos, cristales y piezas (en la Luna) ----------
+  dist(x, y) {
+    return Math.hypot(wrapD(x - this.s.px, WORLD_W), wrapD(y - this.s.py, WORLD_H))
+  }
+
+  // Ratón: clic sobre un robot con carga = cobrarlo; si no, disparar hacia el cursor
+  mouseDown(sx, sy) {
+    this.aim = [sx, sy]
+    if (this.s.scene === 'moon' && this.clickRobot(sx, sy)) return
+    this.firing = true
+  }
+  mouseUp() {
+    this.firing = false
+  }
+  mouseMove(sx, sy) {
+    this.aim = [sx, sy]
+  }
+
+  updateCombat(dt) {
+    const s = this.s
+    const lvMoon = s.moon
+    const gun = weapon(s.lv.gun)
+    const safe = (s.lv.veh || 0) >= SUPER // la supernave tiene escudo: los aliens no te hacen daño
+    // aparecen aliens lejos de ti (nunca cerca de la base)
+    this.alienTimer -= dt
+    const maxA = Math.min(14, 4 + lvMoon * 2)
+    if (this.alienTimer <= 0) {
+      this.alienTimer = Math.max(1.5, 5 - lvMoon * 0.4) * (0.6 + Math.random() * 0.8)
+      if (this.aliens.length < maxA) {
+        const a = Math.random() * Math.PI * 2, d = 650 + Math.random() * 300
+        const x = mod(s.px + Math.cos(a) * d, WORLD_W), y = mod(s.py + Math.sin(a) * d, WORLD_H)
+        const db = Math.hypot(wrapD(x - BASE.x, WORLD_W), wrapD(y - BASE.y, WORLD_H))
+        if (db > 800) { const hp = alienHp(lvMoon); this.aliens.push({ x, y, a: 0, hp, max: hp, hit: 0, cd: 0 }) }
+      }
+    }
+    const speed = Math.min(170, 95 + lvMoon * 12)
+    for (const al of this.aliens) {
+      const dx = wrapD(s.px - al.x, WORLD_W), dy = wrapD(s.py - al.y, WORLD_H)
+      const d = Math.hypot(dx, dy)
+      al.a = Math.atan2(dy, dx)
+      // no se acercan a la base
+      const bx = wrapD(BASE.x - al.x, WORLD_W), by = wrapD(BASE.y - al.y, WORLD_H)
+      const nearBase = Math.hypot(bx, by) < BASE.r * 3.5
+      const k = nearBase ? -1 : 1
+      al.x = mod(al.x + Math.cos(al.a) * speed * k * dt, WORLD_W)
+      al.y = mod(al.y + Math.sin(al.a) * speed * k * dt, WORLD_H)
+      al.hit = Math.max(0, al.hit - dt)
+      al.cd -= dt
+      if (d < ALIEN_R + BODY_R && al.cd <= 0) {
+        al.cd = 0.8
+        // empujón hacia atrás
+        al.x = mod(al.x - Math.cos(al.a) * 40, WORLD_W)
+        al.y = mod(al.y - Math.sin(al.a) * 40, WORLD_H)
+        if (!safe) {
+          s.hp -= 8 + lvMoon * 2
+          this.regenWait = 4
+          this.hurtFlash = 1
+          this.shake = 1
+        }
+      }
+    }
+    this.aliens = this.aliens.filter((al) => al.hp > 0 && this.dist(al.x, al.y) < 1800)
+    // vida: se recupera sola si llevas un rato sin recibir daño
+    this.regenWait -= dt
+    if (this.regenWait <= 0) s.hp = Math.min(MAX_HP, s.hp + 4 * dt)
+    this.hurtFlash = Math.max(0, this.hurtFlash - dt * 2)
+    if (s.hp <= 0) {
+      s.hp = MAX_HP
+      s.bucket = 0
+      this.notices.push('¡Los aliens te han derrotado! Pierdes el polvo del bidón y vuelves a la base')
+      this.enterBase()
+      return
+    }
+    // disparar: ratón (apuntas tú) o espacio (apunta al alien más cercano)
+    this.fireCd -= dt
+    const wantFire = this.firing || this.keys.has('fire')
+    if (gun.dmg > 0) {
+      let target = null
+      if (this.firing && this.aim) target = Math.atan2(this.aim[1] - this.H / 2, this.aim[0] - this.W / 2)
+      else {
+        let best = 650
+        for (const al of this.aliens) {
+          const d = this.dist(al.x, al.y)
+          if (d < best) { best = d; target = Math.atan2(wrapD(al.y - s.py, WORLD_H), wrapD(al.x - s.px, WORLD_W)) }
+        }
+      }
+      this.aimA = target ?? this.pl.a
+      if (wantFire && this.fireCd <= 0) {
+        this.fireCd = 1 / gun.rate
+        for (let i = 0; i < gun.shots; i++) {
+          const a = this.aimA + (gun.shots > 1 ? (i / (gun.shots - 1) - 0.5) * gun.spread * 2 : 0)
+          this.bullets.push({ x: s.px + Math.cos(a) * 20, y: s.py + Math.sin(a) * 20, a, life: 0.9, dmg: gun.dmg, pierce: gun.pierce, hits: new Set(), color: gun.color, speed: gun.speed })
+        }
+      }
+    } else if (wantFire && this.fireCd <= 0) {
+      this.fireCd = 2
+      this.notices.push('No tienes arma: cómprala en la Armería de la base')
+    }
+    for (const b of this.bullets) {
+      b.x = mod(b.x + Math.cos(b.a) * b.speed * dt, WORLD_W)
+      b.y = mod(b.y + Math.sin(b.a) * b.speed * dt, WORLD_H)
+      b.life -= dt
+      for (const al of this.aliens) {
+        if (al.hp <= 0 || b.hits.has(al)) continue
+        if (Math.hypot(wrapD(al.x - b.x, WORLD_W), wrapD(al.y - b.y, WORLD_H)) < ALIEN_R + 4) {
+          al.hp -= b.dmg
+          al.hit = 0.15
+          b.hits.add(al)
+          if (al.hp <= 0) {
+            const coins = Math.round(15 * this.price() * (1 + lvMoon))
+            s.coins += coins
+            this.floats.push({ x: al.x, y: al.y - 20, t: 0, text: `+${coins}` })
+          }
+          if (!b.pierce) { b.life = 0; break }
+        }
+      }
+    }
+    this.bullets = this.bullets.filter((b) => b.life > 0)
+    // cristales lunares: aparecen cerca y dan monedas
+    this.crystalTimer -= dt
+    if (this.crystalTimer <= 0) {
+      this.crystalTimer = 5 + Math.random() * 5
+      if (this.crystals.length < 6) {
+        const a = Math.random() * Math.PI * 2, d = 350 + Math.random() * 600
+        this.crystals.push({ x: mod(s.px + Math.cos(a) * d, WORLD_W), y: mod(s.py + Math.sin(a) * d, WORLD_H) })
+      }
+    }
+    for (const c of this.crystals) {
+      if (this.dist(c.x, c.y) < 28) {
+        const coins = Math.max(10, Math.round(this.capacity() * this.price() * 0.4))
+        s.coins += coins
+        c.taken = true
+        this.floats.push({ x: c.x, y: c.y - 20, t: 0, text: `+${coins}` })
+      }
+    }
+    this.crystals = this.crystals.filter((c) => !c.taken && this.dist(c.x, c.y) < 2200)
+    // piezas de la supernave
+    for (const pt of PARTS) {
+      if (s.parts.includes(pt.id)) continue
+      const x = zoneX(pt.zone) + pt.fx * ZW, y = zoneY(pt.zone) + pt.fy * ZH
+      if (this.dist(x, y) < 34) {
+        s.parts.push(pt.id)
+        this.notices.push(`¡Pieza encontrada: ${pt.name}! (${s.parts.length}/${PARTS.length})`)
+      }
+    }
   }
 
   // ---------- eventos ----------
@@ -530,17 +760,18 @@ export class Engine {
     })
   }
 
-  // Clic en pantalla: si es sobre un robot con carga, lo cobras ya
-  click(sx, sy) {
+  // Clic en pantalla: si es sobre un robot con carga, lo cobras ya (devuelve true)
+  clickRobot(sx, sy) {
     const wx = this.s.px + sx - this.W / 2, wy = this.s.py + sy - this.H / 2
     for (const rb of this.robots) {
       const m = ROBOTS[this.s.bays[rb.bay].model]
       const rx = zoneX(rb.zone) + rb.x, ry = zoneY(rb.zone) + rb.y
       if (Math.hypot(wrapD(wx - rx, WORLD_W), wrapD(wy - ry, WORLD_H)) < m.r * 1.3 + 10 && this.s.bays[rb.bay].load > 0) {
         this.sellBay(rb.bay, rx, ry)
-        return
+        return true
       }
     }
+    return false
   }
 
   update(dt) {
@@ -555,6 +786,7 @@ export class Engine {
     this.workAway(dt)
     this.returnFull(dt)
     this.sell(dt)
+    if (s.scene === 'moon' && !this.paused) this.updateCombat(dt)
     this.updateEvents(dt)
     const every = stats.autoEvery(s.lv.auto)
     if (every > 0) {
@@ -686,10 +918,92 @@ export class Engine {
     g.fillText(label, tx, ty + 4)
   }
 
+  // Flecha morada hacia la pieza perdida más cercana (si está a menos de ~2 mini-zonas)
+  drawPartRadar(g) {
+    let best = null, bd = 2600
+    for (const pt of PARTS) {
+      if (this.s.parts.includes(pt.id)) continue
+      const x = zoneX(pt.zone) + pt.fx * ZW, y = zoneY(pt.zone) + pt.fy * ZH
+      const d = this.dist(x, y)
+      if (d < bd) { bd = d; best = [x, y] }
+    }
+    if (!best) return
+    const dx = wrapD(best[0] - this.s.px, WORLD_W), dy = wrapD(best[1] - this.s.py, WORLD_H)
+    if (Math.abs(dx) < this.W / 2 - 40 && Math.abs(dy) < this.H / 2 - 40) return
+    const a = Math.atan2(dy, dx), R = 150
+    g.save()
+    g.translate(this.W / 2 + Math.cos(a) * R, this.H / 2 + Math.sin(a) * R)
+    g.rotate(a)
+    g.globalAlpha = 0.6 + 0.4 * Math.sin(performance.now() / 200)
+    g.fillStyle = '#a78bfa'
+    g.strokeStyle = '#1e1b4b'; g.lineWidth = 2
+    g.beginPath(); g.moveTo(12, 0); g.lineTo(-7, -9); g.lineTo(-3, 0); g.lineTo(-7, 9); g.closePath(); g.fill(); g.stroke()
+    g.restore()
+    g.font = '600 12px Fredoka, system-ui'
+    g.textAlign = 'center'
+    g.fillStyle = '#c4b5fd'
+    g.fillText(`señal de pieza · ${Math.round(bd / 20)} m`, this.W / 2 + Math.cos(a) * (R + 30), this.H / 2 + Math.sin(a) * (R + 26))
+  }
+
+  drawFloats(g, base) {
+    for (const f of this.floats) {
+      if (!!f.base !== base) continue
+      const [fx, fy] = base ? [this.W / 2 + f.x - this.s.ix, this.H / 2 + f.y - this.s.iy] : this.toScreen(f.x, f.y)
+      g.font = '700 22px Fredoka, system-ui'
+      g.textAlign = 'center'
+      g.lineWidth = 4
+      g.strokeStyle = `rgba(15,23,42,${0.8 * (1 - f.t / 1.4)})`
+      g.fillStyle = `rgba(74,222,128,${1 - f.t / 1.4})`
+      g.strokeText(f.text, fx, fy - f.t * 40)
+      g.fillText(f.text, fx, fy - f.t * 40)
+    }
+  }
+
+  // Barrendero en el centro de la pantalla (vehículo solo fuera de la base)
+  drawHero(g, t, onVehicle) {
+    const cx = this.W / 2, cy = this.H / 2
+    const p = this.pl
+    const veh = this.vehicle()
+    const r = this.toolRadius()
+    if (onVehicle) drawVehicle(g, veh.id, cx, cy, p.a, t)
+    let tx, ty
+    if (onVehicle && this.tip) [tx, ty] = this.toScreen(this.tip.x, this.tip.y)
+    else {
+      const reach = BODY_R + 6 + r
+      tx = cx + Math.cos(p.a) * reach
+      ty = cy + Math.sin(p.a) * reach
+    }
+    drawTool(g, tool(this.s.lv.size).id, tx, ty, r, Math.atan2(cy - ty, cx - tx) - HANDLE, this.room() <= 0, t)
+    const k = (BODY_R + 5) / Math.max(1, Math.hypot(tx - cx, ty - cy))
+    drawPlayer(g, cx, cy, p.a, p.walk, !!veh.w && onVehicle, { x: cx + (tx - cx) * k, y: cy + (ty - cy) * k }, this.s.bucket / this.capacity())
+    // arma en la otra mano, apuntando
+    const gun = weapon(this.s.lv.gun)
+    if (gun.dmg > 0) {
+      const side = p.a - Math.PI / 2
+      drawWeapon(g, gun.id, cx + Math.cos(side) * 12, cy + Math.sin(side) * 12, this.s.scene === 'moon' ? this.aimA : p.a, 1)
+    }
+  }
+
+  drawInteriorScene(g, t) {
+    if (!this.interior) this.interior = renderInterior()
+    const ox = this.W / 2 - this.s.ix, oy = this.H / 2 - this.s.iy
+    g.fillStyle = '#020617'
+    g.fillRect(0, 0, this.W, this.H)
+    g.drawImage(this.interior, ox, oy)
+    g.save()
+    g.translate(ox, oy)
+    drawInteriorDynamic(g, this.s, t, this.pad)
+    g.restore()
+    this.drawHero(g, t, false)
+    this.drawCanister(g)
+    this.drawFloats(g, true)
+  }
+
   draw() {
     const g = this.c.ov.getContext('2d')
     const P = moon(this.s.moon)
     const t = performance.now() / 1000
+    if (this.s.scene === 'base') return this.drawInteriorScene(g, t)
     g.fillStyle = '#000'
     g.fillRect(0, 0, this.W, this.H)
     for (const tile of this.visibleTiles()) this.drawTile(g, tile, P)
@@ -708,17 +1022,29 @@ export class Engine {
       const [sx, sy] = this.toScreen(zoneX(rb.zone) + rb.x, zoneY(rb.zone) + rb.y)
       if (this.onScreen(sx, sy, m.r * 2)) drawRobot(g, m.id, sx, sy, m.r, rb.a, t, b.load, m.tank)
     }
-    // barrendero, vehículo y herramienta
+    // cristales y piezas
+    for (const c of this.crystals) {
+      const [sx, sy] = this.toScreen(c.x, c.y)
+      if (this.onScreen(sx, sy)) drawCrystal(g, sx, sy, t)
+    }
+    for (const pt of PARTS) {
+      if (this.s.parts.includes(pt.id)) continue
+      const [sx, sy] = this.toScreen(zoneX(pt.zone) + pt.fx * ZW, zoneY(pt.zone) + pt.fy * ZH)
+      if (this.onScreen(sx, sy)) drawPart(g, pt.id, sx, sy, t)
+    }
+    // barrendero, vehículo, herramienta y arma
+    this.drawHero(g, t, true)
+    // aliens y disparos
+    for (const al of this.aliens) {
+      const [sx, sy] = this.toScreen(al.x, al.y)
+      if (this.onScreen(sx, sy)) drawAlien(g, sx, sy, al.a, t, al.hit > 0, al.hp / al.max)
+    }
+    for (const b of this.bullets) {
+      const [sx, sy] = this.toScreen(b.x, b.y)
+      drawBullet(g, sx, sy, b.a, b.color)
+    }
     const cx = this.W / 2, cy = this.H / 2
     const p = this.pl
-    const veh = this.vehicle()
-    if (this.tip) {
-      drawVehicle(g, veh.id, cx, cy, p.a, t)
-      const [tx, ty] = this.toScreen(this.tip.x, this.tip.y)
-      drawTool(g, tool(this.s.lv.size).id, tx, ty, this.toolRadius(), Math.atan2(cy - ty, cx - tx) - HANDLE, this.room() <= 0, t)
-      const k = (BODY_R + 5) / Math.max(1, Math.hypot(tx - cx, ty - cy))
-      drawPlayer(g, cx, cy, p.a, p.walk, !!veh.w, { x: cx + (tx - cx) * k, y: cy + (ty - cy) * k }, this.s.bucket / this.capacity())
-    }
     // partículas volando a la mochila
     const bpx = cx - Math.cos(p.a) * (BODY_R + 1), bpy = cy - Math.sin(p.a) * (BODY_R + 1)
     g.fillStyle = `rgba(${P.dust.join(',')},0.95)`
@@ -731,15 +1057,11 @@ export class Engine {
     }
     this.drawCanister(g)
     this.drawCompass(g)
-    for (const f of this.floats) {
-      const [fx, fy] = this.toScreen(f.x, f.y)
-      g.font = '700 22px Fredoka, system-ui'
-      g.textAlign = 'center'
-      g.lineWidth = 4
-      g.strokeStyle = `rgba(15,23,42,${0.8 * (1 - f.t / 1.4)})`
-      g.fillStyle = `rgba(74,222,128,${1 - f.t / 1.4})`
-      g.strokeText(f.text, fx, fy - f.t * 40)
-      g.fillText(f.text, fx, fy - f.t * 40)
+    this.drawPartRadar(g)
+    this.drawFloats(g, false)
+    if (this.hurtFlash > 0) {
+      g.fillStyle = `rgba(220,38,38,${this.hurtFlash * 0.25})`
+      g.fillRect(0, 0, this.W, this.H)
     }
   }
 

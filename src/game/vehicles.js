@@ -10,7 +10,11 @@ export const VEHICLES = [
   { id: 'buggy', name: 'Buggy lunar', v: 560, w: 28, len: 34, cost: 400000 },
   { id: 'hover', name: 'Aerodeslizador', v: 680, w: 38, len: 38, cost: 3000000 },
   { id: 'jet', name: 'Nave personal', v: 820, w: 50, len: 44, cost: 25000000 },
+  // no se compra: se construye con las 8 piezas perdidas en el hangar secreto de la base
+  { id: 'super', name: 'Supernave estelar', v: 1200, w: 75, len: 52, cost: 0, special: true },
 ]
+export const SUPER = VEHICLES.length - 1
+export const BUYABLE = VEHICLES.filter((v) => !v.special)
 
 export const vehicle = (l) => VEHICLES[Math.min(l, VEHICLES.length - 1)]
 export const speedText = (v) => (v / 20).toFixed(1) + ' m/s'
@@ -134,10 +138,37 @@ const designs = {
     g.beginPath(); g.ellipse(14, 0, 10, 7, 0, 0, Math.PI * 2); g.fill()
     brush(g, v.len + 22, v.w, t, '#22d3ee')
   },
+
+  super(g, v, t) {
+    // estela de colores
+    for (let i = 0; i < 6; i++) {
+      g.fillStyle = `hsla(${(t * 200 + i * 50) % 360},90%,60%,${0.35 - i * 0.05})`
+      g.beginPath(); g.ellipse(-40 - i * 10, 0, 14, 8 - i, 0, 0, Math.PI * 2); g.fill()
+    }
+    // escudo
+    g.strokeStyle = `rgba(56,189,248,${0.35 + 0.25 * Math.sin(t * 5)})`
+    g.lineWidth = 3
+    g.beginPath(); g.ellipse(4, 0, v.len + 14, 40, 0, 0, Math.PI * 2); g.stroke()
+    // alas
+    const wing = g.createLinearGradient(0, -40, 0, 40)
+    wing.addColorStop(0, '#fbbf24'); wing.addColorStop(0.5, '#7c3aed'); wing.addColorStop(1, '#fbbf24')
+    g.fillStyle = wing
+    g.beginPath(); g.moveTo(24, 0); g.lineTo(-20, -38); g.lineTo(-34, -36); g.lineTo(-24, 0); g.lineTo(-34, 36); g.lineTo(-20, 38); g.closePath(); g.fill()
+    // fuselaje
+    const body = g.createLinearGradient(0, -14, 0, 14)
+    body.addColorStop(0, '#f8fafc'); body.addColorStop(1, '#6366f1')
+    g.fillStyle = body
+    g.beginPath(); g.ellipse(6, 0, v.len, 14, 0, 0, Math.PI * 2); g.fill()
+    g.fillStyle = 'rgba(165,243,252,0.8)'
+    g.beginPath(); g.ellipse(22, 0, 12, 7, 0, 0, Math.PI * 2); g.fill()
+    g.fillStyle = '#facc15'
+    for (const y of [-26, 26]) { g.beginPath(); g.arc(-14, y, 4, 0, Math.PI * 2); g.fill() }
+    brush(g, v.len + 26, v.w, t, '#f0abfc')
+  },
 }
 
-// Dibuja el vehículo `id` con el asiento en (x, y) mirando hacia `a`
-export function drawVehicle(g, id, x, y, a, t) {
+// Dibuja el vehículo `id` con el asiento en (x, y) mirando hacia `a` (brushes = dibujar el cepillo)
+export function drawVehicle(g, id, x, y, a, t, brushes = true) {
   const v = VEHICLES.find((q) => q.id === id)
   if (!v || !v.w) return
   g.save()
@@ -145,9 +176,9 @@ export function drawVehicle(g, id, x, y, a, t) {
   g.rotate(a)
   g.fillStyle = 'rgba(0,0,0,0.22)'
   g.beginPath(); g.ellipse(6, 6, v.len + 12, 20, 0, 0, Math.PI * 2); g.fill()
-  designs[id](g, v, t)
+  designs[id](g, brushes ? v : { ...v, w: 0 }, t)
   g.restore()
 }
 
 // Centro del cepillo delantero (relativo al asiento, en la dirección de marcha)
-export const brushOffset = (v) => (v.w ? v.len + [0, 2, 6, 10, 12, 16, 18, 22][VEHICLES.indexOf(v)] : 0)
+export const brushOffset = (v) => (v.w ? v.len + [0, 2, 6, 10, 12, 16, 18, 22, 26][VEHICLES.indexOf(v)] : 0)

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { fmt } from '../game/config'
-import { VEHICLES, drawVehicle, speedText } from '../game/vehicles'
+import { BUYABLE as VEHICLES, SUPER, drawVehicle, speedText } from '../game/vehicles'
 import { drawPlayer } from '../game/player'
 import { renderFit } from './fitDraw'
 import { btn, Key, panel } from './Hud'
@@ -27,7 +27,8 @@ function VehiclePreview({ i, size = 96 }) {
 
 // Garaje de vehículos: siempre vas montado en el mejor que tengas
 export default function Vehicles({ snap, onBuy, onClose }) {
-  const owned = snap.lv.veh || 0
+  const hasSuper = (snap.lv.veh || 0) >= SUPER
+  const owned = Math.min(snap.lv.veh || 0, VEHICLES.length - 1)
 
   return (
     <div className="absolute inset-0 z-20 grid place-items-center bg-slate-950/60 backdrop-blur-sm font-game text-white" onMouseDown={onClose}>
@@ -35,7 +36,7 @@ export default function Vehicles({ snap, onBuy, onClose }) {
         <header className="flex items-center justify-between px-6 py-4 border-b border-white/10">
           <div>
             <h2 className="text-2xl font-bold">Vehículos</h2>
-            <p className="text-sm text-slate-400">Más rápidos y con un cepillo delante más ancho. Vas siempre en el mejor que tengas.</p>
+            <p className="text-sm text-slate-400">{hasSuper ? 'Ya tienes la Supernave estelar: la usas siempre.' : 'Más rápidos y con un cepillo delante más ancho. Vas siempre en el mejor que tengas.'}</p>
           </div>
           <div className="flex items-center gap-3">
             <span className="flex items-center gap-1.5 text-xl font-bold tabular-nums">
@@ -83,7 +84,7 @@ export default function Vehicles({ snap, onBuy, onClose }) {
         </div>
 
         <footer className="flex items-center gap-2 px-6 pb-4 text-sm text-slate-400">
-          <Key k="Esc" /> volver a la base
+          <Key k="Esc" /> cerrar (o muévete)
         </footer>
       </div>
     </div>

@@ -64,7 +64,7 @@ export default function Shop({ snap, onBuy, onClose, onReset }) {
 
         <footer className="flex items-center justify-between px-6 py-3 border-t border-white/10 text-sm text-slate-400">
           <span className="flex items-center gap-2">
-            <Key k="Esc" /> volver a la base
+            <Key k="Esc" /> cerrar (o muévete)
           </span>
           <button onClick={onReset} className="cursor-pointer hover:text-red-400">
             Reiniciar partida

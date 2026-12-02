@@ -29,13 +29,16 @@ export default function GameCanvas({ store, engineRef }) {
   }
 
   return (
-    <div className="relative flex-1 overflow-hidden">
+    <div className="relative flex-1 overflow-hidden cursor-crosshair">
       <canvas ref={bg} className="absolute inset-0" />
       <canvas ref={dust} className="absolute inset-0" />
       <canvas
         ref={ov}
         className="absolute inset-0"
-        onMouseDown={(e) => engineRef.current?.click(...pos(e))} // clic: cobrar un robot lleno (la herramienta va con WASD)
+        onMouseDown={(e) => engineRef.current?.mouseDown(...pos(e))} // clic: cobrar un robot o disparar hacia el cursor
+        onMouseMove={(e) => engineRef.current?.mouseMove(...pos(e))}
+        onMouseUp={() => engineRef.current?.mouseUp()}
+        onMouseLeave={() => engineRef.current?.mouseUp()}
       />
     </div>
   )

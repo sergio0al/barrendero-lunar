@@ -108,5 +108,9 @@ export const newState = () => ({
   done: [],
   // garaje de robots: zone = mini-zona donde trabaja; wait = segundos para volver de la base
   bays: Array.from({ length: 4 }, () => ({ model: -1, paid: 0, load: 0, zone: null, wait: null })),
-  lv: { ...Object.fromEntries(UPGRADES.map((u) => [u.id, 0])), veh: 0 }, // veh = vehículo
+  lv: { ...Object.fromEntries(UPGRADES.map((u) => [u.id, 0])), veh: 0, gun: 0 }, // veh = vehículo, gun = arma
+  hp: 100, // vida (los aliens te la quitan)
+  parts: [], // piezas de la supernave encontradas
+  superShip: false,
+  scene: 'moon', // 'moon' = en la Luna · 'base' = dentro de la base
 })

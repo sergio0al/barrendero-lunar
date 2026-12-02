@@ -1,6 +1,8 @@
 import { fmt, goal } from '../game/config'
 import { moon } from '../game/moons'
 import { kindById } from '../game/events'
+import { MAX_HP, weapon } from '../game/aliens'
+import { PARTS } from '../game/parts'
 import { Coin, Moon, Target } from './Icons'
 
 // Estilos compartidos: paneles de cristal oscuro y botones planos.
@@ -30,8 +32,36 @@ export default function Hud({ snap }) {
           <Coin className="size-7 text-amber-300" />
           <span className="text-3xl font-bold tabular-nums">{fmt(snap.coins)}</span>
         </div>
+        {/* vida, arma y piezas */}
+        <div className={`${panel} px-3 py-2 flex flex-col gap-1.5 text-sm font-semibold`}>
+          <div className="flex items-center gap-2">
+            <span className="text-red-400">❤</span>
+            <div className="relative h-3 flex-1 rounded-full bg-slate-950/80 overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-[width] ${snap.hp < 30 ? 'bg-red-500 animate-pulse' : 'bg-red-400'}`}
+                style={{ width: `${Math.max(0, (snap.hp ?? MAX_HP) / MAX_HP) * 100}%` }}
+              />
+            </div>
+            <span className="w-8 text-right tabular-nums text-slate-300">{Math.ceil(snap.hp ?? MAX_HP)}</span>
+          </div>
+          <div className="flex justify-between text-slate-300">
+            <span>🔫 {weapon(snap.lv.gun).name}</span>
+          </div>
+          <div className="flex justify-between text-slate-300">
+            <span className="text-violet-300">⬡ Piezas</span>
+            <span className="tabular-nums">
+              {snap.superShip ? 'Supernave ✓' : `${snap.parts?.length ?? 0}/${PARTS.length}`}
+            </span>
+          </div>
+        </div>
         <div className={`${panel} px-3 py-2 text-sm font-semibold text-slate-300 leading-snug`}>
-          Mueve con <b className="text-white">WASD</b>. Para vender y comprar, entra caminando en la <b className="text-sky-300">base</b> (sigue la flecha azul).
+          {snap.scene === 'base' ? (
+            <>Estás en la <b className="text-sky-300">base</b>. Pisa la plataforma de cada sala para comprar, la <b className="text-sky-300">Tolva</b> para descargar y la <b className="text-green-400">Enfermería</b> para curarte. Sal por abajo.</>
+          ) : (
+            <>
+              <b className="text-white">WASD</b> moverte · <b className="text-white">clic</b> o <b className="text-white">espacio</b> disparar. Vuelve a la <b className="text-sky-300">base</b> (flecha azul) para vender y comprar.
+            </>
+          )}
         </div>
       </div>
 
