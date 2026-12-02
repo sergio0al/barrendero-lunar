@@ -58,7 +58,24 @@ export default function Minimap({ snap }) {
         </div>
         {[...bots].map((z) => dot('b' + z, pos(z, 0.8, 0.2), 'size-2.5 rounded-full bg-cyan-400 ring-1 ring-slate-900'))}
         {snap.event && dot('ev', pos(snap.event.zone), 'size-3 rounded-full bg-pink-500 ring-2 ring-slate-900 animate-bounce')}
-        {(snap.caves ?? []).map((i) => dot('c' + i, pos(CAVES[i].zone, CAVES[i].fx, CAVES[i].fy), 'size-3 rounded-full bg-violet-950 ring-2 ring-violet-400'))}
+        {/* cuevas: todas se ven; las no descubiertas con "?" (su boca está bajo el polvo) */}
+        {CAVES.map((c, i) => {
+          const [x, y] = pos(c.zone, c.fx, c.fy)
+          const found = (snap.caves ?? []).includes(i)
+          const emptied = c.parts.every((id) => (snap.parts ?? []).includes(id))
+          return (
+            <span
+              key={'c' + i}
+              className={`absolute -translate-x-1/2 -translate-y-1/2 grid place-items-center size-4 rounded-full text-[9px] font-bold leading-none ring-2 ${
+                found ? 'bg-violet-700 ring-violet-300 text-white' : 'bg-slate-900/80 ring-violet-400 text-violet-300 border border-dashed border-violet-400 animate-pulse'
+              }`}
+              style={{ left: x, top: y }}
+              title={found ? (emptied ? 'Cueva (ya tienes sus piezas)' : 'Cueva descubierta: entra con una nave con luz') : 'Cueva oculta: barre aquí para encontrar la boca'}
+            >
+              {found ? (emptied ? '✓' : '') : '?'}
+            </span>
+          )
+        })}
         {dot('base', pos(START_ZONE), 'size-3 rounded-sm bg-sky-400 ring-2 ring-slate-900')}
         {dot('me', [mx, my], 'size-3 rounded-full bg-amber-400 ring-2 ring-slate-900')}
       </div>
@@ -68,7 +85,7 @@ export default function Minimap({ snap }) {
           <span className="ml-2 size-2 rounded-sm bg-sky-400" /> base
           <span className="ml-2 size-2 rounded-full bg-cyan-400" /> robot
           <span className="ml-2 size-2 rounded-full bg-pink-500" /> regalo
-          <span className="ml-2 size-2 rounded-full bg-violet-950 ring-1 ring-violet-400" /> cueva
+          <span className="ml-2 size-2 rounded-full bg-violet-700 ring-1 ring-violet-300" /> cueva
         </span>
         <span>Aquí: {Math.floor(here * 100)} %</span>
       </div>
