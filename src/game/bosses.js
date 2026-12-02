@@ -13,7 +13,8 @@ export const BOSSES = [
   { id: 'eye', name: 'Ojo Abisal', hp: 75, r: 44, v: 60, color: '#f43f5e', part: 'cockpit' },
   { id: 'king', name: 'Rey Alien', hp: 100, r: 60, v: 70, color: '#a855f7', part: 'core' },
 ]
-export const CONTACT_DMG = 30
+export const CONTACT_DMG = 45
+export const BOSS_DMG = 1.6 // multiplicador del daño de los ataques de los jefes
 
 export function makeBoss(i, x, y) {
   const B = BOSSES[i]
@@ -146,8 +147,14 @@ export function drawBoss(g, b, x, y, t, toScreen) {
     for (const s of [-1, 1]) { g.beginPath(); g.moveTo(r * 0.7, s * r * 0.4); g.quadraticCurveTo(r * 1.4, s * r * (0.5 + m), r * 1.2, s * r * 0.05); g.stroke() }
     g.lineCap = 'butt'
     for (const s of [-1, 1]) { g.fillStyle = '#fef08a'; circle(g, r * 0.4, s * r * 0.35, r * 0.18); g.fill(); g.fillStyle = '#000'; circle(g, r * 0.47, s * r * 0.35, r * 0.08); g.fill() }
-    g.fillStyle = '#facc15' // corona
-    g.beginPath(); g.moveTo(-r * 0.5, -r * 0.5); for (let i = 0; i < 5; i++) { g.lineTo(-r * 0.2 - i * 0.05 * r, -r * 0.5 + (i % 2 ? 0 : -r * 0.4) + i * r * 0.25); } g.lineTo(-r * 0.5, r * 0.5); g.closePath(); g.fill()
+    // corona: banda dorada con tres picos hacia atrás y joyas
+    g.fillStyle = '#facc15'; g.strokeStyle = '#a16207'; g.lineWidth = 2.5
+    g.beginPath()
+    g.moveTo(-r * 0.15, -r * 0.42)
+    for (const [px, py] of [[-r * 0.85, -r * 0.5], [-r * 0.35, -r * 0.2], [-r * 0.95, 0], [-r * 0.35, r * 0.2], [-r * 0.85, r * 0.5]]) g.lineTo(px, py)
+    g.lineTo(-r * 0.15, r * 0.42)
+    g.closePath(); g.fill(); g.stroke()
+    for (const [jx, jy, jc] of [[-r * 0.3, 0, '#ef4444'], [-r * 0.25, -r * 0.27, '#38bdf8'], [-r * 0.25, r * 0.27, '#38bdf8']]) { g.fillStyle = jc; circle(g, jx, jy, r * 0.07); g.fill() }
   } else if (b.id === 'golem') {
     g.fillStyle = hit ? '#fecaca' : '#475569'
     g.beginPath(); for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; g[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r) } g.closePath(); g.fill()

@@ -3,91 +3,115 @@ import { CAVES } from '../game/cave'
 import { panel } from './Hud'
 import { moon } from '../game/moons'
 
-// Color de la casilla: gris polvo → blanco luna según lo limpia que esté
+// Color de la casilla: gris polvo → suelo limpio según lo limpia que esté
 const mix = (t, P) => {
   const a = P.dust, b = P.floorRgb
   return `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * t)).join(',')})`
 }
 
 const CELL = 14 // px de cada mini-zona en el minimapa
-const GAP = 2
-const ZGAP = 6 // separación entre zonas grandes
+const GAP = 2 // entre mini-zonas
+const PAD = 1 // relleno de cada zona grande
+const ZGAP = 4 // entre zonas grandes
+const BIGW = PAD * 2 + SUB * CELL + (SUB - 1) * GAP // ancho fijo de cada zona grande
 
-// Mapa (solo para mirar): 5x5 zonas con sus 3x3 mini-zonas, tú, tus robots, la base y los regalos.
+// Iconos de las marcas (SVG, centrados en el punto)
+const icons = {
+  base: (
+    <svg viewBox="0 0 16 16" className="size-4">
+      <rect x="1" y="10" width="14" height="4" fill="#0f172a" />
+      <path d="M3 10 a5 5 0 0 1 10 0z" fill="#38bdf8" stroke="#0f172a" strokeWidth="1.4" />
+      <rect x="7" y="2" width="2" height="4" fill="#f97316" />
+    </svg>
+  ),
+  robot: (
+    <svg viewBox="0 0 16 16" className="size-3.5">
+      <rect x="3" y="5" width="10" height="8" fill="#22d3ee" stroke="#0f172a" strokeWidth="1.4" />
+      <rect x="7" y="1" width="2" height="4" fill="#0f172a" />
+      <rect x="5" y="8" width="2" height="2" fill="#0f172a" />
+      <rect x="9" y="8" width="2" height="2" fill="#0f172a" />
+    </svg>
+  ),
+  gift: (
+    <svg viewBox="0 0 16 16" className="size-4 animate-bounce">
+      <rect x="3" y="3" width="10" height="10" transform="rotate(45 8 8)" fill="#ec4899" stroke="#0f172a" strokeWidth="1.4" />
+      <text x="8" y="11" textAnchor="middle" fontSize="8" fontWeight="700" fill="#fff">?</text>
+    </svg>
+  ),
+  cave: (state) => (
+    <svg viewBox="0 0 16 16" className={`size-4 ${state === 'hidden' ? 'animate-pulse' : ''}`}>
+      <path d="M1 14 L4 5 L8 2 L12 5 L15 14 Z" fill={state === 'hidden' ? '#1e1b4b' : '#6d28d9'} stroke={state === 'hidden' ? '#a78bfa' : '#0f172a'} strokeWidth="1.4" strokeDasharray={state === 'hidden' ? '2 1.5' : 'none'} />
+      <path d="M5 14 Q8 7 11 14 Z" fill="#000" />
+      {state === 'hidden' && <text x="8" y="11" textAnchor="middle" fontSize="7" fontWeight="700" fill="#c4b5fd">?</text>}
+      {state === 'done' && <path d="M5 9 L7.5 11.5 L11.5 6" stroke="#4ade80" strokeWidth="2" fill="none" />}
+    </svg>
+  ),
+  me: (a) => (
+    <svg viewBox="0 0 16 16" className="size-4" style={{ transform: `rotate(${a + Math.PI / 2}rad)` }}>
+      <path d="M8 1 L14 14 L8 10.5 L2 14 Z" fill="#fbbf24" stroke="#0f172a" strokeWidth="1.4" strokeLinejoin="round" />
+    </svg>
+  ),
+}
+
+// Radar (solo para mirar): 5x5 zonas con sus 3x3 mini-zonas, tú, la base, robots, cuevas y regalos.
 // El mundo da la vuelta: si sales por un lado apareces por el otro.
 export default function Minimap({ snap }) {
   const done = new Set(snap.done)
   const P = moon(snap.moon)
-  const here = snap.zoneClean[snap.sector] ?? 0
   const bots = new Set(snap.bays.filter((b) => b.model >= 0 && b.zone != null).map((b) => b.zone))
-  // posición en px dentro del minimapa de un punto de una mini-zona (fx, fy entre 0 y 1)
+  // posición en px dentro del radar de un punto de una mini-zona (fx, fy entre 0 y 1)
   const pos = (i, fx = 0.5, fy = 0.5) => {
     const x = i % MAP_W, y = Math.floor(i / MAP_W)
-    return [
-      GAP / 2 + x * (CELL + GAP) + Math.floor(x / SUB) * (ZGAP - GAP) + fx * CELL,
-      GAP / 2 + y * (CELL + GAP) + Math.floor(y / SUB) * (ZGAP - GAP) + fy * CELL,
-    ]
+    const at = (c, f) => Math.floor(c / SUB) * (BIGW + ZGAP) + PAD + (c % SUB) * (CELL + GAP) + f * CELL
+    return [at(x, fx), at(y, fy)]
   }
-  const [mx, my] = pos(snap.sector, (snap.px % ZW) / ZW || 0, (snap.py % ZH) / ZH || 0)
-  const dot = (key, [x, y], cls) => <span key={key} className={`absolute -translate-x-1/2 -translate-y-1/2 ${cls}`} style={{ left: x, top: y }} />
+  const mark = (key, [x, y], node, title) => (
+    <span key={key} className="absolute -translate-x-1/2 -translate-y-1/2 grid place-items-center" style={{ left: x, top: y }} title={title}>
+      {node}
+    </span>
+  )
 
   return (
-    <div className={`pointer-events-none absolute bottom-4 right-4 ${panel} p-3 font-game text-white select-none`}>
-      <div className="flex items-baseline justify-between gap-4 mb-2 px-0.5">
-        <span className="font-semibold">Mapa</span>
-        <span className="text-xs font-semibold text-slate-400">
-          {done.size}/{ZONES} limpias
+    <div className={`pointer-events-none absolute bottom-4 right-4 ${panel} px-3 pt-2.5 pb-2.5 text-white select-none`}>
+      <div className="flex items-baseline justify-between gap-4 mb-2">
+        <span className="ui-label">Radar de sectores</span>
+        <span className="text-xs font-bold text-slate-300 tabular-nums">
+          {done.size}/{ZONES}
         </span>
       </div>
       <div className="relative">
-        <div className="grid" style={{ gridTemplateColumns: `repeat(${BIG}, auto)`, gap: ZGAP - GAP }}>
+        <div className="grid" style={{ gridTemplateColumns: `repeat(${BIG}, ${BIGW}px)`, gap: ZGAP }}>
           {Array.from({ length: BIG * BIG }, (_, z) => (
-            <div key={z} className="grid" style={{ gridTemplateColumns: `repeat(${SUB}, ${CELL}px)`, gap: GAP, padding: GAP / 2 }}>
+            <div key={z} className="grid bg-black/30" style={{ gridTemplateColumns: `repeat(${SUB}, ${CELL}px)`, gap: GAP, padding: PAD }}>
               {bigZone(z).map((i) => {
                 const c = snap.zoneClean[i] ?? 0
                 return (
                   <div
                     key={i}
-                    className="rounded-[3px] ring-1 ring-black/30"
-                    style={{ width: CELL, height: CELL, background: mix(c >= DONE_AT || done.has(i) ? 1 : c * 0.85, P) }}
+                    className="rounded-[1px]"
+                    style={{ width: CELL, height: CELL, background: mix(c >= DONE_AT || done.has(i) ? 1 : c * 0.85, P), boxShadow: 'inset 0 -2px 0 rgba(0,0,0,0.25)' }}
                   />
                 )
               })}
             </div>
           ))}
         </div>
-        {[...bots].map((z) => dot('b' + z, pos(z, 0.8, 0.2), 'size-2.5 rounded-full bg-cyan-400 ring-1 ring-slate-900'))}
-        {snap.event && dot('ev', pos(snap.event.zone), 'size-3 rounded-full bg-pink-500 ring-2 ring-slate-900 animate-bounce')}
-        {/* cuevas: todas se ven; las no descubiertas con "?" (su boca está bajo el polvo) */}
+        {[...bots].map((z) => mark('b' + z, pos(z, 0.78, 0.25), icons.robot, 'Aquí trabaja un robot'))}
+        {snap.event && mark('ev', pos(snap.event.zone), icons.gift, '¡Regalo!')}
         {CAVES.map((c, i) => {
-          const [x, y] = pos(c.zone, c.fx, c.fy)
           const found = (snap.caves ?? []).includes(i)
-          const emptied = (snap.bosses ?? []).includes(c.boss) // jefe derrotado
-          return (
-            <span
-              key={'c' + i}
-              className={`absolute -translate-x-1/2 -translate-y-1/2 grid place-items-center size-4 rounded-full text-[9px] font-bold leading-none ring-2 ${
-                found ? 'bg-violet-700 ring-violet-300 text-white' : 'bg-slate-900/80 ring-violet-400 text-violet-300 border border-dashed border-violet-400 animate-pulse'
-              }`}
-              style={{ left: x, top: y }}
-              title={found ? (emptied ? 'Cueva (jefe derrotado)' : 'Cueva descubierta: entra con una nave con luz') : 'Cueva oculta: barre aquí para encontrar la boca'}
-            >
-              {found ? (emptied ? '✓' : '') : '?'}
-            </span>
-          )
+          const state = !found ? 'hidden' : (snap.bosses ?? []).includes(c.boss) ? 'done' : 'found'
+          const title = state === 'hidden' ? 'Cueva oculta: barre aquí para encontrar la boca' : state === 'done' ? 'Cueva (jefe derrotado)' : 'Cueva descubierta: entra con una nave con luz'
+          return mark('c' + i, pos(c.zone, c.fx, c.fy), icons.cave(state), title)
         })}
-        {dot('base', pos(START_ZONE), 'size-3 rounded-sm bg-sky-400 ring-2 ring-slate-900')}
-        {dot('me', [mx, my], 'size-3 rounded-full bg-amber-400 ring-2 ring-slate-900')}
+        {mark('base', pos(START_ZONE), icons.base, 'Base lunar')}
+        {mark('me', pos(snap.sector, (snap.px % ZW) / ZW || 0, (snap.py % ZH) / ZH || 0), icons.me(snap.facing ?? -Math.PI / 2), 'Tú')}
       </div>
-      <div className="mt-2 flex items-center justify-between gap-3 text-xs font-semibold text-slate-400">
-        <span className="flex items-center gap-1">
-          <span className="size-2 rounded-full bg-amber-400" /> tú
-          <span className="ml-2 size-2 rounded-sm bg-sky-400" /> base
-          <span className="ml-2 size-2 rounded-full bg-cyan-400" /> robot
-          <span className="ml-2 size-2 rounded-full bg-pink-500" /> regalo
-          <span className="ml-2 size-2 rounded-full bg-violet-700 ring-1 ring-violet-300" /> cueva
-        </span>
-        <span>Aquí: {Math.floor(here * 100)} %</span>
+      <div className="mt-2 flex items-center gap-3 text-[11px] font-bold text-slate-400">
+        <span className="flex items-center gap-1">{icons.me(-Math.PI / 2)} tú</span>
+        <span className="flex items-center gap-1">{icons.base} base</span>
+        <span className="flex items-center gap-1">{icons.robot} robot</span>
+        <span className="flex items-center gap-1">{icons.cave('found')} cueva</span>
       </div>
     </div>
   )

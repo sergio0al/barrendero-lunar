@@ -30,7 +30,7 @@ export default function ToolShop({ snap, onBuy, onClose }) {
         {/* Panel perforado */}
         <div className="p-5">
           <div
-            className="rounded-xl border-[6px] border-slate-200 shadow-inner overflow-x-auto"
+            className="rounded border-[6px] border-slate-200 shadow-inner overflow-x-auto"
             style={{
               backgroundColor: '#c3c7d0',
               backgroundImage: 'radial-gradient(circle, #2b2f3a 3.2px, transparent 3.8px)',
@@ -75,10 +75,10 @@ export default function ToolShop({ snap, onBuy, onClose }) {
                         {have || isNext ? t.name : '???'}
                       </span>
                       {i === owned && (
-                        <span className="rounded-full bg-amber-400 px-2 py-0.5 text-xs font-bold text-slate-900">Equipada</span>
+                        <span className="rounded-[2px] bg-amber-400 px-2 py-0.5 text-xs font-bold text-slate-900">Equipada</span>
                       )}
                       {i < owned && (
-                        <span className="rounded-full bg-slate-700 px-2 py-0.5 text-xs font-bold text-white">Tuya</span>
+                        <span className="rounded-[2px] bg-slate-700 px-2 py-0.5 text-xs font-bold text-white">Tuya</span>
                       )}
                       {isNext && (
                         <button

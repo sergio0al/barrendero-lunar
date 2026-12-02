@@ -4,106 +4,123 @@ import { kindById } from '../game/events'
 import { MAX_HP, weapon } from '../game/aliens'
 import { PARTS } from '../game/parts'
 import { ACHIEVEMENTS } from '../game/achievements'
-import { Coin, Moon, Target } from './Icons'
+import { vehicle } from '../game/vehicles'
+import { Coin } from './Icons'
 
-// Estilos compartidos: paneles de cristal oscuro y botones planos.
-export const panel = 'bg-slate-900/80 backdrop-blur-md ring-1 ring-white/10 rounded-2xl shadow-lg shadow-black/30'
+// Estilos compartidos: placas de consola (index.css) y botones con bisel.
+export const panel = 'ui-panel'
 export const btn =
-  'cursor-pointer inline-flex items-center justify-center gap-2 rounded-xl font-semibold transition active:scale-[0.97] disabled:cursor-default disabled:opacity-40 disabled:active:scale-100'
+  'ui-btn cursor-pointer inline-flex items-center justify-center gap-2 font-bold transition disabled:cursor-default disabled:opacity-40'
 
+// Tecla dibujada como una tecla de verdad
 export function Key({ k }) {
   return (
-    <kbd className="inline-grid place-items-center min-w-5 h-5 px-1 rounded-md bg-black/20 text-[11px] font-bold leading-none">
+    <kbd className="inline-grid place-items-center min-w-5 h-5 px-1 rounded-[3px] border border-slate-500 border-b-[3px] bg-slate-800 text-[10px] font-bold leading-none text-slate-100">
       {k}
     </kbd>
   )
 }
+
+// Barra en bloques, como un medidor de consola
+function Segments({ value, max, n = 12, color, low }) {
+  const on = Math.ceil((Math.max(0, value) / max) * n)
+  return (
+    <div className="flex gap-[3px]">
+      {Array.from({ length: n }, (_, i) => (
+        <span
+          key={i}
+          className={`h-3 flex-1 skew-x-[-18deg] ${i < on ? (low ? 'animate-pulse' : '') : ''}`}
+          style={{ background: i < on ? color : '#1e293b', boxShadow: i < on ? `0 0 6px ${color}66` : 'none' }}
+        />
+      ))}
+    </div>
+  )
+}
+
+const Row = ({ label, children }) => (
+  <div className="flex items-center justify-between gap-3">
+    <span className="ui-label">{label}</span>
+    <span className="text-sm font-bold text-slate-100 tabular-nums text-right">{children}</span>
+  </div>
+)
 
 export default function Hud({ snap }) {
   const g = goal(snap.goal)
   const m = moon(snap.moon)
   const prevTarget = snap.goal > 0 ? goal(snap.goal - 1).target : 0
   const gProg = Math.max(0, Math.min(1, (snap.total - prevTarget) / (g.target - prevTarget)))
+  const hp = snap.hp ?? MAX_HP
+  const where = snap.scene === 'cave' ? 'CUEVA' : snap.scene === 'base' ? 'BASE' : `SECTOR ${String(snap.sector).padStart(3, '0')}`
 
   return (
     <div className="pointer-events-none absolute inset-0 font-game text-white select-none">
-      {/* Arriba izquierda: dinero + tienda */}
-      <div className="absolute top-4 left-4 flex flex-col gap-2 items-stretch w-52">
-        <div className={`${panel} flex items-center gap-2.5 pl-3 pr-5 py-2`}>
-          <Coin className="size-7 text-amber-300" />
-          <span className="text-3xl font-bold tabular-nums">{fmt(snap.coins)}</span>
-        </div>
-        {/* vida, arma y piezas */}
-        <div className={`${panel} px-3 py-2 flex flex-col gap-1.5 text-sm font-semibold`}>
-          <div className="flex items-center gap-2">
-            <span className="text-red-400">❤</span>
-            <div className="relative h-3 flex-1 rounded-full bg-slate-950/80 overflow-hidden">
-              <div
-                className={`h-full rounded-full transition-[width] ${snap.hp < 30 ? 'bg-red-500 animate-pulse' : 'bg-red-400'}`}
-                style={{ width: `${Math.max(0, (snap.hp ?? MAX_HP) / MAX_HP) * 100}%` }}
-              />
-            </div>
-            <span className="w-8 text-right tabular-nums text-slate-300">{Math.ceil(snap.hp ?? MAX_HP)}</span>
+      {/* Arriba izquierda: consola de estado del operario */}
+      <div className="absolute top-4 left-4 flex flex-col gap-2 w-60">
+        <div className={`${panel} px-4 pt-3 pb-3`}>
+          <div className="flex items-center justify-between">
+            <span className="ui-label">Operario B-07</span>
+            <span className="ui-label text-[var(--color-readout)]">{where}</span>
           </div>
-          <div className="flex justify-between text-slate-300">
-            <span>🔫 {weapon(snap.lv.gun).name}</span>
+          <div className="mt-1.5 flex items-center gap-2">
+            <Coin className="size-6 text-amber-300" />
+            <span className="text-3xl font-bold tabular-nums tracking-tight">{fmt(snap.coins)}</span>
           </div>
-          <div className="flex justify-between text-slate-300">
-            <span className="text-amber-300">🏆 Logros <span className="text-slate-500">(L)</span></span>
-            <span className="tabular-nums">{snap.ach?.length ?? 0}/{ACHIEVEMENTS.length}</span>
+          <div className="mt-2.5 flex items-center justify-between">
+            <span className="ui-label">Integridad</span>
+            <span className={`text-xs font-bold tabular-nums ${hp < 30 ? 'text-red-400' : 'text-slate-300'}`}>{Math.ceil(hp)} / {MAX_HP}</span>
           </div>
-          <div className="flex justify-between text-slate-300">
-            <span className="text-violet-300">⬡ Piezas</span>
-            <span className="tabular-nums">
-              {snap.superShip ? 'Supernave ✓' : `${snap.parts?.length ?? 0}/${PARTS.length}`}
-            </span>
+          <div className="mt-1">
+            <Segments value={hp} max={MAX_HP} color={hp < 30 ? '#ef4444' : '#f97316'} low={hp < 30} />
+          </div>
+          <div className="mt-3 flex flex-col gap-1 border-t border-white/5 pt-2">
+            <Row label="Arma">{weapon(snap.lv.gun).name}</Row>
+            <Row label="Vehículo">{vehicle(snap.lv.veh || 0).name}</Row>
+            <Row label="Piezas nave">{snap.superShip ? 'Montada ✓' : `${snap.parts?.length ?? 0} / ${PARTS.length}`}</Row>
+            <Row label="Logros">
+              {snap.ach?.length ?? 0} / {ACHIEVEMENTS.length}
+            </Row>
           </div>
         </div>
-        <div className={`${panel} px-3 py-2 text-sm font-semibold text-slate-300 leading-snug`}>
+        <div className={`${panel} px-4 py-2.5 text-[13px] font-semibold text-slate-300 leading-snug`}>
+          <span className="ui-label block mb-1">Instrucciones</span>
           {snap.scene === 'cave' ? (
-            <>Estás en una <b className="text-violet-300">cueva</b>. Busca cofres, cuidado con los enemigos y derrota al <b className="text-red-400">jefe</b> del fondo para conseguir una pieza. Vuelve a la entrada y pulsa <b className="text-white">E</b> para salir.</>
+            <>Cofres, enemigos y un <b className="text-red-400">jefe</b> al fondo que suelta una pieza. Sal por la entrada con <Key k="E" />.</>
           ) : snap.scene === 'base' ? (
-            <>Estás en la <b className="text-sky-300">base</b>. Pisa la plataforma de cada sala para comprar, la <b className="text-sky-300">Tolva</b> para descargar y la <b className="text-green-400">Enfermería</b> para curarte. Sal por abajo.</>
+            <>Pisa la placa de cada sala para comprar. <b className="text-sky-300">Tolva</b>: descargar. <b className="text-green-400">Dormitorio</b>: curarte. Salida abajo.</>
           ) : (
-            <>
-              <b className="text-white">WASD</b> moverte · <b className="text-white">clic</b> o <b className="text-white">espacio</b> disparar. Vuelve a la <b className="text-sky-300">base</b> (flecha azul) para vender y comprar.
-            </>
+            <span className="flex flex-wrap items-center gap-1">
+              <Key k="W" /><Key k="A" /><Key k="S" /><Key k="D" /> mover · <Key k="Espacio" /> disparar · <Key k="L" /> logros. Vende en la <b className="text-sky-300">base</b>.
+            </span>
           )}
         </div>
       </div>
 
-      {/* Arriba centro: objetivo */}
-      <div className={`absolute top-4 left-1/2 -translate-x-1/2 w-[min(440px,46%)] ${panel} px-4 py-3`}>
-        <div className="flex items-center gap-3">
-          <div className="grid place-items-center size-10 shrink-0 rounded-xl bg-amber-400/15 text-amber-300">
-            <Target className="size-6" />
-          </div>
-          <div className="flex-1 min-w-0">
-            <div className="flex items-baseline justify-between gap-2">
-              <span className="font-semibold truncate">Barre {fmt(g.target)} kg de polvo</span>
-              <span className="text-sm font-semibold text-slate-300 tabular-nums whitespace-nowrap">
-                {fmt(snap.total)} / {fmt(g.target)}
-              </span>
-            </div>
-            <div className="mt-1.5 h-2 rounded-full bg-white/10 overflow-hidden">
-              <div className="h-full rounded-full bg-amber-400 transition-[width]" style={{ width: `${gProg * 100}%` }} />
-            </div>
-          </div>
-          <div className="shrink-0 rounded-lg bg-emerald-400/15 text-emerald-300 text-sm font-bold px-2 py-1">
-            +{fmt(g.reward)}
-          </div>
+      {/* Arriba centro: orden de trabajo */}
+      <div className={`absolute top-4 left-1/2 -translate-x-1/2 w-[min(460px,46%)] ${panel} px-4 py-2.5`}>
+        <div className="flex items-center justify-between">
+          <span className="ui-label">Orden de trabajo nº {snap.goal + 1}</span>
+          <span className="text-xs font-bold text-emerald-300">Pago +{fmt(g.reward)}</span>
+        </div>
+        <div className="mt-1 flex items-baseline justify-between gap-2">
+          <span className="font-bold truncate">Barrer {fmt(g.target)} kg de polvo</span>
+          <span className="text-sm font-bold text-slate-300 tabular-nums whitespace-nowrap">
+            {fmt(snap.total)} / {fmt(g.target)}
+          </span>
+        </div>
+        <div className="mt-1.5 h-2.5 bg-slate-950 border border-slate-700 overflow-hidden">
+          <div className="h-full ui-hazard transition-[width]" style={{ width: `${gProg * 100}%` }} />
         </div>
       </div>
 
       {/* Mejoras temporales activas (de los regalos) */}
       {Object.keys(snap.buffs).length > 0 && (
-        <div className="absolute top-[7.5rem] left-1/2 -translate-x-1/2 flex flex-wrap justify-center gap-2">
+        <div className="absolute top-[6.6rem] left-1/2 -translate-x-1/2 flex flex-wrap justify-center gap-2">
           {Object.entries(snap.buffs).map(([id, left]) => {
             const k = kindById(id)
             return (
-              <div key={id} className={`${panel} flex items-center gap-2 px-3 py-1.5`} style={{ boxShadow: `0 0 0 2px ${k.color}` }}>
-                <span className="size-2.5 rounded-full animate-pulse" style={{ background: k.color }} />
-                <span className="font-semibold text-sm">{k.name}</span>
+              <div key={id} className={`${panel} flex items-center gap-2 px-3 py-1.5`} style={{ borderColor: k.color }}>
+                <span className="size-2.5 rotate-45 animate-pulse" style={{ background: k.color }} />
+                <span className="font-bold text-sm">{k.name}</span>
                 <span className="text-sm font-bold tabular-nums" style={{ color: k.color }}>
                   {Math.ceil(left)}s
                 </span>
@@ -114,25 +131,18 @@ export default function Hud({ snap }) {
       )}
 
       {/* Arriba derecha: luna actual + % limpio */}
-      <div className="absolute top-4 right-4 flex flex-col items-end gap-2">
-        <div className={`${panel} flex items-center gap-3 pl-3 pr-4 py-2`}>
-          <Moon className="size-8" style={{ color: m.accent }} />
-          <div className="leading-tight">
-            <div className="font-bold" style={{ color: m.accent }}>
-              {m.name}
-            </div>
-            <div className="text-xs font-semibold text-slate-400">
-              Luna {snap.moon + 1} · polvo <span className="text-emerald-300">×{fmt(m.mult)}</span>
-            </div>
-          </div>
+      <div className={`absolute top-4 right-4 w-52 ${panel} px-4 py-2.5`}>
+        <span className="ui-label">Satélite</span>
+        <div className="flex items-baseline justify-between">
+          <span className="font-bold" style={{ color: m.accent }}>{m.name}</span>
+          <span className="text-xs font-bold text-emerald-300">polvo ×{fmt(m.mult)}</span>
         </div>
-        <div className={`${panel} flex items-center gap-3 px-4 py-2`}>
-          <div className="text-3xl font-bold tabular-nums text-cyan-300 leading-none">{Math.floor(snap.clean * 100)}%</div>
-          <div className="text-xs font-semibold tracking-wider text-slate-400 leading-tight">
-            ZONA
-            <br />
-            LIMPIA
-          </div>
+        <div className="mt-2 flex items-end justify-between">
+          <span className="ui-label">Sector limpio</span>
+          <span className="text-2xl font-bold tabular-nums leading-none text-[var(--color-readout)]">{Math.floor(snap.clean * 100)}%</span>
+        </div>
+        <div className="mt-1">
+          <Segments value={snap.clean} max={1} n={10} color="#5eead4" />
         </div>
       </div>
     </div>

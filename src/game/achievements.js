@@ -4,7 +4,6 @@ const st = (s, k) => (s.stats && s.stats[k]) || 0
 const robots = (s) => s.bays.filter((b) => b.model >= 0)
 
 export const ACHIEVEMENTS = [
-  { id: 'land', icon: '🚀', name: 'Aterrizaje forzoso', desc: 'Empieza tu aventura en la Luna', reward: 10, test: (s) => s.introSeen },
   { id: 'sweep1', icon: '🧹', name: 'Primeros pasos', desc: 'Barre 10 kg de polvo', reward: 20, test: (s) => s.total >= 10 },
   { id: 'sweep2', icon: '🧹', name: 'Barrendero', desc: 'Barre 1.000 kg de polvo', reward: 300, test: (s) => s.total >= 1000 },
   { id: 'sweep3', icon: '🌪️', name: 'Huracán lunar', desc: 'Barre 1.000.000 kg de polvo', reward: 100000, test: (s) => s.total >= 1e6 },

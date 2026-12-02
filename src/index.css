@@ -1,9 +1,55 @@
 @import "tailwindcss";
 
 @theme {
-  --font-game: "Fredoka", system-ui, sans-serif;
+  /* interfaz: letra técnica y angular; los carteles del mundo siguen en Fredoka (dibujados en el canvas) */
+  --font-game: "Chakra Petch", system-ui, sans-serif;
+  --color-hazard: #ff8a1f;
+  --color-readout: #5eead4;
+  --color-steel: #2c3a52;
 }
 
 html, body, #root { height: 100%; margin: 0; overflow: hidden; }
 body { user-select: none; font-family: var(--font-game); }
 
+/* En la capa de componentes: las utilidades de Tailwind (absolute, etc.) tienen prioridad */
+@layer components {
+/* Panel de consola: placa metálica con esquinas recortadas y franja de acento */
+.ui-panel {
+  position: relative;
+  background:
+    linear-gradient(90deg, var(--color-hazard) 0 38px, transparent 38px) top left / 100% 3px no-repeat,
+    repeating-linear-gradient(0deg, rgba(255,255,255,0.018) 0 2px, transparent 2px 4px),
+    linear-gradient(180deg, #172033 0%, #0e1421 100%);
+  border: 1px solid var(--color-steel);
+  clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px);
+}
+/* remaches en las esquinas que no están recortadas */
+.ui-panel::after {
+  content: "";
+  position: absolute;
+  inset: 5px;
+  pointer-events: none;
+  background:
+    radial-gradient(circle, #3b4b66 1.5px, transparent 2px) top right / 8px 8px no-repeat,
+    radial-gradient(circle, #3b4b66 1.5px, transparent 2px) bottom left / 8px 8px no-repeat;
+}
+.ui-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #7c8aa5;
+}
+/* Botón grueso con bisel */
+.ui-btn {
+  clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px);
+  box-shadow: inset 0 -3px 0 rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.25);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.ui-btn:active:not(:disabled) { transform: translateY(1px); box-shadow: inset 0 -1px 0 rgba(0,0,0,0.35); }
+/* Franjas de peligro (amarillo/negro) */
+.ui-hazard {
+  background: repeating-linear-gradient(135deg, #facc15 0 8px, #111827 8px 16px);
+}
+}

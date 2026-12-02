@@ -45,14 +45,14 @@ export default function SuperShip({ snap, onBuild, onClose }) {
           </div>
           <div className="grid grid-cols-4 gap-3 w-full">
             {PARTS.map((p) => (
-              <div key={p.id} className={`flex flex-col items-center gap-1 rounded-xl p-2 ring-1 ${have.has(p.id) ? 'bg-violet-500/15 ring-violet-400' : 'bg-white/5 ring-white/10 opacity-50'}`}>
+              <div key={p.id} className={`flex flex-col items-center gap-1 rounded p-2 ring-1 ${have.has(p.id) ? 'bg-violet-500/15 ring-violet-400' : 'bg-white/5 ring-white/10 opacity-50'}`}>
                 <Preview draw={partDrawers[p.id]} w={48} h={48} />
                 <span className="text-xs font-semibold text-center leading-tight">{have.has(p.id) ? p.name : '???'}</span>
               </div>
             ))}
           </div>
           {snap.superShip ? (
-            <span className="rounded-full bg-violet-500 px-4 py-1.5 font-bold">¡Construida! Ya vas en ella</span>
+            <span className="rounded-[2px] bg-violet-500 px-4 py-1.5 font-bold">¡Construida! Ya vas en ella</span>
           ) : (
             <button
               onClick={onBuild}

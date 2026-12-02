@@ -57,18 +57,18 @@ export default function Vehicles({ snap, onBuy, onClose }) {
             return (
               <div
                 key={v.id}
-                className={`rounded-xl p-3 flex flex-col items-center gap-2 ring-1 ${
+                className={`rounded p-3 flex flex-col items-center gap-2 ring-1 ${
                   i === owned ? 'bg-amber-400/10 ring-amber-400' : isNext ? 'bg-white/5 ring-emerald-400/60' : 'bg-white/5 ring-white/10'
                 } ${!have && !isNext ? 'opacity-50' : ''}`}
               >
                 <VehiclePreview i={i} />
                 <span className="font-bold text-center leading-tight">{have || isNext ? v.name : '???'}</span>
                 <div className="flex flex-wrap justify-center gap-1 text-xs font-semibold">
-                  <span className="rounded-full bg-slate-950/70 px-2 py-0.5">{speedText(v.v)}</span>
-                  <span className="rounded-full bg-slate-950/70 px-2 py-0.5">cepillo {v.w ? ((v.w * 2) / 20).toFixed(1) + ' m' : '—'}</span>
+                  <span className="rounded-[2px] bg-slate-950/70 px-2 py-0.5">{speedText(v.v)}</span>
+                  <span className="rounded-[2px] bg-slate-950/70 px-2 py-0.5">cepillo {v.w ? ((v.w * 2) / 20).toFixed(1) + ' m' : '—'}</span>
                 </div>
-                {i === owned && <span className="rounded-full bg-amber-400 px-2 py-0.5 text-xs font-bold text-slate-900">En uso</span>}
-                {i < owned && <span className="rounded-full bg-slate-700 px-2 py-0.5 text-xs font-bold">Tuyo</span>}
+                {i === owned && <span className="rounded-[2px] bg-amber-400 px-2 py-0.5 text-xs font-bold text-slate-900">En uso</span>}
+                {i < owned && <span className="rounded-[2px] bg-slate-700 px-2 py-0.5 text-xs font-bold">Tuyo</span>}
                 {i > owned && (
                   <button
                     onClick={() => onBuy()}

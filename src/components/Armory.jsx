@@ -42,19 +42,19 @@ export default function Armory({ snap, onBuy, onClose }) {
             return (
               <div
                 key={w.id}
-                className={`rounded-xl p-3 flex flex-col items-center gap-2 ring-1 ${
+                className={`rounded p-3 flex flex-col items-center gap-2 ring-1 ${
                   i === owned ? 'bg-red-500/10 ring-red-400' : isNext ? 'bg-white/5 ring-emerald-400/60' : 'bg-white/5 ring-white/10'
                 } ${i > owned + 1 ? 'opacity-50' : ''}`}
               >
                 <WeaponPreview id={w.id} />
                 <span className="font-bold">{w.name}</span>
                 <div className="flex flex-wrap justify-center gap-1 text-xs font-semibold">
-                  <span className="rounded-full bg-slate-950/70 px-2 py-0.5">daño {w.dmg}{w.shots > 1 ? ` ×${w.shots}` : ''}</span>
-                  <span className="rounded-full bg-slate-950/70 px-2 py-0.5">{w.rate} disparos/s</span>
-                  {w.pierce && <span className="rounded-full bg-slate-950/70 px-2 py-0.5">atraviesa</span>}
+                  <span className="rounded-[2px] bg-slate-950/70 px-2 py-0.5">daño {w.dmg}{w.shots > 1 ? ` ×${w.shots}` : ''}</span>
+                  <span className="rounded-[2px] bg-slate-950/70 px-2 py-0.5">{w.rate} disparos/s</span>
+                  {w.pierce && <span className="rounded-[2px] bg-slate-950/70 px-2 py-0.5">atraviesa</span>}
                 </div>
-                {i === owned && <span className="rounded-full bg-red-400 px-2 py-0.5 text-xs font-bold text-slate-900">Equipada</span>}
-                {i < owned && <span className="rounded-full bg-slate-700 px-2 py-0.5 text-xs font-bold">Tuya</span>}
+                {i === owned && <span className="rounded-[2px] bg-red-400 px-2 py-0.5 text-xs font-bold text-slate-900">Equipada</span>}
+                {i < owned && <span className="rounded-[2px] bg-slate-700 px-2 py-0.5 text-xs font-bold">Tuya</span>}
                 {i > owned && (
                   <button
                     onClick={onBuy}

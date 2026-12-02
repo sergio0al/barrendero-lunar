@@ -28,9 +28,9 @@ export default function Shop({ snap, onBuy, onClose, onReset }) {
             const can = !maxed && snap.coins >= c
             const Icon = UpgradeIcon[u.id]
             return (
-              <div key={u.id} className="rounded-xl bg-white/5 ring-1 ring-white/10 p-4 flex flex-col gap-3">
+              <div key={u.id} className="rounded bg-white/5 ring-1 ring-white/10 p-4 flex flex-col gap-3">
                 <div className="flex items-start gap-3">
-                  <div className="grid place-items-center size-11 shrink-0 rounded-xl bg-sky-400/15 text-sky-300">
+                  <div className="grid place-items-center size-11 shrink-0 rounded bg-sky-400/15 text-sky-300">
                     <Icon className="size-6" />
                   </div>
                   <div className="min-w-0 flex-1">

@@ -283,22 +283,7 @@ function furniture(g) {
 // ---------------------------------------------------------------- parte que cambia
 // Plataformas que brillan y lo que ya tienes (herramientas, armas, vehículos, robots, piezas)
 export function drawInteriorDynamic(g, s, t, pad) {
-  for (const r of ROOMS) {
-    const on = pad === r.id
-    const p = 0.5 + 0.5 * Math.sin(t * 3 + r.px)
-    g.fillStyle = on ? r.color : r.color + '66'
-    circle(g, r.px, r.py, PAD_R); g.fill()
-    g.strokeStyle = r.color
-    g.lineWidth = 4
-    g.setLineDash([10, 8])
-    g.lineDashOffset = -t * 20
-    circle(g, r.px, r.py, PAD_R + 8 + p * 3); g.stroke()
-    g.setLineDash([])
-    g.font = '700 13px Fredoka, system-ui'
-    g.textAlign = 'center'
-    g.fillStyle = '#fff'
-    g.fillText(on ? 'ABIERTO' : 'PISA AQUÍ', r.px, r.py + 5)
-  }
+  for (const r of ROOMS) drawPad(g, r, t, pad === r.id)
   // Taller: herramientas colgadas en el panel (las que no tienes, en sombra)
   TOOLS.forEach((tl, i) => {
     g.save()
@@ -341,8 +326,52 @@ export function drawInteriorDynamic(g, s, t, pad) {
     })
 }
 
+// Icono de cada sala (trazos simples, sin emojis)
+function glyph(g, id, c) {
+  g.strokeStyle = c; g.fillStyle = c; g.lineWidth = 4; g.lineCap = 'round'; g.lineJoin = 'round'
+  const P = (pts) => { g.beginPath(); pts.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](x, y)) }
+  if (id === 'upgrades') { P([[-6, -14], [-6, -4], [-14, 12], [14, 12], [6, -4], [6, -14]]); g.stroke(); P([[-10, 4], [10, 4]]); g.stroke() }
+  else if (id === 'tools') { P([[-12, 12], [6, -6]]); g.stroke(); g.beginPath(); g.arc(9, -9, 7, 0.6, Math.PI * 1.9); g.stroke() }
+  else if (id === 'weapons') { g.beginPath(); g.arc(0, 0, 11, 0, Math.PI * 2); g.stroke(); P([[0, -17], [0, -6]]); g.stroke(); P([[0, 6], [0, 17]]); g.stroke(); P([[-17, 0], [-6, 0]]); g.stroke(); P([[6, 0], [17, 0]]); g.stroke() }
+  else if (id === 'heal') { g.fillRect(-4, -14, 8, 28); g.fillRect(-14, -4, 28, 8) }
+  else if (id === 'tolva') { P([[0, -14], [0, 10]]); g.stroke(); P([[-10, 2], [0, 12], [10, 2]]); g.stroke() }
+  else if (id === 'super') { P([...Array.from({ length: 10 }, (_, k) => { const a = -Math.PI / 2 + (k * Math.PI) / 5, rr = k % 2 ? 7 : 16; return [Math.cos(a) * rr, Math.sin(a) * rr] })]); g.closePath(); g.fill() }
+  else if (id === 'vehicles') { g.beginPath(); g.arc(0, 0, 13, 0, Math.PI * 2); g.stroke(); g.beginPath(); g.arc(0, 0, 4, 0, Math.PI * 2); g.fill(); for (let k = 0; k < 3; k++) { const a = (k / 3) * Math.PI * 2; P([[Math.cos(a) * 4, Math.sin(a) * 4], [Math.cos(a) * 13, Math.sin(a) * 13]]); g.stroke() } }
+  else if (id === 'robots') { g.strokeRect(-11, -8, 22, 18); P([[0, -8], [0, -15]]); g.stroke(); g.fillRect(-6, -2, 4, 4); g.fillRect(2, -2, 4, 4) }
+  g.lineCap = 'butt'
+}
+
+// Placa de suelo para comprar: metal con franjas de peligro, icono de la sala y luces
+function drawPad(g, r, t, on) {
+  const S = PAD_R * 2
+  g.save()
+  g.translate(r.px, r.py)
+  // sombra y marco con franjas
+  g.fillStyle = 'rgba(15,23,42,0.25)'; g.fillRect(-S / 2 + 4, -S / 2 + 6, S, S)
+  g.save()
+  g.beginPath(); g.rect(-S / 2, -S / 2, S, S); g.clip()
+  for (let k = -S; k < S; k += 14) { g.fillStyle = (k / 14) % 2 ? '#111827' : '#facc15'; g.beginPath(); g.moveTo(k, -S / 2); g.lineTo(k + 7, -S / 2); g.lineTo(k + 7 + S, S / 2); g.lineTo(k + S, S / 2); g.fill() }
+  g.restore()
+  // placa interior
+  const inner = S - 16
+  const plate = g.createLinearGradient(0, -inner / 2, 0, inner / 2)
+  plate.addColorStop(0, on ? r.color : '#e2e8f0'); plate.addColorStop(1, on ? r.color : '#94a3b8')
+  g.fillStyle = plate
+  g.fillRect(-inner / 2, -inner / 2, inner, inner)
+  g.strokeStyle = '#334155'; g.lineWidth = 2; g.strokeRect(-inner / 2, -inner / 2, inner, inner)
+  // tornillos
+  g.fillStyle = '#475569'
+  for (const [x, y] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { g.beginPath(); g.arc(x * (inner / 2 - 6), y * (inner / 2 - 6), 2.5, 0, Math.PI * 2); g.fill() }
+  glyph(g, r.id, on ? '#fff' : r.color)
+  // luz de estado que parpadea
+  const p = 0.5 + 0.5 * Math.sin(t * 4 + r.px)
+  g.fillStyle = on ? '#4ade80' : `rgba(250,204,21,${0.4 + p * 0.6})`
+  g.fillRect(-10, inner / 2 - 7, 20, 4)
+  g.restore()
+}
+
 // Plataforma que pisa el jugador (o null)
 export function padAt(x, y) {
-  const r = ROOMS.find((q) => Math.hypot(x - q.px, y - q.py) < PAD_R)
+  const r = ROOMS.find((q) => Math.abs(x - q.px) < PAD_R && Math.abs(y - q.py) < PAD_R)
   return r ? r.id : null
 }

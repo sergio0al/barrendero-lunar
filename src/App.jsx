@@ -8,7 +8,6 @@ import Garage from './components/Garage'
 import Vehicles from './components/Vehicles'
 import Armory from './components/Armory'
 import SuperShip from './components/SuperShip'
-import Intro from './components/Intro'
 import Achievements from './components/Achievements'
 import { ACHIEVEMENTS } from './game/achievements'
 import { BUYABLE, SUPER } from './game/vehicles'
@@ -17,7 +16,9 @@ import { PARTS } from './game/parts'
 import { ROBOTS, robotCost } from './game/robots'
 import { DONE_AT, START_ZONE, ZONES, zoneReward } from './game/map'
 import { moon } from './game/moons'
-import { UPGRADES, cost, fmt, goal, newState } from './game/config'
+import { TOOLS, UPGRADES, cost, fmt, goal, newState } from './game/config'
+import Admin from './components/Admin'
+import { CAVES } from './game/cave'
 import { SPAWN } from './game/engine'
 
 const SAVE_KEY = 'barrendero_v2'
@@ -70,18 +71,18 @@ export default function App() {
       buffs: { ...(e?.buffs ?? {}) },
       cap: e?.capacity() ?? 0,
       parts: [...(store.current.parts ?? [])],
+      facing: e?.pl.a,
       caves: [...(store.current.caves ?? [])],
       ach: [...(store.current.ach ?? [])],
       bosses: [...(store.current.bosses ?? [])],
     })
   }
 
-  // con una tienda abierta (o durante la intro) el barrendero no se mueve
-  const intro = !snap.introSeen
+  // con una tienda abierta el barrendero no se mueve
   useEffect(() => {
     shopRef.current = shop
-    if (engineRef.current) engineRef.current.paused = shop !== null || intro
-  }, [shop, intro])
+    if (engineRef.current) engineRef.current.paused = shop !== null
+  }, [shop])
 
   useEffect(() => {
     const ui = setInterval(() => {
@@ -156,6 +157,13 @@ export default function App() {
       const k = e.key.toLowerCase()
       const cur = shopRef.current
       // L abre los logros; Esc o moverte cierran la ventana (para reabrir una tienda, vuelve a pisar su plataforma)
+      // menú de administrador
+      if ((k === 'º' || k === '`' || k === 'f2') && !e.repeat) {
+        e.preventDefault()
+        setShop((v) => (v === 'admin' ? null : 'admin'))
+        return
+      }
+      if (cur === 'admin') { if (k === 'escape') setShop(null); return }
       if (k === 'l' && !e.repeat) setShop((v) => (v === 'achievements' ? null : v === null ? 'achievements' : v))
       else if (cur && (k === 'escape' || (MOVE_KEYS.has(k) && !e.repeat))) setShop(null)
     }
@@ -232,6 +240,43 @@ export default function App() {
 
   const close = () => setShop(null)
 
+  // ---- menú de administrador ----
+  const [flags, setFlags] = useState({ god: false, speed: 1 })
+  const act = (name, v) => {
+    const s = store.current
+    const e = engineRef.current
+    if (!e) return
+    const maxUp = () => { for (const u of UPGRADES) if (u.max !== undefined) s.lv[u.id] = u.max; else s.lv[u.id] = Math.max(s.lv[u.id], 20) }
+    switch (name) {
+      case 'coins': s.coins += v; break
+      case 'zeroCoins': s.coins = 0; break
+      case 'bucket': s.bucket = v === 'fill' ? e.capacity() : 0; break
+      case 'god': e.god = !e.god; setFlags((f) => ({ ...f, god: e.god })); break
+      case 'speed': { const n = { 1: 3, 3: 6, 6: 1 }[e.speedMul] ?? 1; e.speedMul = n; setFlags((f) => ({ ...f, speed: n })); break }
+      case 'heal': s.hp = 100; break
+      case 'hurt': s.hp = Math.max(1, s.hp - 25); break
+      case 'tool': s.lv.size = v; break
+      case 'veh': s.lv.veh = v; s.superShip = v === SUPER || s.superShip; break
+      case 'gun': s.lv.gun = v; break
+      case 'robots': for (const b of s.bays) { b.model = v; b.paid = 0; b.load = 0 } break
+      case 'maxUpgrades': maxUp(); break
+      case 'maxAll': maxUp(); s.lv.size = TOOLS.length - 1; s.lv.veh = BUYABLE.length - 1; s.lv.gun = WEAPONS.length - 1; for (const b of s.bays) b.model = ROBOTS.length - 1; break
+      case 'tp': e.adminTeleport(v[0], v[1]); break
+      case 'spawn': e.adminSpawn(v); break
+      case 'killAll': e.adminKillAll(); break
+      case 'resetBosses': s.bosses = []; break
+      case 'discover': s.caves = CAVES.map((_, i) => i); break
+      case 'parts': s.parts = PARTS.map((p) => p.id); break
+      case 'cleanHere': e.adminCleanHere(); break
+      case 'completeMoon': e.adminCompleteMoon(); break
+      case 'achAll': s.ach = ACHIEVEMENTS.map((a) => a.id); break
+      case 'achReset': s.ach = []; break
+      case 'reset': setShop(null); reset(); return
+    }
+    setToast({ text: `Admin: ${name}`, id: Date.now() })
+    refresh()
+  }
+
   return (
     <div className="relative h-full flex bg-black">
       <GameCanvas store={store} engineRef={engineRef} />
@@ -244,9 +289,10 @@ export default function App() {
       {toast && (
         <div
           key={toast.id}
-          className="pointer-events-none absolute top-24 left-1/2 -translate-x-1/2 z-30 font-game rounded-full bg-emerald-500 px-5 py-2 text-lg font-semibold text-white shadow-lg shadow-black/30"
+          className="pointer-events-none absolute top-[6.5rem] left-1/2 -translate-x-1/2 z-30 font-game flex items-stretch shadow-lg shadow-black/40"
         >
-          {toast.text}
+          <span className="ui-hazard w-3" />
+          <span className="bg-slate-900/95 border-y border-r border-amber-400/60 px-4 py-2 text-[15px] font-bold text-amber-50 tracking-wide">{toast.text}</span>
         </div>
       )}
       {shop === 'upgrades' && <Shop snap={snap} onBuy={buy} onClose={close} onReset={reset} />}
@@ -256,14 +302,8 @@ export default function App() {
       {shop === 'weapons' && <Armory snap={snap} onBuy={buyWeapon} onClose={close} />}
       {shop === 'super' && <SuperShip snap={snap} onBuild={buildSuper} onClose={close} />}
       {shop === 'achievements' && <Achievements snap={snap} onClose={close} />}
-      {intro && (
-        <Intro
-          onDone={() => {
-            store.current.introSeen = true
-            refresh()
-          }}
-        />
-      )}
+      {shop === 'admin' && <Admin snap={snap} flags={flags} act={act} onClose={close} />}
+
     </div>
   )
 }

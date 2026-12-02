@@ -9,10 +9,10 @@ export const VEHICLES = [
   { id: 'moto', name: 'Moto lunar', v: 370, w: 14, len: 24, cost: 9000 },
   { id: 'quad', name: 'Quad barredor', v: 460, w: 20, len: 28, cost: 60000 },
   { id: 'buggy', name: 'Buggy lunar', v: 560, w: 28, len: 34, cost: 400000 },
-  { id: 'hover', name: 'Aerodeslizador', v: 680, w: 38, len: 38, cost: 3000000, light: 200 },
-  { id: 'jet', name: 'Nave personal', v: 820, w: 50, len: 44, cost: 25000000, light: 250 },
+  { id: 'hover', name: 'Aerodeslizador', v: 680, w: 38, len: 38, cost: 3000000, light: 340 },
+  { id: 'jet', name: 'Nave personal', v: 820, w: 50, len: 44, cost: 25000000, light: 420 },
   // no se compra: se construye con las 8 piezas perdidas en el hangar secreto de la base
-  { id: 'super', name: 'Supernave estelar', v: 1200, w: 75, len: 52, cost: 0, special: true, light: 320 },
+  { id: 'super', name: 'Supernave estelar', v: 1200, w: 75, len: 52, cost: 0, special: true, light: 520 },
 ]
 export const SUPER = VEHICLES.length - 1
 export const BUYABLE = VEHICLES.filter((v) => !v.special)

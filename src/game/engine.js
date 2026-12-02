@@ -8,7 +8,8 @@ import { drawBase } from './station'
 import { SUPER, brushOffset, drawVehicle, vehicle } from './vehicles'
 import { ENTRY, ROOMS, canWalk, drawInteriorDynamic, isExit, padAt, renderInterior } from './interior'
 import { ENEMIES, MAX_HP, drawBullet, drawChest, drawCrystal, drawEnemy, drawOrb, drawWeapon, makeEnemy, weapon } from './aliens'
-import { BOSSES, CONTACT_DMG, drawBoss, makeBoss, updateBoss } from './bosses'
+import { BOSSES, BOSS_DMG, CONTACT_DMG, drawBoss, makeBoss, updateBoss } from './bosses'
+import { drawPart } from './parts'
 import { PARTS } from './parts'
 import { CAVES, MOUTH_R, TILE, caveWalk, drawCaveMouth, generateCave, renderCaveTile } from './cave'
 import { BODY_R, drawPlayer } from './player'
@@ -22,6 +23,16 @@ const RETURN_T = 6 // s que tarda un robot lleno en ir a la base a vaciarse
 const PROBE = [[0, 0], [0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5], [0.35, 0.35], [-0.35, 0.35], [0.35, -0.35], [-0.35, -0.35]]
 const zoneX = (i) => (i % MAP_W) * ZW
 const zoneY = (i) => Math.floor(i / MAP_W) * ZH
+
+// Placa con esquinas recortadas (estilo de la interfaz) centrada en x
+function plate(g, x, y, w, h, fill, stroke) {
+  const c = Math.min(7, h / 3)
+  g.beginPath()
+  g.moveTo(x - w / 2 + c, y); g.lineTo(x + w / 2, y); g.lineTo(x + w / 2, y + h - c)
+  g.lineTo(x + w / 2 - c, y + h); g.lineTo(x - w / 2, y + h); g.lineTo(x - w / 2, y + c); g.closePath()
+  g.fillStyle = fill; g.fill()
+  if (stroke) { g.strokeStyle = stroke; g.lineWidth = 1.5; g.stroke() }
+}
 
 // Punto de aparición: justo fuera de la puerta de la base
 export const SPAWN = { x: BASE.x, y: BASE.y + BASE.r * 1.9 }
@@ -71,6 +82,8 @@ export class Engine {
     this.dark = null // lienzo de oscuridad (cuevas)
     this.prompt = null // aviso "pulsa E" que se muestra encima del barrendero
     this.ePressed = false
+    this.god = false // admin: no recibes daño
+    this.speedMul = 1 // admin: multiplicador de velocidad
     this.selling = false
     this.shake = 0
     this.autoTimer = 0
@@ -357,7 +370,7 @@ export class Engine {
       d = Math.atan2(Math.sin(d), Math.cos(d))
       p.a += Math.max(-14 * dt, Math.min(14 * dt, d))
       const len = Math.hypot(dx, dy)
-      const v = this.vehicle().v * (this.buffs.turbo ? 1.5 : 1) * dt
+      const v = this.vehicle().v * (this.buffs.turbo ? 1.5 : 1) * this.speedMul * dt
       p.walk += dt * 12
       // el mundo da la vuelta: no hay bordes
       this.s.px = mod(this.s.px + (dx / len) * v, WORLD_W)
@@ -405,7 +418,7 @@ export class Engine {
       p.a += Math.max(-14 * dt, Math.min(14 * dt, d))
       const len = Math.hypot(dx, dy)
       p.walk += dt * 12
-      const v = 280 * dt
+      const v = 280 * this.speedMul * dt
       const nx = s.ix + (dx / len) * v, ny = s.iy + (dy / len) * v
       // las paredes bloquean: si no cabes, intenta deslizarte en un solo eje
       if (canWalk(nx, ny)) { s.ix = nx; s.iy = ny }
@@ -488,6 +501,7 @@ export class Engine {
   }
 
   hurt(dmg) {
+    if (this.god) return // modo dios (menú de administrador)
     if ((this.s.lv.veh || 0) >= SUPER && this.s.scene === 'moon') return // escudo de la supernave (en la superficie)
     this.s.hp -= dmg
     this.regenWait = 4
@@ -523,13 +537,12 @@ export class Engine {
     this.rings = []
     this.marks = []
     s.bosses = [...(s.bosses || []), b.i]
-    if (!s.parts.includes(B.part)) s.parts.push(B.part)
+    this.dropAt = { x: b.x, y: b.y } // la pieza cae donde muere el jefe: hay que ir a cogerla
     const coins = Math.round(400 * this.price() * (1 + s.moon))
     s.coins += coins
     this.stat('bossKills')
     this.floats.push({ cave: true, x: b.x, y: b.y - 40, t: 0, text: `+${coins}` })
-    const pt = PARTS.find((q) => q.id === B.part)
-    this.notices.push(`¡Has derrotado a ${B.name}! Pieza conseguida: ${pt.name} (${s.parts.length}/${PARTS.length})`)
+    this.notices.push(`¡Has derrotado a ${B.name}! Ha soltado una pieza de la nave: ¡recógela!`)
   }
 
   updateCombat(dt) {
@@ -580,9 +593,9 @@ export class Engine {
       const A = this.cave.arena
       updateBoss(b, dt, {
         px: sp.px, py: sp.py, arena: A,
-        shoot: (x, y, a, speed, r, dmg, color) => this.orbs.push({ x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, r, dmg, color, life: 4 }),
-        ring: (x, y, max, speed, dmg, color) => this.rings.push({ x, y, r: 10, max, speed, dmg, color, hit: false }),
-        mark: (x, y, r, delay, dmg, color) => this.marks.push({ x, y, r, t: delay, total: delay, dmg, color }),
+        shoot: (x, y, a, speed, r, dmg, color) => this.orbs.push({ x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, r, dmg: dmg * BOSS_DMG, color, life: 4 }),
+        ring: (x, y, max, speed, dmg, color) => this.rings.push({ x, y, r: 10, max, speed, dmg: dmg * BOSS_DMG, color, hit: false }),
+        mark: (x, y, r, delay, dmg, color) => this.marks.push({ x, y, r, t: delay, total: delay, dmg: dmg * BOSS_DMG, color }),
         spawn: (type, x, y) => { if (this.enemies.length < 12 && caveWalk(this.cave, x, y, 12)) this.enemies.push(makeEnemy(type, x, y, s.moon)) },
       })
       b.cd = (b.cd || 0) - dt
@@ -701,6 +714,7 @@ export class Engine {
     this.rings = []
     this.marks = []
     this.boss = null
+    this.dropAt = null
   }
 
   // ---------- cuevas ----------
@@ -760,6 +774,16 @@ export class Engine {
     this.tip = this.brush = null
   }
 
+  // Pieza que espera en el suelo (jefe derrotado pero pieza sin recoger)
+  partDrop() {
+    const s = this.s
+    if (s.scene !== 'cave' || !this.cave) return null
+    const B = BOSSES[CAVES[s.cave].boss]
+    if (!(s.bosses || []).includes(CAVES[s.cave].boss) || s.parts.includes(B.part)) return null
+    const at = this.dropAt || this.cave.arena
+    return { id: B.part, x: at.x, y: at.y }
+  }
+
   // Dentro de la cueva vas en tu nave (más despacio) y las paredes bloquean.
   // Durante la pelea con el jefe no puedes salir de la arena.
   walkCave(dt) {
@@ -777,7 +801,7 @@ export class Engine {
       d = Math.atan2(Math.sin(d), Math.cos(d))
       p.a += Math.max(-10 * dt, Math.min(10 * dt, d))
       const len = Math.hypot(dx, dy)
-      const v = Math.min(360, this.vehicle().v * 0.5) * dt
+      const v = Math.min(360, this.vehicle().v * 0.5) * this.speedMul * dt
       const nx = s.cx + (dx / len) * v, ny = s.cy + (dy / len) * v
       if (ok(nx, ny)) { s.cx = nx; s.cy = ny }
       else if (ok(nx, s.cy)) s.cx = nx
@@ -794,6 +818,14 @@ export class Engine {
       this.floats.push({ cave: true, x: c.x, y: c.y - 24, t: 0, text: `+${coins}` })
       this.notices.push(`¡Cofre! +${coins} monedas`)
     })
+    // pieza que soltó el jefe
+    const drop = this.partDrop()
+    if (drop && Math.hypot(s.cx - drop.x, s.cy - drop.y) < 40) {
+      s.parts.push(drop.id)
+      this.dropAt = null
+      const pt = PARTS.find((q) => q.id === drop.id)
+      this.notices.push(`¡Pieza recogida: ${pt.name}! (${s.parts.length}/${PARTS.length})`)
+    }
     // entrar en la arena del jefe
     const bi = CAVES[s.cave].boss
     if (!this.boss && !(s.bosses || []).includes(bi) && Math.hypot(s.cx - A.x, s.cy - A.y) < A.r - 90) {
@@ -803,6 +835,56 @@ export class Engine {
       this.notices.push(`¡JEFE: ${BOSSES[bi].name}!`)
     }
     this.prompt = Math.hypot(s.cx - cv.start.x, s.cy - cv.start.y) < 80 ? { text: 'Pulsa E para salir de la cueva', ok: true } : null
+  }
+
+  // ---------- administrador (pruebas) ----------
+  adminSpawn(type) {
+    const sp = this.space()
+    const a = Math.random() * Math.PI * 2
+    for (let k = 0; k < 20; k++) {
+      const [x, y] = sp.fix(sp.px + Math.cos(a + k) * 260, sp.py + Math.sin(a + k) * 260)
+      if (this.s.scene === 'moon' || caveWalk(this.cave, x, y, 20)) return this.enemies.push(makeEnemy(type, x, y, this.s.moon))
+    }
+  }
+
+  adminKillAll() {
+    for (const e of this.enemies) this.killEnemy(e)
+    this.enemies = []
+    if (this.boss) this.killBoss()
+  }
+
+  // Deja la mini-zona donde estás limpia al 100 %
+  adminCleanHere() {
+    if (this.s.scene !== 'moon') return
+    const i = zoneAt(this.s.px, this.s.py)
+    const z = this.zone(i)
+    z.dust.fill(0)
+    z.dirty = true
+    this.zoneClean[i] = 1
+  }
+
+  adminCompleteMoon() {
+    this.s.done = Array.from({ length: ZONES }, (_, i) => i)
+    this.zoneClean = new Array(ZONES).fill(1)
+    for (const [, z] of this.zones) { z.dust.fill(0); z.dirty = true }
+  }
+
+  // kind: 'base' | 'mouth' | 'cave' | 'boss'; i = número de cueva
+  adminTeleport(kind, i = 0) {
+    const s = this.s
+    if (s.scene === 'cave' && kind !== 'boss' && kind !== 'cave') this.exitCave()
+    if (s.scene === 'base') this.exitBase()
+    if (kind === 'base') { s.px = SPAWN.x; s.py = SPAWN.y }
+    else if (kind === 'mouth') {
+      const [x, y] = this.caveXY(CAVES[i])
+      s.px = x; s.py = y + MOUTH_R * 1.6
+      if (!s.caves.includes(i)) s.caves.push(i)
+    } else {
+      if (s.scene !== 'cave' || s.cave !== i) this.enterCave(i)
+      if (kind === 'boss') { const A = this.cave.arena; s.cx = A.x; s.cy = A.y + A.r - 130 }
+    }
+    s.sector = zoneAt(s.px, s.py)
+    this.tip = this.brush = null
   }
 
   // ---------- eventos ----------
@@ -1115,26 +1197,26 @@ export class Engine {
     const s = this.s
     const cap = Math.floor(this.capacity())
     const full = s.bucket >= cap
-    const rr = (px, py, pw, ph, rad) => { g.beginPath(); g.roundRect(px, py, pw, ph, rad) }
     const x = this.W / 2 + Math.sin(performance.now() / 22) * 3 * this.shake
     const y = this.H / 2 + BODY_R + 26
-    g.font = '600 12px Fredoka, system-ui'
+    g.font = '700 12px "Chakra Petch", system-ui'
     g.textAlign = 'center'
-    const label = `${Math.floor(s.bucket)} / ${cap} kg`
-    const tw = g.measureText(label).width + 14
-    g.fillStyle = full ? 'rgba(220,38,38,0.92)' : 'rgba(15,23,42,0.85)'
-    rr(x - tw / 2, y, tw, 20, 10); g.fill()
+    const label = `${Math.floor(s.bucket)} / ${cap} KG`
+    const tw = g.measureText(label).width + 16
+    plate(g, x, y, tw, 20, full ? 'rgba(220,38,38,0.95)' : 'rgba(15,23,42,0.9)', full ? '#fca5a5' : '#334155')
+    // barrita de llenado
+    g.fillStyle = full ? '#fff' : '#f97316'
+    g.fillRect(x - tw / 2 + 4, y + 16, (tw - 8) * Math.min(1, s.bucket / cap), 2)
     g.fillStyle = '#fff'
-    g.fillText(label, x, y + 14)
+    g.fillText(label, x, y + 13)
     if (full) {
       const a = 0.65 + 0.35 * Math.sin(performance.now() / 150)
-      g.font = '600 13px Fredoka, system-ui'
-      const msg = 'Bidón lleno: vuelve a la base'
-      const mw = g.measureText(msg).width + 16
-      g.fillStyle = `rgba(220,38,38,${a})`
-      rr(x - mw / 2, this.H / 2 - BODY_R - 44, mw, 20, 10); g.fill()
+      g.font = '700 13px "Chakra Petch", system-ui'
+      const msg = 'BIDÓN LLENO · VUELVE A LA BASE'
+      const mw = g.measureText(msg).width + 18
+      plate(g, x, this.H / 2 - BODY_R - 46, mw, 22, `rgba(220,38,38,${a})`, '#fecaca')
       g.fillStyle = '#fff'
-      g.fillText(msg, x, this.H / 2 - BODY_R - 30)
+      g.fillText(msg, x, this.H / 2 - BODY_R - 31)
     }
   }
 
@@ -1153,13 +1235,12 @@ export class Engine {
     g.beginPath(); g.moveTo(14, 0); g.lineTo(-8, -10); g.lineTo(-3, 0); g.lineTo(-8, 10); g.closePath(); g.fill(); g.stroke()
     g.restore()
     const m = Math.round(Math.hypot(dx, dy) / 20)
-    g.font = '600 12px Fredoka, system-ui'
+    g.font = '700 12px "Chakra Petch", system-ui'
     g.textAlign = 'center'
-    const label = `Base ${m} m`
-    const tx = this.W / 2 + Math.cos(a) * (R + 30), ty = this.H / 2 + Math.sin(a) * (R + 26)
-    const w = g.measureText(label).width + 12
-    g.fillStyle = 'rgba(15,23,42,0.85)'
-    g.beginPath(); g.roundRect(tx - w / 2, ty - 10, w, 20, 10); g.fill()
+    const label = `BASE · ${m} M`
+    const tx = this.W / 2 + Math.cos(a) * (R + 34), ty = this.H / 2 + Math.sin(a) * (R + 28)
+    const w = g.measureText(label).width + 14
+    plate(g, tx, ty - 10, w, 20, 'rgba(15,23,42,0.9)', '#0ea5e9')
     g.fillStyle = '#7dd3fc'
     g.fillText(label, tx, ty + 4)
   }
@@ -1194,15 +1275,17 @@ export class Engine {
   drawPrompt(g) {
     if (!this.prompt) return
     const t = performance.now() / 1000
-    g.font = '700 15px Fredoka, system-ui'
+    g.font = '700 15px "Chakra Petch", system-ui'
     g.textAlign = 'center'
-    const w = g.measureText(this.prompt.text).width + 28
-    const x = this.W / 2, y = this.H / 2 - 92 - Math.sin(t * 4) * 3
-    g.fillStyle = this.prompt.ok ? 'rgba(124,58,237,0.95)' : 'rgba(15,23,42,0.9)'
-    g.beginPath(); g.roundRect(x - w / 2, y - 16, w, 32, 16); g.fill()
-    g.strokeStyle = this.prompt.ok ? '#ddd6fe' : '#64748b'; g.lineWidth = 2; g.stroke()
+    const text = this.prompt.text.toUpperCase()
+    const w = g.measureText(text).width + 34
+    const x = this.W / 2, y = this.H / 2 - 108 - Math.sin(t * 4) * 3
+    plate(g, x, y, w, 32, this.prompt.ok ? 'rgba(76,29,149,0.96)' : 'rgba(15,23,42,0.94)', this.prompt.ok ? '#c4b5fd' : '#64748b')
+    // franja de acento a la izquierda
+    g.fillStyle = this.prompt.ok ? '#a78bfa' : '#f97316'
+    g.fillRect(x - w / 2, y + 6, 4, 20)
     g.fillStyle = '#fff'
-    g.fillText(this.prompt.text, x, y + 5)
+    g.fillText(text, x, y + 21)
   }
 
   // Dentro de la cueva: todo oscuro menos una esfera de luz alrededor de tu nave.
@@ -1237,6 +1320,14 @@ export class Engine {
     }
     for (const e of this.enemies) drawEnemy(g, e, e.x, e.y, t)
     if (this.boss) drawBoss(g, this.boss, this.boss.x, this.boss.y, t, (x, y) => [x, y])
+    const drop = this.partDrop()
+    if (drop) {
+      // haz de luz sobre la pieza
+      const beam = g.createRadialGradient(drop.x, drop.y, 4, drop.x, drop.y, 90)
+      beam.addColorStop(0, 'rgba(196,181,253,0.55)'); beam.addColorStop(1, 'rgba(196,181,253,0)')
+      g.fillStyle = beam; g.beginPath(); g.arc(drop.x, drop.y, 90, 0, Math.PI * 2); g.fill()
+      g.save(); g.translate(drop.x, drop.y - 6 - Math.sin(t * 3) * 6); g.scale(1.6, 1.6); drawPart(g, drop.id, 0, 0, t); g.restore()
+    }
     g.restore()
     this.drawHero(g, t, true, true)
     // oscuridad con un agujero de luz
@@ -1248,10 +1339,10 @@ export class Engine {
       this.dark.height = this.H
     }
     const d = this.dark.getContext('2d')
-    const L = (this.vehicle().light || 120) * (inArena ? 2.2 : 1) * (1 + Math.sin(t * 7) * 0.015)
+    const L = (this.vehicle().light || 120) * (inArena ? 1.7 : 1) * (1 + Math.sin(t * 7) * 0.015)
     d.globalCompositeOperation = 'source-over'
     d.clearRect(0, 0, this.W, this.H)
-    d.fillStyle = inArena ? 'rgba(2,3,8,0.8)' : 'rgba(2,3,8,0.97)'
+    d.fillStyle = inArena ? 'rgba(4,5,12,0.7)' : 'rgba(4,5,12,0.86)' // muy oscuro, pero no negro del todo
     d.fillRect(0, 0, this.W, this.H)
     d.globalCompositeOperation = 'destination-out'
     const hole = d.createRadialGradient(this.W / 2, this.H / 2, L * 0.25, this.W / 2, this.H / 2, L)

@@ -21,7 +21,7 @@ export default function Achievements({ snap, onClose }) {
           </button>
         </header>
         <div className="px-6 pt-4">
-          <div className="h-2.5 rounded-full bg-slate-950/70 overflow-hidden">
+          <div className="h-2.5 rounded-[2px] bg-slate-950/70 overflow-hidden">
             <div className="h-full bg-amber-400" style={{ width: `${(got.size / ACHIEVEMENTS.length) * 100}%` }} />
           </div>
         </div>
@@ -29,8 +29,8 @@ export default function Achievements({ snap, onClose }) {
           {ACHIEVEMENTS.map((a) => {
             const ok = got.has(a.id)
             return (
-              <div key={a.id} className={`flex items-center gap-3 rounded-xl p-3 ring-1 ${ok ? 'bg-amber-400/10 ring-amber-400/60' : 'bg-white/5 ring-white/10'}`}>
-                <span className={`grid place-items-center size-11 shrink-0 rounded-full text-2xl ${ok ? 'bg-amber-400/20' : 'bg-slate-800 grayscale opacity-50'}`}>{a.icon}</span>
+              <div key={a.id} className={`flex items-center gap-3 rounded p-3 ring-1 ${ok ? 'bg-amber-400/10 ring-amber-400/60' : 'bg-white/5 ring-white/10'}`}>
+                <span className={`grid place-items-center size-11 shrink-0 rounded-[2px] text-2xl ${ok ? 'bg-amber-400/20' : 'bg-slate-800 grayscale opacity-50'}`}>{a.icon}</span>
                 <div className="min-w-0 flex-1">
                   <div className={`font-bold ${ok ? 'text-amber-300' : ''}`}>{a.name}</div>
                   <div className="text-sm text-slate-400">{a.desc}</div>

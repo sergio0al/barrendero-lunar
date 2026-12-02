@@ -21,7 +21,7 @@ const grid = {
 }
 
 function Chip({ children }) {
-  return <span className="rounded-full bg-slate-950/70 px-3 py-1 text-sm font-semibold whitespace-nowrap">{children}</span>
+  return <span className="rounded-[2px] bg-slate-950/70 px-3 py-1 text-sm font-semibold whitespace-nowrap">{children}</span>
 }
 
 function Stats({ m }) {
@@ -50,12 +50,12 @@ function Bay({ i, snap, onPay }) {
 
       <div className="grid grid-cols-[1fr_auto_1fr] items-stretch gap-3">
         {/* Ahora */}
-        <div className="rounded-xl ring-1 ring-white/10 bg-slate-800/60 p-4 flex flex-col items-center gap-2" style={grid}>
+        <div className="rounded ring-1 ring-white/10 bg-slate-800/60 p-4 flex flex-col items-center gap-2" style={grid}>
           <span className="text-sm font-bold tracking-wider text-slate-400">AHORA</span>
           {bay.model < 0 ? (
             <>
               <div className="size-[120px] grid place-items-center">
-                <div className="size-20 rounded-2xl border-4 border-slate-600" />
+                <div className="size-20 rounded-md border-4 border-slate-600" />
               </div>
               <span className="text-xl font-bold text-slate-400">Vacía</span>
             </>
@@ -71,7 +71,7 @@ function Bay({ i, snap, onPay }) {
         <div className="grid place-items-center text-3xl text-amber-400">▶</div>
 
         {/* Siguiente */}
-        <div className="rounded-xl ring-2 ring-amber-400/70 bg-slate-800/60 p-4 flex flex-col items-center gap-2" style={grid}>
+        <div className="rounded ring-2 ring-amber-400/70 bg-slate-800/60 p-4 flex flex-col items-center gap-2" style={grid}>
           <span className="text-sm font-bold tracking-wider text-slate-400">SIGUIENTE</span>
           {maxed ? (
             <>
@@ -93,7 +93,7 @@ function Bay({ i, snap, onPay }) {
 
       {!maxed && (
         <>
-          <div className="relative h-8 rounded-full bg-slate-950/70 overflow-hidden">
+          <div className="relative h-8 rounded-[2px] bg-slate-950/70 overflow-hidden">
             <div className="h-full bg-emerald-500/70 transition-[width]" style={{ width: `${(bay.paid / price) * 100}%` }} />
             <span className="absolute inset-0 grid place-items-center text-sm font-bold">
               {fmt(bay.paid)} / {fmt(price)}
@@ -128,15 +128,15 @@ function Fleet({ snap, onPick }) {
           <button
             key={i}
             onClick={() => onPick(i)}
-            className="cursor-pointer flex items-center gap-4 rounded-xl bg-white/5 ring-1 ring-white/10 hover:bg-white/10 p-3 text-left"
+            className="cursor-pointer flex items-center gap-4 rounded bg-white/5 ring-1 ring-white/10 hover:bg-white/10 p-3 text-left"
           >
             <span className="w-20 text-sm font-bold text-slate-400">Bahía {i + 1}</span>
-            <div className="size-14 grid place-items-center">{m ? <RobotPreview model={b.model} size={56} /> : <div className="size-10 rounded-xl border-[3px] border-slate-600" />}</div>
+            <div className="size-14 grid place-items-center">{m ? <RobotPreview model={b.model} size={56} /> : <div className="size-10 rounded border-[3px] border-slate-600" />}</div>
             <div className="flex-1 min-w-0">
               <div className="font-semibold">{m ? m.name : 'Vacía'}</div>
               {m && (
                 <div className="mt-1 flex items-center gap-2">
-                  <div className="h-2 flex-1 rounded-full bg-slate-950/70 overflow-hidden">
+                  <div className="h-2 flex-1 rounded-[2px] bg-slate-950/70 overflow-hidden">
                     <div className={`h-full ${full ? 'bg-red-500' : 'bg-emerald-400'}`} style={{ width: `${Math.min(1, b.load / m.tank) * 100}%` }} />
                   </div>
                   <span className="text-xs font-semibold text-slate-400 tabular-nums w-24 text-right">
@@ -185,7 +185,7 @@ export default function Garage({ snap, onPay, onClose }) {
               className={`${btn} px-4 py-2 ${tab === i ? 'bg-white text-slate-900' : 'bg-slate-950/50 text-slate-300 hover:bg-slate-800'}`}
             >
               Bahía {i + 1}
-              {snap.bays[i].model >= 0 && <span className="size-2 rounded-full bg-emerald-400" />}
+              {snap.bays[i].model >= 0 && <span className="size-2 rounded-[2px] bg-emerald-400" />}
             </button>
           ))}
           <button
