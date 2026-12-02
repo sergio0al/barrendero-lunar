@@ -90,6 +90,11 @@ export const UpgradeIcon = {
       <path d="M17 9.5v5" />
     </Svg>
   ),
+  drain: (p) => (
+    <Svg {...p}>
+      <path d="M4 4h16l-6 8v6l-4 2v-8z" />
+    </Svg>
+  ),
   auto: (p) => (
     <Svg {...p}>
       <path d="M21 12a9 9 0 1 1-3-6.7L21 8" />

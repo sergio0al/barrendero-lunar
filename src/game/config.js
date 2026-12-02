@@ -20,6 +20,7 @@ export const stats = {
   power: (l) => Math.min(1, 0.35 * 1.22 ** l),
   capacity: (l) => Math.floor(60 * 1.45 ** l),
   value: (l) => 1.4 ** l,
+  drain: (l) => 6 * 1.45 ** l, // kg/s que se vacían en el punto de venta
   autoEvery: (l) => (l > 0 ? Math.max(1.5, 16 - 1.6 * l) : 0), // segundos
 }
 
@@ -55,14 +56,22 @@ export const UPGRADES = [
     desc: (l) => `×${stats.value(l).toFixed(2)} → ×${stats.value(l + 1).toFixed(2)} monedas`,
   },
   {
+    id: 'drain',
+    name: 'Vaciado rápido',
+    base: 20,
+    mult: 1.55,
+    max: 25,
+    desc: (l) => `Vende ${fmt(stats.drain(l))} → ${fmt(stats.drain(l + 1))} kg/s en la plataforma`,
+  },
+  {
     id: 'auto',
-    name: 'Vaciado automático',
+    name: 'Recogida de robots',
     base: 500,
     mult: 1.9,
     max: 9,
     desc: (l) =>
       l === 0
-        ? `Vacía tu bidón y los robots cada ${stats.autoEvery(1)}s`
+        ? `Cobra los robots cada ${stats.autoEvery(1)}s`
         : `Cada ${stats.autoEvery(l).toFixed(1)}s → ${stats.autoEvery(l + 1).toFixed(1)}s`,
   },
 ]

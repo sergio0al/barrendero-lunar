@@ -1,5 +1,6 @@
 import { fmt, goal } from '../game/config'
 import { moon } from '../game/moons'
+import { kindById } from '../game/events'
 import { Cart, Coin, Drop, Moon, Target, UpgradeIcon } from './Icons'
 
 // Estilos compartidos: paneles de cristal oscuro y botones planos.
@@ -15,7 +16,7 @@ export function Key({ k }) {
   )
 }
 
-export default function Hud({ snap, onShop, onTools, onRobots, onEmpty }) {
+export default function Hud({ snap, onShop, onTools, onRobots, onSell }) {
   const g = goal(snap.goal)
   const m = moon(snap.moon)
   const prevTarget = snap.goal > 0 ? goal(snap.goal - 1).target : 0
@@ -49,11 +50,11 @@ export default function Hud({ snap, onShop, onTools, onRobots, onEmpty }) {
             <UpgradeIcon.robot className="size-5" /> Robots <Key k="R" />
           </button>
           <button
-            onClick={onEmpty}
-            disabled={snap.bucket < 1}
+            onClick={onSell}
+            title="Ir a la primera casilla: pon el cursor sobre la plataforma para vender"
             className={`${btn} pointer-events-auto bg-sky-500 hover:bg-sky-400 text-white px-4 py-2 text-lg shadow-lg shadow-sky-900/30`}
           >
-            <Drop className="size-5" /> Vaciar <Key k="E" />
+            <Drop className="size-5" /> Ir a vender <Key k="E" />
           </button>
         </div>
       </div>
@@ -80,6 +81,24 @@ export default function Hud({ snap, onShop, onTools, onRobots, onEmpty }) {
           </div>
         </div>
       </div>
+
+      {/* Mejoras temporales activas (de los regalos) */}
+      {Object.keys(snap.buffs).length > 0 && (
+        <div className="absolute top-[7.5rem] left-1/2 -translate-x-1/2 flex flex-wrap justify-center gap-2">
+          {Object.entries(snap.buffs).map(([id, left]) => {
+            const k = kindById(id)
+            return (
+              <div key={id} className={`${panel} flex items-center gap-2 px-3 py-1.5`} style={{ boxShadow: `0 0 0 2px ${k.color}` }}>
+                <span className="size-2.5 rounded-full animate-pulse" style={{ background: k.color }} />
+                <span className="font-semibold text-sm">{k.name}</span>
+                <span className="text-sm font-bold tabular-nums" style={{ color: k.color }}>
+                  {Math.ceil(left)}s
+                </span>
+              </div>
+            )
+          })}
+        </div>
+      )}
 
       {/* Arriba derecha: luna actual + % limpio */}
       <div className="absolute top-4 right-4 flex flex-col items-end gap-2">

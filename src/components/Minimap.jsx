@@ -1,4 +1,4 @@
-import { DONE_AT, MAP_W, ZONES, neighbors } from '../game/map'
+import { DONE_AT, MAP_W, START_ZONE, ZONES, neighbors } from '../game/map'
 import { panel } from './Hud'
 import { moon } from '../game/moons'
 
@@ -55,6 +55,22 @@ export default function Minimap({ snap, onGo }) {
                 {done ? '✓' : `${Math.floor(c * 100)}%`}
               </span>
               {here && <span className="absolute -top-1.5 -right-1.5 size-3 rounded-full bg-amber-400 ring-2 ring-slate-900" />}
+              {snap.event?.zone === i && (
+                <span
+                  className="absolute -top-2 -left-2 grid place-items-center size-5 rounded-full bg-pink-500 text-[11px] font-bold text-white ring-2 ring-slate-900 animate-bounce"
+                  title={`¡Regalo! Desaparece en ${Math.ceil(snap.event.ttl)} s`}
+                >
+                  ?
+                </span>
+              )}
+              {i === START_ZONE && (
+                <span
+                  className="absolute -bottom-1.5 -left-1.5 grid place-items-center size-4 rounded-full bg-emerald-500 text-[10px] font-bold text-white ring-2 ring-slate-900"
+                  title="Punto de venta"
+                >
+                  $
+                </span>
+              )}
             </button>
           )
         })}

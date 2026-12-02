@@ -4,6 +4,9 @@ import { ZONES, average, decode, encode, resample } from './map'
 import { ROBOTS, drawRobot } from './robots'
 import { moon } from './moons'
 import { DustLayer, renderRock } from './surface'
+import { drawStation } from './station'
+import { EVENT_GAP, EVENT_TTL, FIRST_EVENT, drawGift, kindById, pickKind } from './events'
+import { START_ZONE } from './map'
 
 const MAP_KEY = 'barrendero_v2_map'
 
@@ -14,9 +17,19 @@ export class Engine {
     this.events = events // { onEmpty(amount) }
     this.mouse = { x: -999, y: -999, in: false, tilt: 0 }
     this.particles = []
+    this.sellParticles = []
     this.floats = []
     this.robots = []
     this.fullFlash = 0
+    // eventos: regalo misterioso en alguna casilla y mejoras temporales activas
+    this.event = null // { zone, x, y, kind, ttl }
+    this.eventTimer = FIRST_EVENT
+    this.buffs = {} // id → segundos restantes
+    this.notices = [] // mensajes para la interfaz (los recoge App)
+    this.selling = false
+    this.sellAcc = 0 // monedas acumuladas para el texto flotante
+    this.sellFloat = 0
+    this.sellStart = 0 // kg que había al empezar a vender (para el anillo de progreso)
     this.clean = 0
     this.shake = 0
     this.autoTimer = 0
@@ -49,6 +62,7 @@ export class Engine {
     this.zoneClean = this.sectors.map(average)
     this.clean = this.zoneClean[this.s.sector]
     this.layer = new DustLayer(this.cols, this.rows)
+    this.station = { x: W / 2, y: H * 0.55, r: 72 } // punto de venta (solo en la zona de inicio)
     this.drawFloor()
   }
 
@@ -60,6 +74,8 @@ export class Engine {
     this.dust = this.sectors[i]
     this.clean = this.zoneClean[i]
     this.particles = []
+    this.sellParticles = []
+    this.selling = false
     for (const r of this.robots) { r.x = Math.random() * this.W; r.y = Math.random() * this.H }
     this.fade = 1
     this.drawFloor()
@@ -99,7 +115,15 @@ export class Engine {
   // ---------- lógica ----------
   // Monedas por kg: mejora "Polvo valioso" × multiplicador de la luna actual
   price() {
-    return stats.value(this.s.lv.value) * moon(this.s.moon).mult
+    return stats.value(this.s.lv.value) * moon(this.s.moon).mult * (this.buffs.gold ? 2 : 1)
+  }
+
+  toolRadius() {
+    return stats.radius(this.s.lv.size) * (this.buffs.giant ? 1.6 : 1)
+  }
+
+  capacity() {
+    return stats.capacity(this.s.lv.cap) * (this.buffs.bag ? 3 : 1)
   }
 
   // Luna nueva: todo el polvo vuelve, con los colores de la siguiente luna
@@ -116,7 +140,7 @@ export class Engine {
   }
 
   room() {
-    return Math.max(0, stats.capacity(this.s.lv.cap) - this.s.bucket)
+    return Math.max(0, this.capacity() - this.s.bucket)
   }
 
   // Barre un círculo y devuelve los kg recogidos (como mucho `room`)
@@ -167,7 +191,7 @@ export class Engine {
     const dist = Math.hypot(dx, dy)
     // la herramienta se inclina un poco según el movimiento horizontal
     m.tilt += (Math.max(-0.35, Math.min(0.35, dx * 0.015)) - m.tilt) * 0.3
-    const r = stats.radius(this.s.lv.size)
+    const r = this.toolRadius()
     const pow = stats.power(this.s.lv.power)
     const steps = Math.max(1, Math.ceil(dist / (r * 0.35)))
     let got = 0
@@ -194,15 +218,93 @@ export class Engine {
     this.particles.push({ x0: x, y0: y, t: 0, d: 0.5 + Math.random() * 0.4, arc: (Math.random() - 0.5) * 120, s: 1.5 + Math.random() * 2 })
   }
 
-  empty() {
+  // ---------- punto de venta ----------
+  atStation() {
+    const m = this.mouse, st = this.station
+    return this.s.sector === START_ZONE && m.in && Math.hypot(m.x - st.x, m.y - st.y) < st.r
+  }
+
+  // Con el cursor sobre la plataforma el bidón se vacía a "drain" kg/s
+  sell(dt) {
     const s = this.s
-    if (s.bucket <= 0) return
-    const coins = s.bucket * this.price()
+    const was = this.selling
+    this.selling = this.atStation() && s.bucket > 0
+    if (!this.selling) {
+      if (was && this.sellAcc > 0) this.flushSell()
+      return
+    }
+    if (!was) this.sellStart = s.bucket
+    const kg = Math.min(s.bucket, stats.drain(s.lv.drain) * (this.buffs.express ? 5 : 1) * dt)
+    s.bucket -= kg
+    if (s.bucket < 1e-6) s.bucket = 0
+    const coins = kg * this.price()
     s.coins += coins
-    s.bucket = 0
-    const p = this.mouse.in ? this.canisterPos() : { x: this.W / 2, y: this.H / 2 }
-    this.floats.push({ x: p.x, y: p.y - 40, t: 0, text: `+${Math.floor(coins)}` })
-    this.events?.onEmpty?.(coins)
+    this.sellAcc += coins
+    this.sellFloat -= dt
+    if (this.sellFloat <= 0 || s.bucket === 0) this.flushSell()
+    // polvo cayendo del bidón a la tolva
+    if (Math.random() < 0.6 && this.particles.length < 160) {
+      const c = this.canisterPos()
+      this.sellParticles.push({ x0: c.x, y0: c.y, t: 0, d: 0.35 + Math.random() * 0.2, s: 1.5 + Math.random() * 2 })
+    }
+  }
+
+  // ---------- eventos ----------
+  updateEvents(dt) {
+    for (const id in this.buffs) {
+      this.buffs[id] -= dt
+      if (this.buffs[id] <= 0) {
+        delete this.buffs[id]
+        this.notices.push(`Se acabó: ${kindById(id).name}`)
+      }
+    }
+    if (this.event) {
+      const e = this.event
+      e.ttl -= dt
+      if (e.ttl <= 0) {
+        this.event = null
+        this.notices.push('El regalo ha desaparecido…')
+      } else if (this.s.sector === e.zone && this.mouse.in && Math.hypot(this.mouse.x - e.x, this.mouse.y - e.y) < 40) {
+        this.claimEvent()
+      }
+      return
+    }
+    this.eventTimer -= dt
+    if (this.eventTimer <= 0) this.spawnEvent()
+  }
+
+  spawnEvent() {
+    const zones = this.s.unlocked
+    const zone = zones[Math.floor(Math.random() * zones.length)]
+    let x, y
+    do {
+      x = this.W * (0.18 + Math.random() * 0.6)
+      y = this.H * (0.22 + Math.random() * 0.55)
+    } while (zone === START_ZONE && Math.hypot(x - this.station.x, y - this.station.y) < this.station.r + 60)
+    this.event = { zone, x, y, kind: pickKind().id, ttl: EVENT_TTL }
+    this.eventTimer = EVENT_GAP[0] + Math.random() * (EVENT_GAP[1] - EVENT_GAP[0])
+    this.notices.push(zone === this.s.sector ? '¡Ha aparecido un regalo aquí!' : '¡Ha aparecido un regalo en otra casilla! Míralo en el mapa')
+  }
+
+  claimEvent() {
+    const e = this.event
+    const k = kindById(e.kind)
+    this.event = null
+    if (k.id === 'chest') {
+      const coins = Math.max(50, this.capacity() * this.price() * 3)
+      this.s.coins += coins
+      this.floats.push({ x: e.x, y: e.y - 30, t: 0, text: `+${Math.floor(coins)}` })
+      this.notices.push(`${k.name}: +${Math.floor(coins)} monedas`)
+    } else {
+      this.buffs[k.id] = (this.buffs[k.id] || 0) + k.dur
+      this.notices.push(`¡${k.name}! ${k.desc} durante ${k.dur} s`)
+    }
+  }
+
+  flushSell() {
+    if (this.sellAcc >= 1) this.floats.push({ x: this.station.x, y: this.station.y - this.station.r - 10, t: 0, text: `+${Math.floor(this.sellAcc)}` })
+    this.sellAcc = 0
+    this.sellFloat = 0.35
   }
 
   // Un robot por cada bahía con modelo comprado
@@ -231,11 +333,10 @@ export class Engine {
     this.floats.push({ x: rb.x, y: rb.y - 30, t: 0, text: `+${Math.floor(coins)}` })
   }
 
-  // Clic en el suelo: si es sobre un robot lo vacía; si no, vacía tu bidón
+  // Clic en el suelo: si es sobre un robot lleno, lo vacía
   click(x, y) {
     const rb = this.robotAt(x, y)
     if (rb && this.s.bays[rb.bay].load > 0) this.collectRobot(rb)
-    else this.empty()
   }
 
   update(dt) {
@@ -252,22 +353,27 @@ export class Engine {
         rb.turn = 0.5 + Math.random() * 2
       }
       rb.a += rb.da * dt
-      rb.x += Math.cos(rb.a) * m.v * dt
-      rb.y += Math.sin(rb.a) * m.v * dt
+      const turbo = this.buffs.turbo ? 2 : 1
+      rb.x += Math.cos(rb.a) * m.v * turbo * dt
+      rb.y += Math.sin(rb.a) * m.v * turbo * dt
       const pad = m.r
       if (rb.x < pad || rb.x > this.W - pad) { rb.a = Math.PI - rb.a; rb.x = Math.max(pad, Math.min(this.W - pad, rb.x)) }
       if (rb.y < pad || rb.y > this.H - pad) { rb.a = -rb.a; rb.y = Math.max(pad, Math.min(this.H - pad, rb.y)) }
-      const got = this.sweepAt(rb.x, rb.y, m.r, m.pow, m.tank - b.load)
+      const got = this.sweepAt(rb.x, rb.y, m.r, Math.min(1, m.pow * turbo), m.tank - b.load)
       b.load += got
       s.total += got
     }
-    // vaciado automático
+    // punto de venta
+    this.sell(dt)
+    this.updateEvents(dt)
+    for (const q of this.sellParticles) q.t += dt / q.d
+    this.sellParticles = this.sellParticles.filter((q) => q.t < 1)
+    // recogida automática de robots
     const every = stats.autoEvery(s.lv.auto)
     if (every > 0) {
       this.autoTimer += dt
       if (this.autoTimer >= every) {
         this.autoTimer = 0
-        this.empty()
         for (const rb of this.robots) this.collectRobot(rb)
       }
     }
@@ -297,14 +403,14 @@ export class Engine {
   // Posición del bidón: siempre pegado al cursor (abajo a la izquierda; el mango va a la derecha)
   canisterPos() {
     const m = this.mouse
-    const r = stats.radius(this.s.lv.size)
+    const r = this.toolRadius()
     return { x: m.x - r * 1.1 - 30, y: m.y + r * 0.3 + 10 }
   }
 
   drawCanister(g) {
     if (!this.mouse.in) return
     const s = this.s
-    const cap = stats.capacity(s.lv.cap)
+    const cap = Math.floor(this.capacity())
     const fill = Math.min(1, s.bucket / cap)
     const full = fill >= 1
     const p = this.canisterPos()
@@ -362,7 +468,7 @@ export class Engine {
     if (full) {
       const a = 0.65 + 0.35 * Math.sin(performance.now() / 150)
       g.font = '600 13px Fredoka, system-ui'
-      const msg = 'Clic para vaciar'
+      const msg = this.s.sector === START_ZONE ? 'Llévalo a la plataforma' : 'Ve a vender (tecla E)'
       const mw = g.measureText(msg).width + 16
       g.fillStyle = `rgba(220,38,38,${a})`
       rr(-mw / 2, -h / 2 - 36, mw, 20, 10); g.fill()
@@ -376,7 +482,7 @@ export class Engine {
     const m = this.mouse
     if (!m.in) return
     const l = this.s.lv.size
-    drawTool(g, tool(l).id, m.x, m.y, stats.radius(l), m.tilt, this.room() <= 0, performance.now() / 1000)
+    drawTool(g, tool(l).id, m.x, m.y, this.toolRadius(), m.tilt, this.room() <= 0, performance.now() / 1000)
   }
 
   draw() {
@@ -384,6 +490,19 @@ export class Engine {
     const g = this.c.ov.getContext('2d')
     g.clearRect(0, 0, this.W, this.H)
     const t = performance.now() / 1000
+    if (this.s.sector === START_ZONE) {
+      const st = this.station
+      const prog = this.sellStart > 0 ? 1 - this.s.bucket / this.sellStart : 0
+      drawStation(g, st.x, st.y, st.r, t, this.selling, prog)
+      g.fillStyle = `rgba(${moon(this.s.moon).dust.join(',')},0.95)`
+      for (const q of this.sellParticles) {
+        const k = q.t * q.t
+        g.beginPath()
+        g.arc(q.x0 + (st.x - q.x0) * k, q.y0 + (st.y - q.y0) * k - Math.sin(q.t * Math.PI) * 25, q.s * (1 - q.t * 0.5), 0, 7)
+        g.fill()
+      }
+    }
+    if (this.event && this.event.zone === this.s.sector) drawGift(g, this.event.x, this.event.y, t, this.event.ttl)
     for (const rb of this.robots) {
       const b = this.s.bays[rb.bay]
       const m = ROBOTS[b.model]

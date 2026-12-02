@@ -9,6 +9,7 @@ export default function GameCanvas({ store, engineRef }) {
   useEffect(() => {
     const engine = new Engine({ bg: bg.current, dust: dust.current, ov: ov.current }, store)
     engineRef.current = engine
+    if (import.meta.env.DEV) window.__engine = engine // para depurar desde la consola
     engine.start()
     // Regenera el suelo cuando cambia el tamaño real del área de juego
     const ro = new ResizeObserver(() => {

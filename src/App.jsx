@@ -33,7 +33,7 @@ export default function App() {
   const store = useRef(null)
   if (store.current === null) store.current = load()
   const engineRef = useRef(null)
-  const [snap, setSnap] = useState(() => ({ ...store.current, clean: 0, zoneClean: [] }))
+  const [snap, setSnap] = useState(() => ({ ...store.current, clean: 0, zoneClean: [], event: null, buffs: {} }))
   const [shop, setShop] = useState(null)
   const [toast, setToast] = useState(null)
 
@@ -44,6 +44,8 @@ export default function App() {
       bays: store.current.bays.map((b) => ({ ...b })),
       clean: engineRef.current?.clean ?? 0,
       zoneClean: [...(engineRef.current?.zoneClean ?? [])],
+      event: engineRef.current?.event ? { ...engineRef.current.event } : null,
+      buffs: { ...(engineRef.current?.buffs ?? {}) },
     })
 
   useEffect(() => {
@@ -81,6 +83,9 @@ export default function App() {
           setToast({ text: `¡Luna completada! Ahora: ${m.name} · polvo ×${fmt(m.mult)}`, id: Date.now() })
         }
       }
+      // avisos del motor (regalos, mejoras que se acaban...)
+      const n = engineRef.current?.notices
+      if (n?.length) setToast({ text: n.splice(0).pop(), id: Date.now() })
       refresh()
     }, 100)
     const saveState = () => localStorage.setItem(SAVE_KEY, JSON.stringify(store.current))
@@ -112,7 +117,7 @@ export default function App() {
       else if (k === 'h') setShop((v) => (v === 'tools' ? null : 'tools'))
       else if (k === 'r') setShop((v) => (v === 'robots' ? null : 'robots'))
       else if (k === 'escape') setShop(null)
-      else if (k === 'e') engineRef.current?.empty()
+      else if (k === 'e') goSell()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -125,6 +130,12 @@ export default function App() {
     if (s.coins < c || (u.max !== undefined && s.lv[id] >= u.max)) return
     s.coins -= c
     s.lv[id]++
+    refresh()
+  }
+
+  // Ir a la primera casilla, donde está el punto de venta
+  const goSell = () => {
+    engineRef.current?.goTo(START_ZONE)
     refresh()
   }
 
@@ -163,7 +174,7 @@ export default function App() {
         onShop={() => setShop('upgrades')}
         onTools={() => setShop('tools')}
         onRobots={() => setShop('robots')}
-        onEmpty={() => engineRef.current?.empty()}
+        onSell={goSell}
       />
       <Minimap snap={snap} onGo={(i) => { engineRef.current?.goTo(i); refresh() }} />
       {toast && (
