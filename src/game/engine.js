@@ -1434,8 +1434,18 @@ export class Engine {
   drawInteriorScene(g, t) {
     if (!this.interior) this.interior = renderInterior()
     const ox = this.W / 2 - this.s.ix, oy = this.H / 2 - this.s.iy
-    g.fillStyle = '#020617'
+    // espacio negro con estrellas fijas en el mundo, en toda la pantalla (sin bordes)
+    g.fillStyle = '#000'
     g.fillRect(0, 0, this.W, this.H)
+    const C = 90
+    for (let cy = Math.floor(-oy / C); cy <= Math.floor((this.H - oy) / C); cy++)
+      for (let cx = Math.floor(-ox / C); cx <= Math.floor((this.W - ox) / C); cx++) {
+        const h = Math.sin(cx * 127.1 + cy * 311.7) * 43758.5453, r = h - Math.floor(h)
+        if (r > 0.55) continue
+        const h2 = Math.sin(cx * 269.5 + cy * 183.3) * 43758.5453, r2 = h2 - Math.floor(h2)
+        g.fillStyle = `rgba(255,255,255,${0.15 + r2 * 0.4})`
+        g.fillRect(cx * C + ox + r * C, cy * C + oy + r2 * C, r2 > 0.85 ? 2.5 : 1.5, r2 > 0.85 ? 2.5 : 1.5)
+      }
     g.drawImage(this.interior, ox, oy)
     g.save()
     g.translate(ox, oy)

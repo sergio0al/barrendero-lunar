@@ -305,14 +305,7 @@ export function renderInterior() {
   c.width = IW
   c.height = IH
   const g = c.getContext('2d')
-  // vacío negro con algunas estrellas tenues
-  g.fillStyle = '#000'
-  g.fillRect(0, 0, IW, IH)
-  for (let i = 0; i < 260; i++) {
-    const s = Math.sin(i * 91.7) * 43758.5, r = s - Math.floor(s), q = (((s * 7) % 1) + 1) % 1
-    g.fillStyle = `rgba(255,255,255,${0.15 + r * 0.35})`
-    g.fillRect(r * IW, q * IH, 1.5, 1.5)
-  }
+  // sin fondo: el espacio estrellado lo dibuja el motor en toda la pantalla (así no se ve el borde del plano)
   for (const h of HALLS) hall(g, h)
   for (const r of ROOMS) { walls(g, r.pts, r.color); roomFloor(g, r) }
   walls(g, AIRLOCK)
