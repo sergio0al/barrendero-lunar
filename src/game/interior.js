@@ -89,7 +89,7 @@ export function renderInterior() {
 
   // suelos
   for (const h of HALLS) floor(g, h, '#e2e8f0', '#cbd5e1')
-  for (const r of ROOMS) floor(g, r, '#f1f5f9', '#e2e8f0')
+  for (const r of ROOMS) roomFloor(g, r)
   for (const d of DOORS) floor(g, d, '#e2e8f0', '#cbd5e1')
   // paredes interiores: sombra donde el suelo toca la pared
   g.strokeStyle = 'rgba(100,116,139,0.55)'; g.lineWidth = 4
@@ -118,6 +118,7 @@ export function renderInterior() {
   for (const [x, t] of [[480, 'Garaje'], [1520, 'Robots']]) sign(g, x, 1012, '▼ ' + t)
 
   furniture(g)
+  hallDetails(g)
   // carteles de las salas (encima de los muebles)
   for (const r of ROOMS) {
     g.font = '700 22px Fredoka, system-ui'
@@ -142,6 +143,98 @@ function porthole(g, x, y) {
   g.fillStyle = s; circle(g, x, y, 15); g.fill()
   g.fillStyle = '#fff'; circle(g, x + 4, y - 3, 1.2); g.fill(); circle(g, x - 6, y + 4, 0.8); g.fill()
   g.fillStyle = 'rgba(255,255,255,0.35)'; g.beginPath(); g.ellipse(x - 6, y - 7, 6, 3, -0.6, 0, Math.PI * 2); g.fill()
+}
+
+// Suelo propio de cada sala (dibujo recortado a la sala)
+function roomFloor(g, r) {
+  const { x, y, w, h } = r
+  g.save()
+  rr(g, x, y, w, h, 16); g.clip()
+  const line = (x0, y0, x1, y1) => { g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke() }
+  if (r.id === 'upgrades') { // laboratorio: baldosas hexagonales blancas
+    g.fillStyle = '#f8fafc'; g.fillRect(x, y, w, h)
+    g.strokeStyle = '#dbe3ee'; g.lineWidth = 2
+    const S = 26
+    for (let j = 0; j * S * 1.5 < h + S; j++) for (let i = 0; i * S * 1.732 < w + S; i++) {
+      const cx = x + i * S * 1.732 + (j % 2) * S * 0.866, cy = y + j * S * 1.5
+      g.beginPath(); for (let k = 0; k < 6; k++) { const a = Math.PI / 6 + (k * Math.PI) / 3; g[k ? 'lineTo' : 'moveTo'](cx + Math.cos(a) * S, cy + Math.sin(a) * S) } g.closePath(); g.stroke()
+    }
+  } else if (r.id === 'tools') { // taller: chapa de diamante
+    g.fillStyle = '#cbd5e1'; g.fillRect(x, y, w, h)
+    g.strokeStyle = '#94a3b8'; g.lineWidth = 3; g.lineCap = 'round'
+    for (let j = 0; j < h; j += 18) for (let i = 0; i < w; i += 18) { const o = (j / 18) % 2 ? 9 : 0; if (((i + j) / 18) % 2) line(x + i + o, y + j, x + i + o + 6, y + j + 6); else line(x + i + o + 6, y + j, x + i + o, y + j + 6) }
+    g.lineCap = 'butt'
+  } else if (r.id === 'weapons') { // armería: rejilla oscura
+    g.fillStyle = '#334155'; g.fillRect(x, y, w, h)
+    g.strokeStyle = '#1e293b'; g.lineWidth = 3
+    for (let i = 0; i < w; i += 10) line(x + i, y, x + i, y + h)
+    g.strokeStyle = '#475569'; g.lineWidth = 6
+    for (let j = 0; j < h; j += 60) line(x, y + j, x + w, y + j)
+  } else if (r.id === 'heal') { // dormitorio: moqueta a rayas
+    g.fillStyle = '#e7d8c9'; g.fillRect(x, y, w, h)
+    g.fillStyle = '#dcc8b4'; for (let i = 0; i < w; i += 28) g.fillRect(x + i, y, 14, h)
+  } else if (r.id === 'tolva') { // tolva: rejilla de desagüe
+    g.fillStyle = '#cbd5e1'; g.fillRect(x, y, w, h)
+    g.strokeStyle = '#94a3b8'; g.lineWidth = 2
+    for (let i = 0; i < w; i += 20) line(x + i, y, x + i, y + h)
+    for (let j = 0; j < h; j += 20) line(x, y + j, x + w, y + j)
+  } else if (r.id === 'super') { // hangar secreto: malla morada
+    g.fillStyle = '#ede9fe'; g.fillRect(x, y, w, h)
+    g.strokeStyle = '#ddd6fe'; g.lineWidth = 2
+    for (let k = -h; k < w + h; k += 30) { line(x + k, y, x + k + h, y + h); line(x + k + h, y, x + k, y + h) }
+  } else if (r.id === 'vehicles') { // garaje: hormigón con juntas y manchas
+    g.fillStyle = '#d6d3d1'; g.fillRect(x, y, w, h)
+    g.strokeStyle = '#a8a29e'; g.lineWidth = 2
+    for (let i = 0; i < w; i += 125) line(x + i, y, x + i, y + h)
+    for (let j = 0; j < h; j += 125) line(x, y + j, x + w, y + j)
+    g.fillStyle = 'rgba(68,64,60,0.12)'
+    for (const [sx, sy, sw, sh] of [[160, 60, 70, 30], [470, 160, 50, 22], [620, 70, 40, 18]]) { g.beginPath(); g.ellipse(x + sx, y + sy, sw, sh, 0.4, 0, Math.PI * 2); g.fill() }
+  } else { // hangar de robots: rejilla turquesa
+    g.fillStyle = '#ccfbf1'; g.fillRect(x, y, w, h)
+    g.strokeStyle = '#99f6e4'; g.lineWidth = 2
+    for (let i = 0; i < w; i += 16) line(x + i, y, x + i, y + h)
+  }
+  // franja de color de la sala junto a la pared de arriba
+  g.fillStyle = r.color; g.fillRect(x, y, w, 6)
+  g.restore()
+}
+
+// Cables, rejillas, extintores, máquina expendedora, plantas y carteles en los pasillos
+function hallDetails(g) {
+  for (const h of HALLS.slice(0, 2)) {
+    // cables por el borde de arriba
+    g.strokeStyle = '#475569'; g.lineWidth = 3
+    for (let k = 0; k < 2; k++) { g.beginPath(); g.moveTo(h.x + 20, h.y + 6 + k * 5); for (let xx = h.x + 20; xx < h.x + h.w - 20; xx += 120) g.quadraticCurveTo(xx + 60, h.y + 12 + k * 5, xx + 120, h.y + 6 + k * 5); g.stroke() }
+    // rejillas de ventilación en el suelo
+    for (let xx = h.x + 700; xx < h.x + h.w - 100; xx += 460) {
+      g.fillStyle = '#94a3b8'; g.fillRect(xx, h.y + h.h - 30, 50, 18)
+      g.strokeStyle = '#475569'; g.lineWidth = 2; for (let k = 0; k < 6; k++) { g.beginPath(); g.moveTo(xx + 5 + k * 8, h.y + h.h - 28); g.lineTo(xx + 5 + k * 8, h.y + h.h - 14); g.stroke() }
+    }
+  }
+  // extintores junto a las puertas del pasillo 1
+  for (const xx of [300, 920, 1540]) {
+    g.fillStyle = '#dc2626'; g.fillRect(xx - 14, 528, 12, 22)
+    g.fillStyle = '#111827'; g.fillRect(xx - 12, 524, 8, 5)
+  }
+  // máquina expendedora y planta al final del pasillo 2
+  g.fillStyle = 'rgba(15,23,42,0.2)'; g.fillRect(1826, 952, 60, 76)
+  g.fillStyle = '#ef4444'; g.fillRect(1820, 946, 60, 72)
+  g.fillStyle = '#0f172a'; g.fillRect(1826, 952, 36, 48)
+  const cols = ['#facc15', '#22c55e', '#38bdf8', '#f472b6']
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) { g.fillStyle = cols[(i + j) % 4]; g.fillRect(1829 + j * 11, 956 + i * 11, 8, 7) }
+  g.fillStyle = '#fca5a5'; g.fillRect(1866, 956, 10, 20)
+  g.fillStyle = '#78350f'; g.fillRect(118, 952, 34, 28)
+  g.fillStyle = '#16a34a'
+  for (let k = 0; k < 7; k++) { const a = -Math.PI / 2 + (k - 3) * 0.4; g.beginPath(); g.moveTo(135, 960); g.lineTo(135 + Math.cos(a - 0.15) * 34, 960 + Math.sin(a - 0.15) * 34); g.lineTo(135 + Math.cos(a + 0.15) * 34, 960 + Math.sin(a + 0.15) * 34); g.closePath(); g.fill() }
+  // carteles en la pared de arriba del casco
+  const poster = (x, text, c) => {
+    g.fillStyle = '#0f172a'; g.fillRect(x, 50, 120, 36)
+    g.fillStyle = c; g.fillRect(x, 50, 6, 36)
+    g.font = '700 11px "Chakra Petch", system-ui'; g.textAlign = 'left'; g.fillStyle = '#e2e8f0'
+    g.fillText(text[0], x + 14, 66); g.fillStyle = '#94a3b8'; g.fillText(text[1], x + 14, 80)
+  }
+  poster(550, ['¡CASCO SIEMPRE!', 'Normas de seguridad'], '#facc15')
+  poster(1070, ['FLOTA DE LIMPIEZA', 'Estación B-07'], '#38bdf8')
 }
 
 function floor(g, f, a, b) {

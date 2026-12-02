@@ -94,8 +94,9 @@ export function generateCave(seed) {
   rooms.forEach(move); chests.forEach(move); spawns.forEach(move)
   const cv = {
     segs, rooms, chests, arena,
-    spawns: spawns.filter((sp) => Math.hypot(sp.x - (start.x), sp.y - (start.y)) > 500 && Math.hypot(sp.x - arena.x, sp.y - arena.y) > ARENA_R + 60),
-    start: { x: start.x, y: start.y },
+    // (la entrada también se desplaza: antes se quedaba en la posición sin mover y aparecías en la roca)
+    spawns: spawns.filter((sp) => Math.hypot(sp.x - (start.x + ox), sp.y - (start.y + oy)) > 500 && Math.hypot(sp.x - arena.x, sp.y - arena.y) > ARENA_R + 60),
+    start: { x: start.x + ox, y: start.y + oy },
     w: Math.ceil(Math.max(...xs) + ox + pad),
     h: Math.ceil(Math.max(...ys) + oy + pad),
   }
@@ -119,38 +120,78 @@ export function caveWalk(cv, x, y, body = BODY) {
 
 // Adornos repartidos por la cueva (posiciones fijas para poder dibujarla por trozos)
 function decorate(cv, R) {
-  const onFloor = () => {
+  const onFloor = (margin = 4) => {
     for (let k = 0; k < 30; k++) {
       const s = cv.segs[Math.floor(R() * cv.segs.length)]
       const t = R()
       const x = s.ax + (s.bx - s.ax) * t + (R() - 0.5) * s.w, y = s.ay + (s.by - s.ay) * t + (R() - 0.5) * s.w
-      if (caveWalk(cv, x, y, 4)) return [x, y]
+      if (caveWalk(cv, x, y, margin)) return [x, y]
     }
     const r = cv.rooms[Math.floor(R() * cv.rooms.length)]
     return [r.x + (R() - 0.5) * r.r, r.y + (R() - 0.5) * r.r]
   }
-  const d = { blobs: [], stains: [], pebbles: [], puddles: [], stal: [], shrooms: [] }
-  for (let i = 0; i < (cv.w * cv.h) / 40000; i++) d.blobs.push([R() * cv.w, R() * cv.h, 20 + R() * 60])
-  for (let i = 0; i < 400; i++) { const [x, y] = onFloor(); d.stains.push([x, y, 10 + R() * 30, 6 + R() * 16, R() * 3]) }
-  for (let i = 0; i < 500; i++) { const [x, y] = onFloor(); d.pebbles.push([x, y, 3 + R() * 6]) }
-  for (let i = 0; i < 30; i++) { const [x, y] = onFloor(); d.puddles.push([x, y, 30 + R() * 30, 14 + R() * 12, R() * 3]) }
+  const d = { facets: [], walls: [], cracks: [], pebbles: [], puddles: [], stal: [], crystals: [], rails: [], beams: [], carts: [], bones: [], picks: [] }
+  // facetas de la roca maciza
+  for (let i = 0; i < (cv.w * cv.h) / 26000; i++) d.facets.push([R() * cv.w, R() * cv.h, 30 + R() * 70, R() * Math.PI, R()])
+  // bloques de pared a lo largo de los bordes (paredes dentadas)
+  const wallAt = (x, y, nx, ny) => d.walls.push([x + nx * 4, y + ny * 4, 12 + R() * 16, Math.atan2(ny, nx), R()])
   for (const s of cv.segs) {
     const len = Math.hypot(s.bx - s.ax, s.by - s.ay) || 1
     const nx = -(s.by - s.ay) / len, ny = (s.bx - s.ax) / len
-    for (let t = 0.1; t < 1; t += 0.2) for (const side of [-1, 1]) {
-      if (R() < 0.4) continue
-      d.stal.push([s.ax + (s.bx - s.ax) * t + nx * side * (s.w - 6), s.ay + (s.by - s.ay) * t + ny * side * (s.w - 6), 7 + R() * 9])
+    for (let t = 0; t <= len; t += 22) for (const side of [-1, 1]) {
+      const x = s.ax + ((s.bx - s.ax) * t) / len + nx * side * s.w, y = s.ay + ((s.by - s.ay) * t) / len + ny * side * s.w
+      if (!caveWalk(cv, x + nx * side * 10, y + ny * side * 10, 0)) wallAt(x, y, nx * side, ny * side)
     }
   }
-  for (const r of cv.rooms) for (let i = 0; i < (r === cv.arena ? 14 : 4); i++) {
-    const a = R() * Math.PI * 2, dd = r.r * (0.6 + R() * 0.3)
-    d.shrooms.push([r.x + Math.cos(a) * dd, r.y + Math.sin(a) * dd])
+  for (const r of cv.rooms) {
+    const n = Math.ceil((2 * Math.PI * r.r) / 24)
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * Math.PI * 2, nx = Math.cos(a), ny = Math.sin(a)
+      const x = r.x + nx * r.r, y = r.y + ny * r.r
+      if (!caveWalk(cv, x + nx * 10, y + ny * 10, 0)) wallAt(x, y, nx, ny)
+    }
   }
+  // grietas del suelo
+  for (let i = 0; i < 120; i++) {
+    const [x, y] = onFloor()
+    let a = R() * Math.PI * 2
+    const pts = [[x, y]]
+    for (let k = 0; k < 4 + R() * 5; k++) { a += (R() - 0.5) * 1.2; const [px, py] = pts[pts.length - 1]; pts.push([px + Math.cos(a) * 16, py + Math.sin(a) * 16]) }
+    d.cracks.push(pts)
+  }
+  for (let i = 0; i < 600; i++) { const [x, y] = onFloor(); d.pebbles.push([x, y, 2 + R() * 6, R() * 6, R()]) }
+  for (let i = 0; i < 30; i++) { const [x, y] = onFloor(20); d.puddles.push([x, y, 26 + R() * 30, R()]) }
+  for (let i = 0; i < 160; i++) { const [x, y] = onFloor(10); d.stal.push([x, y, 8 + R() * 12, R()]) }
+  for (const r of cv.rooms) for (let i = 0; i < (r === cv.arena ? 12 : 3); i++) {
+    const a = R() * Math.PI * 2, dd = r.r * (0.55 + R() * 0.35)
+    d.crystals.push([r.x + Math.cos(a) * dd, r.y + Math.sin(a) * dd, R(), R() < 0.5 ? '#22d3ee' : '#a78bfa'])
+  }
+  // restos de minería en el camino principal: raíles, vigas en los estrechamientos, vagonetas, picos y huesos
+  cv.segs.slice(0, 23).forEach((s, k) => {
+    if (k % 4 === 1) d.rails.push(s)
+    if (s.w < 52) for (const t of [0.3, 0.75]) {
+      // solo si los dos extremos de la viga quedan en la roca (no dentro de una sala)
+      const len = Math.hypot(s.bx - s.ax, s.by - s.ay) || 1
+      const nx = -(s.by - s.ay) / len, ny = (s.bx - s.ax) / len
+      const x = s.ax + (s.bx - s.ax) * t, y = s.ay + (s.by - s.ay) * t
+      if (!caveWalk(cv, x + nx * (s.w + 6), y + ny * (s.w + 6), 0) && !caveWalk(cv, x - nx * (s.w + 6), y - ny * (s.w + 6), 0)) d.beams.push([s, t])
+    }
+  })
+  for (let i = 0; i < 4; i++) { const [x, y] = onFloor(24); d.carts.push([x, y, R() * 6]) }
+  for (let i = 0; i < 10; i++) { const [x, y] = onFloor(12); d.bones.push([x, y, R() * 6, R()]) }
+  for (let i = 0; i < 5; i++) { const [x, y] = onFloor(12); d.picks.push([x, y, R() * 6]) }
   return d
 }
 
 const shade = ([r, g, b], k) => `rgb(${Math.min(255, r * k) | 0},${Math.min(255, g * k) | 0},${Math.min(255, b * k) | 0})`
-const circle = (g, x, y, r) => { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2) }
+const poly = (g, pts) => { g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath() }
+// polígono irregular con semilla v (0..1)
+const chunk = (x, y, r, n, v, rot = 0) =>
+  Array.from({ length: n }, (_, i) => {
+    const a = rot + (i / n) * Math.PI * 2
+    const k = 0.7 + 0.45 * Math.abs(Math.sin(v * 91 + i * 2.3))
+    return [x + Math.cos(a) * r * k, y + Math.sin(a) * r * k]
+  })
 
 // Dibuja el trozo (tx, ty) de la cueva en un lienzo TILE×TILE
 export function renderCaveTile(cv, P, tx, ty) {
@@ -162,61 +203,169 @@ export function renderCaveTile(cv, P, tx, ty) {
   const near = (x, y, m) => x > x0 - m && x < x0 + TILE + m && y > y0 - m && y < y0 + TILE + m
   g.translate(-x0, -y0)
   const base = P.floorRgb
-  const rock = shade(base, 0.32), rockDark = shade(base, 0.22), edge = shade(base, 0.15)
-  const ground = shade(base, 0.62), groundDark = shade(base, 0.52)
-  g.fillStyle = rock
-  g.fillRect(x0, y0, TILE, TILE)
-  g.fillStyle = rockDark
-  for (const [x, y, r] of cv.deco.blobs) if (near(x, y, r)) { circle(g, x, y, r); g.fill() }
-  // contorno y suelo (túneles y salas)
-  const shape = (extra, color) => {
-    g.strokeStyle = color
-    g.fillStyle = color
-    g.lineCap = 'round'
-    for (const s of cv.segs) { g.lineWidth = (s.w + extra) * 2; g.beginPath(); g.moveTo(s.ax, s.ay); g.lineTo(s.bx, s.by); g.stroke() }
-    for (const r of cv.rooms) if (near(r.x, r.y, r.r + extra)) { circle(g, r.x, r.y, r.r + extra); g.fill() }
+  const col = {
+    rock: shade(base, 0.3), rockLit: shade(base, 0.34), rockDark: shade(base, 0.25), edge: shade(base, 0.13),
+    ground: shade(base, 0.6), groundLit: shade(base, 0.66), groundDark: shade(base, 0.5), crack: shade(base, 0.38),
   }
-  shape(14, edge)
-  shape(6, rockDark)
-  shape(0, ground)
-  // la arena: suelo marcado con un gran círculo
+  // roca maciza: fondo con estratos en diagonal y facetas
+  g.fillStyle = col.rock
+  g.fillRect(x0, y0, TILE, TILE)
+  g.strokeStyle = col.rockDark; g.lineWidth = 2
+  for (let k = -TILE; k < TILE * 2; k += 70) { g.beginPath(); g.moveTo(x0 + k, y0); g.lineTo(x0 + k - TILE * 0.6, y0 + TILE); g.stroke() }
+  for (const [x, y, r, rot, v] of cv.deco.facets) if (near(x, y, r)) {
+    const pts = chunk(x, y, r, 5, v, rot)
+    g.fillStyle = v < 0.5 ? col.rockLit : col.rockDark; poly(g, pts); g.fill()
+  }
+  // suelo de túneles y salas (con un contorno oscuro debajo)
+  const shape = (ctx, extra, color) => {
+    ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineCap = 'round'; ctx.lineJoin = 'round'
+    for (const s of cv.segs) { ctx.lineWidth = (s.w + extra) * 2; ctx.beginPath(); ctx.moveTo(s.ax, s.ay); ctx.lineTo(s.bx, s.by); ctx.stroke() }
+    for (const r of cv.rooms) if (near(r.x, r.y, r.r + extra)) { ctx.beginPath(); ctx.arc(r.x, r.y, r.r + extra, 0, Math.PI * 2); ctx.fill() }
+  }
+  shape(g, 10, col.edge)
+  // el suelo va en una capa aparte para que sus losas no pinten la roca
+  const fl = document.createElement('canvas')
+  fl.width = TILE
+  fl.height = TILE
+  const f = fl.getContext('2d')
+  f.translate(-x0, -y0)
+  shape(f, 0, col.ground)
+  f.globalCompositeOperation = 'source-atop'
+  f.fillStyle = col.groundLit
+  for (let k = -TILE; k < TILE * 2; k += 150) { poly(f, [[x0 + k, y0], [x0 + k + 60, y0], [x0 + k - TILE * 0.4 + 60, y0 + TILE], [x0 + k - TILE * 0.4, y0 + TILE]]); f.fill() }
+  f.strokeStyle = col.groundDark; f.lineWidth = 1.5 // juntas de las losas
+  for (let k = -TILE; k < TILE * 2; k += 75) { f.beginPath(); f.moveTo(x0 + k, y0); f.lineTo(x0 + k - TILE * 0.4, y0 + TILE); f.stroke() }
+  for (let k = 0; k < TILE; k += 90) { f.beginPath(); f.moveTo(x0, y0 + k); f.lineTo(x0 + TILE, y0 + k + 20); f.stroke() }
+  g.drawImage(fl, x0, y0)
+  // arena: marcas rituales octogonales y arañazos
   const A = cv.arena
   if (near(A.x, A.y, A.r)) {
-    g.strokeStyle = shade(base, 0.45); g.lineWidth = 6; g.setLineDash([30, 20])
-    circle(g, A.x, A.y, A.r - 60); g.stroke(); circle(g, A.x, A.y, A.r * 0.4); g.stroke(); g.setLineDash([])
-  }
-  g.fillStyle = groundDark
-  for (const [x, y, rx, ry, rot] of cv.deco.stains) if (near(x, y, rx)) { g.beginPath(); g.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2); g.fill() }
-  for (const [x, y, r] of cv.deco.pebbles) if (near(x, y, r + 4)) {
-    g.fillStyle = 'rgba(0,0,0,0.25)'; circle(g, x + 2, y + 3, r); g.fill()
-    g.fillStyle = shade(base, 0.45); circle(g, x, y, r); g.fill()
-    g.strokeStyle = edge; g.lineWidth = 1.5; g.stroke()
-  }
-  for (const [x, y, rx, ry, rot] of cv.deco.puddles) if (near(x, y, rx)) {
-    g.fillStyle = 'rgba(56,189,248,0.25)'; g.beginPath(); g.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2); g.fill()
-    g.fillStyle = 'rgba(255,255,255,0.2)'; g.beginPath(); g.ellipse(x - 8, y - 4, 10, 3, 0, 0, Math.PI * 2); g.fill()
-  }
-  for (const [x, y, r] of cv.deco.stal) if (near(x, y, r + 5)) {
-    g.fillStyle = 'rgba(0,0,0,0.3)'; circle(g, x + 3, y + 4, r); g.fill()
-    g.fillStyle = shade(base, 0.4); circle(g, x, y, r); g.fill()
-    g.fillStyle = shade(base, 0.55); circle(g, x - r * 0.3, y - r * 0.3, r * 0.45); g.fill()
-    g.strokeStyle = edge; g.lineWidth = 2; circle(g, x, y, r); g.stroke()
-  }
-  for (const [x, y] of cv.deco.shrooms) if (near(x, y, 20)) {
-    g.fillStyle = 'rgba(167,243,208,0.25)'; circle(g, x, y, 16); g.fill()
-    for (const [dx, dy, rr] of [[0, 0, 6], [7, 3, 4], [-6, 4, 3.5]]) {
-      g.fillStyle = '#6ee7b7'; circle(g, x + dx, y + dy, rr); g.fill()
-      g.fillStyle = '#ecfdf5'; circle(g, x + dx - 1, y + dy - 1, rr * 0.35); g.fill()
+    g.strokeStyle = col.groundDark; g.lineWidth = 8
+    for (const k of [0.82, 0.45]) { poly(g, chunk(A.x, A.y, A.r * k, 8, 0.5, Math.PI / 8)); g.stroke() }
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + Math.PI / 8
+      g.beginPath(); g.moveTo(A.x + Math.cos(a) * A.r * 0.45, A.y + Math.sin(a) * A.r * 0.45); g.lineTo(A.x + Math.cos(a) * A.r * 0.82, A.y + Math.sin(a) * A.r * 0.82); g.stroke()
+    }
+    g.strokeStyle = col.crack; g.lineWidth = 3
+    for (let i = 0; i < 6; i++) {
+      const a = i * 1.1, cx = A.x + Math.cos(a) * A.r * 0.62, cy = A.y + Math.sin(a) * A.r * 0.62
+      for (let k = -1; k <= 1; k++) { g.beginPath(); g.moveTo(cx + k * 9, cy - 22); g.lineTo(cx + k * 9 + 14, cy + 22); g.stroke() }
     }
   }
-  // haz de luz en la entrada
+  // grietas
+  g.lineJoin = 'miter'
+  for (const pts of cv.deco.cracks) if (near(pts[0][0], pts[0][1], 120)) {
+    g.strokeStyle = col.groundLit; g.lineWidth = 2.5; g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x + 1.5, y + 1.5) : g.moveTo(x + 1.5, y + 1.5))); g.stroke()
+    g.strokeStyle = col.crack; g.lineWidth = 1.6; g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke()
+  }
+  // charcos irregulares
+  for (const [x, y, r, v] of cv.deco.puddles) if (near(x, y, r)) {
+    const pts = chunk(x, y, r, 9, v).map(([px, py]) => [px, y + (py - y) * 0.55])
+    g.fillStyle = 'rgba(56,189,248,0.22)'; poly(g, pts); g.fill()
+    g.strokeStyle = 'rgba(186,230,253,0.35)'; g.lineWidth = 1.5; g.stroke()
+    g.strokeStyle = 'rgba(255,255,255,0.3)'; g.lineWidth = 2; g.beginPath(); g.moveTo(x - r * 0.4, y - 3); g.lineTo(x - r * 0.1, y - 5); g.stroke()
+  }
+  // raíles con traviesas
+  for (const s of cv.deco.rails) if (near((s.ax + s.bx) / 2, (s.ay + s.by) / 2, 600)) {
+    const len = Math.hypot(s.bx - s.ax, s.by - s.ay) || 1
+    const ux = (s.bx - s.ax) / len, uy = (s.by - s.ay) / len, nx = -uy, ny = ux
+    g.strokeStyle = '#78350f'; g.lineWidth = 6
+    for (let t = 10; t < len - 10; t += 26) { const x = s.ax + ux * t, y = s.ay + uy * t; g.beginPath(); g.moveTo(x - nx * 16, y - ny * 16); g.lineTo(x + nx * 16, y + ny * 16); g.stroke() }
+    g.strokeStyle = '#94a3b8'; g.lineWidth = 2.5
+    for (const k of [-10, 10]) { g.beginPath(); g.moveTo(s.ax + nx * k, s.ay + ny * k); g.lineTo(s.bx + nx * k, s.by + ny * k); g.stroke() }
+  }
+  // guijarros angulosos
+  for (const [x, y, r, rot, v] of cv.deco.pebbles) if (near(x, y, r + 4)) {
+    const pts = chunk(x, y, r, 5, v, rot)
+    g.fillStyle = 'rgba(0,0,0,0.25)'; poly(g, pts.map(([a, b]) => [a + 2, b + 3])); g.fill()
+    g.fillStyle = v < 0.5 ? shade(base, 0.45) : shade(base, 0.52); poly(g, pts); g.fill()
+    g.strokeStyle = col.edge; g.lineWidth = 1.2; g.stroke()
+  }
+  // huesos fósiles
+  for (const [x, y, rot, v] of cv.deco.bones) if (near(x, y, 30)) {
+    g.save(); g.translate(x, y); g.rotate(rot)
+    g.strokeStyle = '#e7e5e4'; g.lineWidth = 4; g.lineCap = 'round'
+    if (v < 0.5) { g.beginPath(); g.moveTo(-12, 0); g.lineTo(12, 0); g.stroke(); for (const k of [-12, 12]) { g.beginPath(); g.moveTo(k, -4); g.lineTo(k, 4); g.stroke() } }
+    else for (let k = 0; k < 4; k++) { g.beginPath(); g.moveTo(-8 + k * 6, -9); g.quadraticCurveTo(-4 + k * 6, 0, -8 + k * 6, 9); g.stroke() } // costillas
+    g.restore()
+  }
+  // picos abandonados
+  for (const [x, y, rot] of cv.deco.picks) if (near(x, y, 30)) {
+    g.save(); g.translate(x, y); g.rotate(rot)
+    g.fillStyle = '#92400e'; g.fillRect(-2, -16, 4, 30)
+    g.fillStyle = '#9ca3af'; poly(g, [[-16, -16], [0, -21], [16, -16], [0, -13]]); g.fill()
+    g.strokeStyle = col.edge; g.lineWidth = 1.2; g.stroke()
+    g.restore()
+  }
+  // vagonetas volcadas
+  for (const [x, y, rot] of cv.deco.carts) if (near(x, y, 50)) {
+    g.save(); g.translate(x, y); g.rotate(rot)
+    g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect(-20, -12, 46, 32)
+    g.fillStyle = '#57534e'; poly(g, [[-22, -16], [22, -16], [18, 16], [-18, 16]]); g.fill()
+    g.strokeStyle = '#292524'; g.lineWidth = 2; g.stroke()
+    g.strokeStyle = '#a8a29e'; g.lineWidth = 2; g.strokeRect(-14, -9, 28, 18)
+    g.fillStyle = '#1c1917'; for (const [wx, wy] of [[-16, -19], [12, -19], [-16, 15], [12, 15]]) g.fillRect(wx, wy, 6, 5)
+    g.fillStyle = shade(base, 0.45); poly(g, [[22, -10], [40, -4], [44, 8], [24, 12]]); g.fill() // mineral derramado
+    g.restore()
+  }
+  // vigas de madera en los túneles estrechos
+  for (const [s, t] of cv.deco.beams) {
+    const x = s.ax + (s.bx - s.ax) * t, y = s.ay + (s.by - s.ay) * t
+    if (!near(x, y, 80)) continue
+    const len = Math.hypot(s.bx - s.ax, s.by - s.ay) || 1
+    const nx = -(s.by - s.ay) / len, ny = (s.bx - s.ax) / len
+    g.strokeStyle = 'rgba(0,0,0,0.35)'; g.lineWidth = 12
+    g.beginPath(); g.moveTo(x - nx * (s.w + 8) + 3, y - ny * (s.w + 8) + 4); g.lineTo(x + nx * (s.w + 8) + 3, y + ny * (s.w + 8) + 4); g.stroke()
+    g.strokeStyle = '#92400e'; g.lineWidth = 10
+    g.beginPath(); g.moveTo(x - nx * (s.w + 8), y - ny * (s.w + 8)); g.lineTo(x + nx * (s.w + 8), y + ny * (s.w + 8)); g.stroke()
+    g.strokeStyle = '#78350f'; g.lineWidth = 2
+    g.beginPath(); g.moveTo(x - nx * (s.w + 6), y - ny * (s.w + 6)); g.lineTo(x + nx * (s.w + 6), y + ny * (s.w + 6)); g.stroke()
+    g.fillStyle = '#d6d3d1'; for (const k of [-1, 1]) g.fillRect(x + nx * k * (s.w - 4) - 2, y + ny * k * (s.w - 4) - 2, 4, 4) // clavos
+  }
+  // estalagmitas facetadas (vistas desde arriba)
+  for (const [x, y, r, v] of cv.deco.stal) if (near(x, y, r + 6)) {
+    const pts = chunk(x, y, r, 6, v, v * 3)
+    g.fillStyle = 'rgba(0,0,0,0.3)'; poly(g, pts.map(([a, b]) => [a + 4, b + 5])); g.fill()
+    g.fillStyle = shade(base, 0.42); poly(g, pts); g.fill()
+    const tip = [x - r * 0.15, y - r * 0.2]
+    pts.forEach(([px, py], i) => {
+      const [qx, qy] = pts[(i + 1) % pts.length]
+      const lit = (px + qx) / 2 - x + ((py + qy) / 2 - y) < 0
+      g.fillStyle = lit ? shade(base, 0.58) : shade(base, 0.34)
+      poly(g, [tip, [px, py], [qx, qy]]); g.fill()
+    })
+    g.strokeStyle = col.edge; g.lineWidth = 1.5; poly(g, pts); g.stroke()
+  }
+  // cristales que brillan
+  for (const [x, y, v, color] of cv.deco.crystals) if (near(x, y, 40)) {
+    const glow = g.createRadialGradient(x, y, 2, x, y, 34)
+    glow.addColorStop(0, color + '55'); glow.addColorStop(1, color + '00')
+    g.fillStyle = glow; g.fillRect(x - 34, y - 34, 68, 68)
+    for (let k = 0; k < 4; k++) {
+      const a = -Math.PI / 2 + (k - 1.5) * 0.5 + (v - 0.5) * 0.4, h = 14 + ((v * 7 + k * 3) % 1) * 14
+      const bx = x + Math.cos(a + Math.PI / 2) * 4 * (k - 1.5), by = y
+      poly(g, [[bx - 4, by], [bx + Math.cos(a) * h - 1, by + Math.sin(a) * h], [bx + 4, by]])
+      g.fillStyle = color; g.fill()
+      g.strokeStyle = 'rgba(255,255,255,0.6)'; g.lineWidth = 1; g.stroke()
+    }
+  }
+  // paredes dentadas: bloques de roca que tapan el borde redondeado
+  for (const [x, y, r, a, v] of cv.deco.walls) if (near(x, y, r + 4)) {
+    const pts = chunk(x, y, r, 5, v, a)
+    g.fillStyle = col.rock; poly(g, pts); g.fill()
+    g.fillStyle = col.rockLit; poly(g, [[x, y], pts[0], pts[1], pts[2]]); g.fill()
+    g.strokeStyle = col.edge; g.lineWidth = 2; poly(g, pts); g.stroke()
+  }
+  // salida: haz de luz y cartel
   const st = cv.start
   if (near(st.x, st.y, 120)) {
     const sh = g.createRadialGradient(st.x, st.y, 10, st.x, st.y, 110)
     sh.addColorStop(0, 'rgba(254,249,195,0.55)'); sh.addColorStop(1, 'rgba(254,249,195,0)')
-    g.fillStyle = sh; circle(g, st.x, st.y, 110); g.fill()
-    g.font = '700 16px Fredoka, system-ui'; g.textAlign = 'center'; g.fillStyle = '#fef9c3'
-    g.fillText('SALIDA (E)', st.x, st.y - 60)
+    g.fillStyle = sh; g.fillRect(st.x - 110, st.y - 110, 220, 220)
+    g.fillStyle = '#facc15'; poly(g, [[st.x - 46, st.y - 76], [st.x + 46, st.y - 76], [st.x + 54, st.y - 64], [st.x + 46, st.y - 52], [st.x - 46, st.y - 52]]); g.fill()
+    g.strokeStyle = '#111827'; g.lineWidth = 2; g.stroke()
+    g.font = '700 14px "Chakra Petch", system-ui'; g.textAlign = 'center'; g.fillStyle = '#111827'
+    g.fillText('SALIDA (E)', st.x, st.y - 59)
   }
   return c
 }
