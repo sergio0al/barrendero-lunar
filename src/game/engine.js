@@ -10,6 +10,8 @@ import { START_ZONE } from './map'
 
 const MAP_KEY = 'barrendero_v3_map' // v3: 225 mini-zonas
 const SPEED = 260 // px/s al moverte con WASD
+// puntos (en radios) donde mira un robot para saber cuánto polvo hay
+const PROBE = [[0, 0], [0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5], [0.35, 0.35], [-0.35, 0.35], [0.35, -0.35], [-0.35, -0.35]]
 
 export class Engine {
   constructor({ bg, dust, ov }, store, events) {
@@ -83,7 +85,7 @@ export class Engine {
     this.particles = []
     this.sellParticles = []
     this.selling = false
-    for (const r of this.robots) { r.x = Math.random() * this.W; r.y = Math.random() * this.H }
+    for (const r of this.robots) { r.x = Math.random() * this.W; r.y = Math.random() * this.H; r.tx = r.ty = null }
     this.fade = 1
     this.drawFloor()
   }
@@ -338,7 +340,7 @@ export class Engine {
     this.robots = this.robots.filter((rb) => bays[rb.bay]?.model >= 0)
     bays.forEach((b, i) => {
       if (b.model < 0 || this.robots.some((rb) => rb.bay === i)) return
-      this.robots.push({ bay: i, x: Math.random() * this.W, y: Math.random() * this.H, a: Math.random() * 6.28, da: 0, turn: 0 })
+      this.robots.push({ bay: i, x: Math.random() * this.W, y: Math.random() * this.H, a: Math.random() * 6.28, da: 0, turn: 0, tx: null, ty: null, retarget: 0 })
     })
   }
 
@@ -362,6 +364,43 @@ export class Engine {
   click(x, y) {
     const rb = this.robotAt(x, y)
     if (rb && this.s.bays[rb.bay].load > 0) this.collectRobot(rb)
+  }
+
+  // Polvo medio (0..1) en un círculo, muestreando unos pocos puntos
+  dustAround(x, y, r) {
+    const { cols, rows, dust } = this
+    let sum = 0, n = 0
+    for (const [ox, oy] of PROBE) {
+      const cx = Math.floor((x + ox * r) / CELL), cy = Math.floor((y + oy * r) / CELL)
+      if (cx < 0 || cy < 0 || cx >= cols || cy >= rows) continue
+      sum += dust[cy * cols + cx]
+      n++
+    }
+    return n ? sum / n : 0
+  }
+
+  // Elige hacia dónde ir: un sitio con mucho polvo, cerca, y lejos de los objetivos de los otros robots
+  pickTarget(rb, m) {
+    let best = null, bestScore = 0.015
+    for (let k = 0; k < 60; k++) {
+      // la mitad de las pruebas cerca del robot, el resto por toda la pantalla
+      const near = k < 30
+      const x = near ? rb.x + Math.cos(rb.a) * m.r * 3 + (Math.random() - 0.5) * m.r * 8 : Math.random() * this.W
+      const y = near ? rb.y + Math.sin(rb.a) * m.r * 3 + (Math.random() - 0.5) * m.r * 8 : Math.random() * this.H
+      if (x < 0 || y < 0 || x > this.W || y > this.H) continue
+      // mira un círculo pequeño para encontrar también las manchas estrechas que quedan entre pasadas
+      let score = this.dustAround(x, y, m.r * 0.4) / (1 + Math.hypot(x - rb.x, y - rb.y) / (m.r * 10))
+      // mejor lo que tiene delante: así gira menos y avanza más
+      score *= 0.55 + 0.45 * Math.cos(Math.atan2(y - rb.y, x - rb.x) - rb.a)
+      for (const o of this.robots) {
+        if (o !== rb && o.tx !== null && Math.hypot(o.tx - x, o.ty - y) < m.r * 2.5) score *= 0.3
+      }
+      if (this.s.sector === START_ZONE && Math.hypot(x - this.station.x, y - this.station.y) < this.station.r) score *= 0.2
+      if (score > bestScore) { bestScore = score; best = [x, y] }
+    }
+    if (best) [rb.tx, rb.ty] = best
+    else rb.tx = rb.ty = null
+    rb.retarget = 4 + Math.random() * 2
   }
 
   // Teclado: WASD o flechas mueven la herramienta
@@ -394,19 +433,42 @@ export class Engine {
     for (const rb of this.robots) {
       const b = s.bays[rb.bay]
       const m = ROBOTS[b.model]
-      if (b.load >= m.tank) continue // lleno: se queda quieto esperando a que lo vacíes
-      rb.turn -= dt
-      if (rb.turn <= 0) {
-        rb.da = (Math.random() - 0.5) * 2
-        rb.turn = 0.5 + Math.random() * 2
-      }
-      rb.a += rb.da * dt
       const turbo = this.buffs.turbo ? 2 : 1
-      rb.x += Math.cos(rb.a) * m.v * turbo * dt
-      rb.y += Math.sin(rb.a) * m.v * turbo * dt
+      const full = b.load >= m.tank
+      if (full) {
+        // lleno: en la zona de venta va solo a la plataforma; fuera de ella espera a que lo cobres
+        if (s.sector !== START_ZONE) continue
+        const st = this.station
+        if (Math.hypot(rb.x - st.x, rb.y - st.y) < st.r * 0.6) { this.collectRobot(rb); continue }
+        rb.tx = st.x; rb.ty = st.y; rb.retarget = 1
+      } else {
+        rb.retarget -= dt
+        const arrived = rb.tx !== null && Math.hypot(rb.tx - rb.x, rb.ty - rb.y) < m.r * 0.3
+        if (rb.tx === null || arrived || rb.retarget <= 0 || this.dustAround(rb.tx, rb.ty, m.r * 0.4) < 0.02) this.pickTarget(rb, m)
+      }
+      if (rb.tx !== null) {
+        // gira poco a poco hacia el objetivo
+        let d = Math.atan2(rb.ty - rb.y, rb.tx - rb.x) - rb.a
+        d = Math.atan2(Math.sin(d), Math.cos(d))
+        const maxTurn = 3.2 * turbo * dt
+        rb.a += Math.max(-maxTurn, Math.min(maxTurn, d))
+        rb.k = Math.max(0.5, Math.cos(d)) // frena en las curvas cerradas para no dar vueltas alrededor
+      } else {
+        rb.k = 1
+        // zona ya limpia: paseo al azar
+        rb.turn -= dt
+        if (rb.turn <= 0) {
+          rb.da = (Math.random() - 0.5) * 2
+          rb.turn = 0.5 + Math.random() * 2
+        }
+        rb.a += rb.da * dt
+      }
+      rb.x += Math.cos(rb.a) * m.v * turbo * rb.k * dt
+      rb.y += Math.sin(rb.a) * m.v * turbo * rb.k * dt
       const pad = m.r
       if (rb.x < pad || rb.x > this.W - pad) { rb.a = Math.PI - rb.a; rb.x = Math.max(pad, Math.min(this.W - pad, rb.x)) }
       if (rb.y < pad || rb.y > this.H - pad) { rb.a = -rb.a; rb.y = Math.max(pad, Math.min(this.H - pad, rb.y)) }
+      if (full) continue
       const got = this.sweepAt(rb.x, rb.y, m.r, Math.min(1, m.pow * turbo), m.tank - b.load)
       b.load += got
       s.total += got
