@@ -1,55 +1,58 @@
 import { CELL, UNIT, stats, tool } from './config'
-import { drawTool } from './tools'
-import { DONE_AT, MAP_W, MAP_H, ZONES, average, decode, encode, resample } from './map'
-import { brushOffset, drawVehicle, vehicle } from './vehicles'
-import { BODY_R, drawPlayer } from './player'
-import { HANDLE } from './tools'
+import { HANDLE, drawTool } from './tools'
+import { BASE, DONE_AT, MAP_W, START_ZONE, WORLD_H, WORLD_W, ZH, ZONES, ZW, average, decode, encode, mod, resample, wrapD, zoneAt, zoneDist } from './map'
 import { ROBOTS, drawRobot } from './robots'
 import { moon } from './moons'
-import { DustLayer, renderRock } from './surface'
-import { drawStation } from './station'
+import { renderRock } from './surface'
+import { drawBase } from './station'
+import { brushOffset, drawVehicle, vehicle } from './vehicles'
+import { BODY_R, drawPlayer } from './player'
 import { EVENT_GAP, EVENT_TTL, FIRST_EVENT, drawGift, kindById, pickKind } from './events'
-import { START_ZONE } from './map'
 
-const MAP_KEY = 'barrendero_v3_map' // v3: 225 mini-zonas
+const MAP_KEY = 'barrendero_v4_map' // v4: mundo continuo con mini-zonas de tamaño fijo
+const COLS = ZW / CELL
+const ROWS = ZH / CELL
 const RETURN_T = 6 // s que tarda un robot lleno en ir a la base a vaciarse
 // puntos (en radios) donde mira un robot para saber cuánto polvo hay
 const PROBE = [[0, 0], [0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5], [0.35, 0.35], [-0.35, 0.35], [0.35, -0.35], [-0.35, -0.35]]
+const zoneX = (i) => (i % MAP_W) * ZW
+const zoneY = (i) => Math.floor(i / MAP_W) * ZH
+
+// Punto de aparición: justo fuera de la puerta de la base
+export const SPAWN = { x: BASE.x, y: BASE.y + BASE.r * 1.9 }
 
 export class Engine {
-  constructor({ bg, dust, ov }, store, events) {
+  constructor({ bg, dust, ov }, store) {
     this.c = { bg, dust, ov }
-    this.store = store // ref.current con { coins, bucket, total, lv }
-    this.events = events // { onEmpty(amount) }
-    // el barrendero: posición, hacia dónde mira (a), fase de andar y si se está moviendo
-    this.mouse = { x: -999, y: -999, in: false, a: -Math.PI / 2, walk: 0, moving: false }
-    this.tip = null // dónde está la herramienta
-    this.brush = null // dónde está el cepillo del vehículo
-    this.lockCd = 0
-    this.zoneTimer = 0
+    this.store = store // ref.current con el estado de la partida
+    this.pl = { a: -Math.PI / 2, walk: 0, moving: false } // animación del barrendero
     this.keys = new Set()
+    this.tip = null // dónde está la herramienta (mundo)
+    this.brush = null // dónde está el cepillo del vehículo (mundo)
     this.particles = []
-    this.sellParticles = []
     this.floats = []
-    this.robots = []
-    this.fullFlash = 0
-    // eventos: regalo misterioso en alguna casilla y mejoras temporales activas
-    this.event = null // { zone, x, y, kind, ttl }
+    this.robots = [] // robots que se simulan de verdad (en mini-zonas cargadas)
+    this.zones = new Map() // mini-zonas cargadas: i → { dust, floor, small, img, dirty, cleanDirty }
+    this.packed = {} // polvo comprimido del resto: i → { c, r, s, cl }
+    this.zoneClean = new Array(ZONES).fill(0)
+    this.event = null // { zone, x, y, kind, ttl } (x, y dentro de la mini-zona)
     this.eventTimer = FIRST_EVENT
-    this.buffs = {} // id → segundos restantes
-    this.notices = [] // mensajes para la interfaz (los recoge App)
+    this.buffs = {}
+    this.notices = []
+    this.paused = false // con un menú abierto no te mueves
+    this.menuOpen = false // menú de la base abierto: se descarga el polvo
+    this.inBase = false
+    this.baseEntered = false // lo recoge App para abrir el menú
     this.selling = false
-    this.sellAcc = 0 // monedas acumuladas para el texto flotante
-    this.sellFloat = 0
-    this.sellStart = 0 // kg que había al empezar a vender (para el anillo de progreso)
-    this.clean = 0
     this.shake = 0
     this.autoTimer = 0
-    this.fade = 0
-    this.dust = null // polvo de la mini-zona actual
-    this.packed = {} // polvo comprimido del resto de mini-zonas visitadas: i → { c, r, s }
-    this.zoneClean = new Array(ZONES).fill(0)
+    this.zoneTimer = 0
+    this.cleanTimer = 0
+    this.manageTimer = 0
     this.last = performance.now()
+    this.loadMap()
+    if (this.s.px === undefined) { this.s.px = SPAWN.x; this.s.py = SPAWN.y }
+    this.s.sector = zoneAt(this.s.px, this.s.py)
     this.resize()
   }
 
@@ -58,66 +61,32 @@ export class Engine {
   }
 
   resize() {
-    const parent = this.c.bg.parentElement
-    const W = (this.W = Math.max(1, parent.clientWidth))
-    const H = (this.H = Math.max(1, parent.clientHeight))
+    const parent = this.c.ov.parentElement
+    this.W = Math.max(1, parent.clientWidth)
+    this.H = Math.max(1, parent.clientHeight)
     for (const k in this.c) {
-      this.c[k].width = W
-      this.c[k].height = H
+      this.c[k].width = this.W
+      this.c[k].height = this.H
     }
-    const oc = this.cols, or = this.rows
-    this.cols = Math.ceil(W / CELL)
-    this.rows = Math.ceil(H / CELL)
-    if (this.dust) this.dust = resample(this.dust, oc, or, this.cols, this.rows)
-    else {
-      this.loadMap()
-      this.dust = this.unpack(this.s.sector)
+  }
+
+  // ---------- mini-zonas ----------
+  // Devuelve la mini-zona i, cargándola si hace falta
+  zone(i) {
+    let z = this.zones.get(i)
+    if (!z) {
+      z = { dust: this.unpack(i), floor: null, small: null, img: null, dirty: true, cleanDirty: false }
+      this.zones.set(i, z)
     }
-    this.clean = this.zoneClean[this.s.sector]
-    const m = this.mouse
-    if (!m.in) Object.assign(m, { x: W / 2, y: H * 0.3, in: true })
-    m.x = Math.min(W, m.x); m.y = Math.min(H, m.y)
-    this.layer = new DustLayer(this.cols, this.rows)
-    this.station = { x: W / 2, y: H * 0.55, r: 72 } // punto de venta (solo en la zona de inicio)
-    this.drawFloor()
-  }
-
-  // ---------- zonas ----------
-  goTo(i, walking = false) {
-    if (i === this.s.sector || !this.s.unlocked.includes(i)) return
-    this.zoneClean[this.s.sector] = average(this.dust)
-    this.pack(this.s.sector)
-    this.s.sector = i
-    this.dust = this.unpack(i)
-    this.clean = this.zoneClean[i]
-    this.particles = []
-    this.sellParticles = []
-    this.selling = false
-    this.robots = [] // se vuelven a crear los robots que trabajan en esta mini-zona
-    this.tip = this.brush = null
-    this.fade = walking ? 0.35 : 1
-    this.drawFloor()
-  }
-
-  reset() {
-    this.dust = null
-    this.packed = {}
-    localStorage.removeItem(MAP_KEY)
-    this.cols = this.rows = undefined
-    this.resize()
-  }
-
-  // Guarda comprimido el polvo de la mini-zona actual (para salir de ella)
-  pack(i) {
-    this.packed[i] = { c: this.cols, r: this.rows, s: encode(this.dust), cl: this.zoneClean[i] }
+    return z
   }
 
   // Polvo de la mini-zona i: descomprimido si ya la visitaste, lleno si no.
-  // Si los robots la han limpiado mientras no estabas, se aplican sus pasadas.
+  // Si los robots la han limpiado sin ti, se aplican sus pasadas.
   unpack(i) {
     const p = this.packed[i]
     delete this.packed[i]
-    const arr = p ? resample(decode(p.s, p.c * p.r), p.c, p.r, this.cols, this.rows) : new Float32Array(this.cols * this.rows).fill(1)
+    const arr = p ? resample(decode(p.s, p.c * p.r), p.c, p.r, COLS, ROWS) : new Float32Array(COLS * ROWS).fill(1)
     const target = this.zoneClean[i] || 0
     if (target >= DONE_AT) arr.fill(0)
     else if (target > (p ? p.cl ?? target : 0) + 0.002) this.strokes(arr, target)
@@ -126,28 +95,50 @@ export class Engine {
 
   // Pasadas de robot al azar sobre `arr` hasta que esté limpio al `target`
   strokes(arr, target) {
-    const keep = this.dust
-    this.dust = arr
     const r = 30
-    for (let k = 0; k < 800; k++) {
+    for (let k = 0; k < 900; k++) {
       if (k % 8 === 0 && average(arr) >= target) break
-      let x = Math.random() * this.W, y = Math.random() * this.H, a = Math.random() * 6.28
+      let x = Math.random() * ZW, y = Math.random() * ZH, a = Math.random() * 6.28
       for (let j = 0; j < 30; j++) {
-        this.sweepAt(x, y, r, 1, Infinity)
+        this.sweepDust(arr, x, y, r, 1, Infinity)
         a += (Math.random() - 0.5) * 0.7
-        x = Math.max(0, Math.min(this.W, x + Math.cos(a) * r * 0.6))
-        y = Math.max(0, Math.min(this.H, y + Math.sin(a) * r * 0.6))
+        x = Math.max(0, Math.min(ZW, x + Math.cos(a) * r * 0.6))
+        y = Math.max(0, Math.min(ZH, y + Math.sin(a) * r * 0.6))
       }
     }
-    this.dust = keep
+  }
+
+  unload(i) {
+    const z = this.zones.get(i)
+    if (!z) return
+    this.packed[i] = { c: COLS, r: ROWS, s: encode(z.dust), cl: this.zoneClean[i] }
+    this.zones.delete(i)
+  }
+
+  // Mini-zonas que se ven en pantalla: [{ i, sx, sy }] (sx, sy = esquina en pantalla)
+  visibleTiles() {
+    const camX = this.s.px - this.W / 2, camY = this.s.py - this.H / 2
+    const out = []
+    for (let cy = Math.floor(camY / ZH); cy <= Math.floor((camY + this.H) / ZH); cy++)
+      for (let cx = Math.floor(camX / ZW); cx <= Math.floor((camX + this.W) / ZW); cx++)
+        out.push({ i: mod(cy, ZONES / MAP_W) * MAP_W + mod(cx, MAP_W), sx: cx * ZW - camX, sy: cy * ZH - camY })
+    return out
+  }
+
+  // Se quedan cargadas las mini-zonas a tu alrededor (3x3) y las que se ven
+  manageZones() {
+    const here = zoneAt(this.s.px, this.s.py)
+    const keep = new Set(this.visibleTiles().map((t) => t.i))
+    for (const [i] of this.zones) if (zoneDist(i, here) > 1 && !keep.has(i)) this.unload(i)
   }
 
   saveMap() {
     try {
-      const z = { ...this.packed, [this.s.sector]: { c: this.cols, r: this.rows, s: encode(this.dust), cl: this.zoneClean[this.s.sector] } }
+      const z = { ...this.packed }
+      for (const [i, zz] of this.zones) z[i] = { c: COLS, r: ROWS, s: encode(zz.dust), cl: this.zoneClean[i] }
       localStorage.setItem(MAP_KEY, JSON.stringify({ z, clean: this.zoneClean }))
     } catch {
-      /* sin espacio: no pasa nada, solo se pierde el progreso del polvo */
+      /* sin espacio: solo se pierde el detalle del polvo */
     }
   }
 
@@ -155,7 +146,7 @@ export class Engine {
     this.packed = {}
     this.zoneClean = new Array(ZONES).fill(0)
     try {
-      localStorage.removeItem('barrendero_v2_map') // mapa antiguo de 25 zonas
+      for (const k of ['barrendero_v2_map', 'barrendero_v3_map']) localStorage.removeItem(k) // mapas antiguos
       const m = JSON.parse(localStorage.getItem(MAP_KEY))
       if (!m || m.clean?.length !== ZONES) return
       this.packed = m.z
@@ -165,51 +156,53 @@ export class Engine {
     }
   }
 
-  // Roca lunar (lo que aparece al barrer). Cada zona y cada luna tienen la suya.
-  drawFloor() {
-    const g = this.c.bg.getContext('2d')
-    renderRock(g, this.W, this.H, moon(this.s.moon), this.s.sector * 977 + this.s.moon * 31 + 1)
-  }
-
-  // ---------- lógica ----------
-  // Monedas por kg: mejora "Polvo valioso" × multiplicador de la luna actual
-  price() {
-    return stats.value(this.s.lv.value) * moon(this.s.moon).mult * (this.buffs.gold ? 2 : 1)
-  }
-
-  toolRadius() {
-    return stats.radius(this.s.lv.size) * (this.buffs.giant ? 1.6 : 1)
-  }
-
-  capacity() {
-    return stats.capacity(this.s.lv.cap) * (this.buffs.bag ? 3 : 1)
+  reset() {
+    localStorage.removeItem(MAP_KEY)
+    this.zones.clear()
+    this.packed = {}
+    this.zoneClean = new Array(ZONES).fill(0)
+    this.robots = []
+    this.s.px = SPAWN.x
+    this.s.py = SPAWN.y
   }
 
   // Luna nueva: todo el polvo vuelve, con los colores de la siguiente luna
   newMoon() {
+    this.zones.clear()
     this.packed = {}
     this.zoneClean = new Array(ZONES).fill(0)
     for (const b of this.s.bays) b.zone = null
     this.robots = []
-    this.dust = new Float32Array(this.cols * this.rows).fill(1)
-    this.clean = 0
     this.particles = []
-    this.fade = 1.5
-    this.drawFloor()
     this.saveMap()
   }
 
+  // ---------- lógica ----------
+  price() {
+    return stats.value(this.s.lv.value) * moon(this.s.moon).mult * (this.buffs.gold ? 2 : 1)
+  }
+  toolRadius() {
+    return stats.radius(this.s.lv.size) * (this.buffs.giant ? 1.6 : 1)
+  }
+  capacity() {
+    return stats.capacity(this.s.lv.cap) * (this.buffs.bag ? 3 : 1)
+  }
   room() {
     return Math.max(0, this.capacity() - this.s.bucket)
   }
+  vehicle() {
+    return vehicle(this.s.lv.veh || 0)
+  }
+  isDone(i) {
+    return this.zoneClean[i] >= DONE_AT || this.s.done.includes(i)
+  }
 
-  // Barre un círculo y devuelve los kg recogidos (como mucho `room`)
-  sweepAt(x, y, r, pow, room) {
+  // Barre un círculo en el polvo de una mini-zona (coordenadas locales). Devuelve kg (como mucho `room`).
+  sweepDust(dust, x, y, r, pow, room) {
     if (room <= 0) return 0
-    const { cols, rows, dust } = this
     const r2 = r * r
-    const c0 = Math.max(0, Math.floor((x - r) / CELL)), c1 = Math.min(cols - 1, Math.floor((x + r) / CELL))
-    const r0 = Math.max(0, Math.floor((y - r) / CELL)), r1 = Math.min(rows - 1, Math.floor((y + r) / CELL))
+    const c0 = Math.max(0, Math.floor((x - r) / CELL)), c1 = Math.min(COLS - 1, Math.floor((x + r) / CELL))
+    const r0 = Math.max(0, Math.floor((y - r) / CELL)), r1 = Math.min(ROWS - 1, Math.floor((y + r) / CELL))
     let got = 0
     for (let cy = r0; cy <= r1; cy++) {
       const dy = (cy + 0.5) * CELL - y
@@ -217,13 +210,12 @@ export class Engine {
         const dx = (cx + 0.5) * CELL - x
         const d2 = dx * dx + dy * dy
         if (d2 > r2) continue
-        const i = cy * cols + cx
+        const i = cy * COLS + cx
         const v = dust[i]
         if (v < 0.003) {
           dust[i] = 0
           continue
         }
-        // limpia igual en todo el círculo; solo el último píxel se suaviza (borde nítido)
         const w = Math.min(1, (r - Math.sqrt(d2)) / CELL)
         let take = Math.min(v, (v * pow + 0.01) * w)
         if ((got + take) * UNIT > room) {
@@ -239,22 +231,30 @@ export class Engine {
     return got * UNIT
   }
 
-  vehicle() {
-    return vehicle(this.s.lv.veh || 0)
+  // Barre un círculo en coordenadas del mundo (puede tocar varias mini-zonas a la vez)
+  sweepWorld(x, y, r, pow, room) {
+    x = mod(x, WORLD_W)
+    y = mod(y, WORLD_H)
+    let got = 0
+    for (let cy = Math.floor((y - r) / ZH); cy <= Math.floor((y + r) / ZH); cy++)
+      for (let cx = Math.floor((x - r) / ZW); cx <= Math.floor((x + r) / ZW); cx++) {
+        const i = mod(cy, ZONES / MAP_W) * MAP_W + mod(cx, MAP_W)
+        const z = this.zone(i)
+        const g = this.sweepDust(z.dust, x - cx * ZW, y - cy * ZH, r, pow, room - got)
+        if (g > 0) { z.dirty = true; z.cleanDirty = true }
+        got += g
+      }
+    return got
   }
 
-  // Barre una línea de (x0,y0) a (x1,y1) con un círculo de radio r. Lo recogido va al bidón.
+  // Barre una línea con un círculo de radio r. Lo recogido va al bidón.
   sweepLine(x0, y0, x1, y1, r, pow) {
     const dist = Math.hypot(x1 - x0, y1 - y0)
     const steps = Math.max(1, Math.ceil(dist / (r * 0.35)))
     let got = 0
     for (let k = 1; k <= steps; k++) {
-      if (this.room() <= 0) {
-        this.fullFlash = 1
-        this.shake = 1
-        break
-      }
-      const taken = this.sweepAt(x0 + ((x1 - x0) * k) / steps, y0 + ((y1 - y0) * k) / steps, r, pow, this.room())
+      if (this.room() <= 0) { this.shake = 1; break }
+      const taken = this.sweepWorld(x0 + ((x1 - x0) * k) / steps, y0 + ((y1 - y0) * k) / steps, r, pow, this.room())
       this.s.bucket += taken
       got += taken
     }
@@ -263,69 +263,82 @@ export class Engine {
 
   // Coloca la herramienta (y el cepillo del vehículo) y barre lo que hayan recorrido
   sweepPlayer() {
-    const m = this.mouse
+    const p = this.pl
+    const { px, py } = this.s
     const r = this.toolRadius()
     const veh = this.vehicle()
-    const fx = Math.cos(m.a), fy = Math.sin(m.a) // delante
-    const px = -fy, py = fx // derecha
+    const fx = Math.cos(p.a), fy = Math.sin(p.a) // delante
+    const rx = -fy, ry = fx // derecha
     let tip
-    if (veh.w) {
-      // en vehículo: la herramienta va a un lado y el cepillo delante
-      tip = { x: m.x + px * (BODY_R + r + 6) + fx * 6, y: m.y + py * (BODY_R + r + 6) + fy * 6 }
-    } else {
-      // a pie: delante, con un vaivén de lado a lado al andar
+    if (veh.w) tip = { x: px + rx * (BODY_R + r + 6) + fx * 6, y: py + ry * (BODY_R + r + 6) + fy * 6 }
+    else {
       const reach = BODY_R + 6 + r
-      const sway = m.moving ? Math.sin(m.walk * 0.5) * Math.max(4, r * 0.7) : 0
-      tip = { x: m.x + fx * reach + px * sway, y: m.y + fy * reach + py * sway }
+      const sway = p.moving ? Math.sin(p.walk * 0.5) * Math.max(4, r * 0.7) : 0
+      tip = { x: px + fx * reach + rx * sway, y: py + fy * reach + ry * sway }
     }
     const bo = brushOffset(veh)
-    const brush = veh.w ? { x: m.x + fx * bo, y: m.y + fy * bo } : null
+    const brush = veh.w ? { x: px + fx * bo, y: py + fy * bo } : null
     const pow = stats.power(this.s.lv.power)
+    // el recorrido se mide con la diferencia más corta (por si acabas de dar la vuelta al mundo)
+    const from = (prev, now) => ({ x: now.x - wrapD(now.x - prev.x, WORLD_W), y: now.y - wrapD(now.y - prev.y, WORLD_H) })
     let got = 0
-    if (this.tip && m.moving) got += this.sweepLine(this.tip.x, this.tip.y, tip.x, tip.y, r, pow)
-    if (brush && this.brush && m.moving) got += this.sweepLine(this.brush.x, this.brush.y, brush.x, brush.y, veh.w, pow)
+    if (this.tip && p.moving) { const f = from(this.tip, tip); got += this.sweepLine(f.x, f.y, tip.x, tip.y, r, pow) }
+    if (brush && this.brush && p.moving) { const f = from(this.brush, brush); got += this.sweepLine(f.x, f.y, brush.x, brush.y, veh.w, pow) }
     this.tip = tip
     this.brush = brush
     if (got > 0) this.s.total += got
     if (got > 0.02 && this.particles.length < 160) {
       const n = Math.min(3, Math.ceil(got * 4))
-      for (let k = 0; k < n; k++) this.spawnParticle(tip.x + (Math.random() - 0.5) * r, tip.y + (Math.random() - 0.5) * r)
+      for (let k = 0; k < n; k++)
+        this.particles.push({ x0: tip.x + (Math.random() - 0.5) * r, y0: tip.y + (Math.random() - 0.5) * r, t: 0, d: 0.45 + Math.random() * 0.3, arc: (Math.random() - 0.5) * 60, s: 1.5 + Math.random() * 1.5 })
     }
   }
 
-  spawnParticle(x, y) {
-    this.particles.push({ x0: x, y0: y, t: 0, d: 0.5 + Math.random() * 0.4, arc: (Math.random() - 0.5) * 120, s: 1.5 + Math.random() * 2 })
+  // Teclado: WASD o flechas
+  onKey(e, down) {
+    const k = { w: 'up', arrowup: 'up', s: 'down', arrowdown: 'down', a: 'left', arrowleft: 'left', d: 'right', arrowright: 'right' }[e.key.toLowerCase()]
+    if (!k) return
+    if (e.key.startsWith('Arrow')) e.preventDefault()
+    if (down) this.keys.add(k)
+    else this.keys.delete(k)
   }
 
-  // ---------- punto de venta ----------
-  atStation() {
-    const m = this.mouse, st = this.station
-    return this.s.sector === START_ZONE && m.in && Math.hypot(m.x - st.x, m.y - st.y) < st.r
+  walk(dt) {
+    const K = this.keys
+    const p = this.pl
+    const dx = (K.has('right') ? 1 : 0) - (K.has('left') ? 1 : 0)
+    const dy = (K.has('down') ? 1 : 0) - (K.has('up') ? 1 : 0)
+    p.moving = !this.paused && !!(dx || dy)
+    if (p.moving) {
+      let d = Math.atan2(dy, dx) - p.a
+      d = Math.atan2(Math.sin(d), Math.cos(d))
+      p.a += Math.max(-14 * dt, Math.min(14 * dt, d))
+      const len = Math.hypot(dx, dy)
+      const v = this.vehicle().v * (this.buffs.turbo ? 1.5 : 1) * dt
+      p.walk += dt * 12
+      // el mundo da la vuelta: no hay bordes
+      this.s.px = mod(this.s.px + (dx / len) * v, WORLD_W)
+      this.s.py = mod(this.s.py + (dy / len) * v, WORLD_H)
+      this.s.sector = zoneAt(this.s.px, this.s.py)
+    }
+    this.sweepPlayer()
+    // ¿has entrado en la base?
+    const d = Math.hypot(wrapD(this.s.px - BASE.x, WORLD_W), wrapD(this.s.py - BASE.y, WORLD_H))
+    const inside = d < BASE.r * 0.8
+    if (inside && !this.inBase) this.baseEntered = true
+    this.inBase = inside
   }
 
-  // Con el cursor sobre la plataforma el bidón se vacía a "drain" kg/s
+  // Con el menú de la base abierto, el bidón se descarga a "drain" kg/s
   sell(dt) {
     const s = this.s
-    const was = this.selling
-    this.selling = this.atStation() && s.bucket > 0
-    if (!this.selling) {
-      if (was && this.sellAcc > 0) this.flushSell()
-      return
-    }
-    if (!was) this.sellStart = s.bucket
+    this.selling = this.inBase && this.menuOpen && s.bucket > 0
+    if (!this.selling) return
     const kg = Math.min(s.bucket, stats.drain(s.lv.drain) * (this.buffs.express ? 5 : 1) * dt)
     s.bucket -= kg
     if (s.bucket < 1e-6) s.bucket = 0
-    const coins = kg * this.price()
-    s.coins += coins
-    this.sellAcc += coins
-    this.sellFloat -= dt
-    if (this.sellFloat <= 0 || s.bucket === 0) this.flushSell()
-    // polvo cayendo del bidón a la tolva
-    if (Math.random() < 0.6 && this.particles.length < 160) {
-      const c = this.canisterPos()
-      this.sellParticles.push({ x0: c.x, y0: c.y, t: 0, d: 0.35 + Math.random() * 0.2, s: 1.5 + Math.random() * 2 })
-    }
+    s.coins += kg * this.price()
+    this.soldNow = (this.soldNow || 0) + kg * this.price()
   }
 
   // ---------- eventos ----------
@@ -340,12 +353,12 @@ export class Engine {
     if (this.event) {
       const e = this.event
       e.ttl -= dt
+      const wx = zoneX(e.zone) + e.x, wy = zoneY(e.zone) + e.y
+      const near = (q) => q && Math.hypot(wrapD(q.x - wx, WORLD_W), wrapD(q.y - wy, WORLD_H)) < 34
       if (e.ttl <= 0) {
         this.event = null
         this.notices.push('El regalo ha desaparecido…')
-      } else if (this.s.sector === e.zone && (Math.hypot(this.mouse.x - e.x, this.mouse.y - e.y) < 34 || (this.tip && Math.hypot(this.tip.x - e.x, this.tip.y - e.y) < 34))) {
-        this.claimEvent()
-      }
+      } else if (near({ x: this.s.px, y: this.s.py }) || near(this.tip)) this.claimEvent()
       return
     }
     this.eventTimer -= dt
@@ -353,16 +366,17 @@ export class Engine {
   }
 
   spawnEvent() {
-    const zones = this.s.unlocked
-    const zone = zones[Math.floor(Math.random() * zones.length)]
+    const here = zoneAt(this.s.px, this.s.py)
+    const near = Array.from({ length: ZONES }, (_, i) => i).filter((i) => zoneDist(i, here) <= 2)
+    const zone = near[Math.floor(Math.random() * near.length)]
     let x, y
     do {
-      x = this.W * (0.18 + Math.random() * 0.6)
-      y = this.H * (0.22 + Math.random() * 0.55)
-    } while (zone === START_ZONE && Math.hypot(x - this.station.x, y - this.station.y) < this.station.r + 60)
+      x = ZW * (0.1 + Math.random() * 0.8)
+      y = ZH * (0.1 + Math.random() * 0.8)
+    } while (zone === START_ZONE && Math.hypot(x - ZW / 2, y - ZH / 2) < BASE.r * 3)
     this.event = { zone, x, y, kind: pickKind().id, ttl: EVENT_TTL }
     this.eventTimer = EVENT_GAP[0] + Math.random() * (EVENT_GAP[1] - EVENT_GAP[0])
-    this.notices.push(zone === this.s.sector ? '¡Ha aparecido un regalo aquí!' : '¡Ha aparecido un regalo en otra casilla! Míralo en el mapa')
+    this.notices.push('¡Ha aparecido un regalo cerca! Míralo en el mapa')
   }
 
   claimEvent() {
@@ -372,7 +386,7 @@ export class Engine {
     if (k.id === 'chest') {
       const coins = Math.max(50, this.capacity() * this.price() * 3)
       this.s.coins += coins
-      this.floats.push({ x: e.x, y: e.y - 30, t: 0, text: `+${Math.floor(coins)}` })
+      this.floats.push({ x: zoneX(e.zone) + e.x, y: zoneY(e.zone) + e.y - 30, t: 0, text: `+${Math.floor(coins)}` })
       this.notices.push(`${k.name}: +${Math.floor(coins)} monedas`)
     } else {
       this.buffs[k.id] = (this.buffs[k.id] || 0) + k.dur
@@ -380,70 +394,104 @@ export class Engine {
     }
   }
 
-  flushSell() {
-    if (this.sellAcc >= 1) this.floats.push({ x: this.station.x, y: this.station.y - this.station.r - 10, t: 0, text: `+${Math.floor(this.sellAcc)}` })
-    this.sellAcc = 0
-    this.sellFloat = 0.35
-  }
-
-  // Se ven (y se simulan de verdad) los robots que trabajan en la mini-zona actual
-  syncRobots() {
-    const bays = this.s.bays
-    this.robots = this.robots.filter((rb) => bays[rb.bay]?.model >= 0 && bays[rb.bay].zone === this.s.sector)
-    bays.forEach((b, i) => {
-      if (b.model < 0 || b.zone !== this.s.sector || this.robots.some((rb) => rb.bay === i)) return
-      this.robots.push({ bay: i, x: Math.random() * this.W, y: Math.random() * this.H, a: Math.random() * 6.28, da: 0, turn: 0, tx: null, ty: null, retarget: 0 })
-    })
-  }
-
-  isDone(i) {
-    return this.zoneClean[i] >= DONE_AT || this.s.done.includes(i)
-  }
-
-  // Cada robot trabaja en una mini-zona abierta y sin terminar, la más cercana a ti que no tenga otro robot
+  // ---------- robots ----------
+  // Cada robot trabaja en la mini-zona sin terminar más cercana a ti que no tenga ya otro robot
   assignZones() {
     const s = this.s
-    const sx = s.sector % MAP_W, sy = Math.floor(s.sector / MAP_W)
-    const dist = (i) => Math.abs((i % MAP_W) - sx) + Math.abs(Math.floor(i / MAP_W) - sy)
-    const free = s.unlocked.filter((i) => !this.isDone(i)).sort((a, b) => dist(a) - dist(b))
+    const here = zoneAt(s.px, s.py)
+    const free = Array.from({ length: ZONES }, (_, i) => i)
+      .filter((i) => !this.isDone(i))
+      .sort((a, b) => zoneDist(a, here) - zoneDist(b, here))
     s.bays.forEach((b, i) => {
       if (b.model < 0) return
-      const ok = b.zone != null && s.unlocked.includes(b.zone) && !this.isDone(b.zone)
-      if (ok) return
+      if (b.zone != null && !this.isDone(b.zone)) return
       const taken = new Set(s.bays.filter((o, j) => j !== i && o.model >= 0).map((o) => o.zone))
-      b.zone = free.find((z) => !taken.has(z)) ?? free[0] ?? s.sector
+      b.zone = free.find((z) => !taken.has(z)) ?? free[0] ?? here
     })
   }
 
-  robotAt(x, y) {
-    return this.robots.find((rb) => {
-      const m = ROBOTS[this.s.bays[rb.bay].model]
-      return Math.hypot(x - rb.x, y - rb.y) < m.r * 1.3 + 10
+  // Se simulan de verdad los robots cuya mini-zona está cargada; los demás, en segundo plano
+  syncRobots() {
+    const bays = this.s.bays
+    this.robots = this.robots.filter((rb) => bays[rb.bay]?.model >= 0 && bays[rb.bay].zone === rb.zone && this.zones.has(rb.zone))
+    bays.forEach((b, i) => {
+      if (b.model < 0 || b.zone == null || !this.zones.has(b.zone) || this.robots.some((rb) => rb.bay === i)) return
+      this.robots.push({ bay: i, zone: b.zone, x: Math.random() * ZW, y: Math.random() * ZH, a: Math.random() * 6.28, da: 0, turn: 0, tx: null, ty: null, retarget: 0, k: 1 })
     })
   }
 
-  // Vacía el depósito de la bahía i y cobra (x, y: dónde poner el texto, si se ve)
-  sellBay(i, x, y) {
-    const b = this.s.bays[i]
-    if (b.load <= 0) return
-    const coins = b.load * this.price()
-    this.s.coins += coins
-    b.load = 0
-    b.wait = null
-    if (x !== undefined) this.floats.push({ x, y: y - 30, t: 0, text: `+${Math.floor(coins)}` })
+  dustAround(dust, x, y, r) {
+    let sum = 0, n = 0
+    for (const [ox, oy] of PROBE) {
+      const cx = Math.floor((x + ox * r) / CELL), cy = Math.floor((y + oy * r) / CELL)
+      if (cx < 0 || cy < 0 || cx >= COLS || cy >= ROWS) continue
+      sum += dust[cy * COLS + cx]
+      n++
+    }
+    return n ? sum / n : 0
   }
 
-  collectRobot(rb) {
-    this.sellBay(rb.bay, rb.x, rb.y)
+  // Elige hacia dónde ir: un sitio con polvo, cerca y delante, lejos de los objetivos de los otros robots
+  pickTarget(rb, m, dust) {
+    let best = null, bestScore = 0.015
+    for (let k = 0; k < 60; k++) {
+      const near = k < 30
+      const x = near ? rb.x + Math.cos(rb.a) * m.r * 3 + (Math.random() - 0.5) * m.r * 8 : Math.random() * ZW
+      const y = near ? rb.y + Math.sin(rb.a) * m.r * 3 + (Math.random() - 0.5) * m.r * 8 : Math.random() * ZH
+      if (x < 0 || y < 0 || x > ZW || y > ZH) continue
+      let score = this.dustAround(dust, x, y, m.r * 0.4) / (1 + Math.hypot(x - rb.x, y - rb.y) / (m.r * 10))
+      score *= 0.55 + 0.45 * Math.cos(Math.atan2(y - rb.y, x - rb.x) - rb.a)
+      for (const o of this.robots) if (o !== rb && o.zone === rb.zone && o.tx !== null && Math.hypot(o.tx - x, o.ty - y) < m.r * 2.5) score *= 0.3
+      if (rb.zone === START_ZONE && Math.hypot(x - ZW / 2, y - ZH / 2) < BASE.r * 2.6) score *= 0.1
+      if (score > bestScore) { bestScore = score; best = [x, y] }
+    }
+    if (best) [rb.tx, rb.ty] = best
+    else rb.tx = rb.ty = null
+    rb.retarget = 4 + Math.random() * 2
   }
 
-  // Robots que trabajan en otras mini-zonas: limpian a un ritmo según su tamaño y velocidad
+  updateRobots(dt) {
+    const s = this.s
+    const turbo = this.buffs.turbo ? 2 : 1
+    for (const rb of this.robots) {
+      const b = s.bays[rb.bay]
+      const m = ROBOTS[b.model]
+      if (b.load >= m.tank) continue // lleno: espera a volver a la base
+      const z = this.zones.get(rb.zone)
+      rb.retarget -= dt
+      const arrived = rb.tx !== null && Math.hypot(rb.tx - rb.x, rb.ty - rb.y) < m.r * 0.3
+      if (rb.tx === null || arrived || rb.retarget <= 0 || this.dustAround(z.dust, rb.tx, rb.ty, m.r * 0.4) < 0.02) this.pickTarget(rb, m, z.dust)
+      if (rb.tx !== null) {
+        let d = Math.atan2(rb.ty - rb.y, rb.tx - rb.x) - rb.a
+        d = Math.atan2(Math.sin(d), Math.cos(d))
+        const maxTurn = 3.2 * turbo * dt
+        rb.a += Math.max(-maxTurn, Math.min(maxTurn, d))
+        rb.k = Math.max(0.5, Math.cos(d))
+      } else {
+        rb.k = 1
+        rb.turn -= dt
+        if (rb.turn <= 0) { rb.da = (Math.random() - 0.5) * 2; rb.turn = 0.5 + Math.random() * 2 }
+        rb.a += rb.da * dt
+      }
+      rb.x += Math.cos(rb.a) * m.v * turbo * rb.k * dt
+      rb.y += Math.sin(rb.a) * m.v * turbo * rb.k * dt
+      const pad = m.r * 0.6
+      if (rb.x < pad || rb.x > ZW - pad) { rb.a = Math.PI - rb.a; rb.x = Math.max(pad, Math.min(ZW - pad, rb.x)) }
+      if (rb.y < pad || rb.y > ZH - pad) { rb.a = -rb.a; rb.y = Math.max(pad, Math.min(ZH - pad, rb.y)) }
+      const got = this.sweepDust(z.dust, rb.x, rb.y, m.r, Math.min(1, m.pow * turbo), m.tank - b.load)
+      if (got > 0) { z.dirty = true; z.cleanDirty = true }
+      b.load += got
+      s.total += got
+    }
+  }
+
+  // Robots en mini-zonas que no están cargadas: limpian a un ritmo según su tamaño y velocidad
   workAway(dt) {
     const s = this.s
     const turbo = this.buffs.turbo ? 2 : 1
-    const area = this.W * this.H
+    const area = ZW * ZH
     s.bays.forEach((b) => {
-      if (b.model < 0 || b.zone === s.sector || b.zone == null) return
+      if (b.model < 0 || b.zone == null || this.zones.has(b.zone)) return
       const m = ROBOTS[b.model]
       if (b.load >= m.tank) return
       const c = this.zoneClean[b.zone] || 0
@@ -458,6 +506,17 @@ export class Engine {
     })
   }
 
+  // Vacía el depósito de la bahía i y cobra
+  sellBay(i, wx, wy) {
+    const b = this.s.bays[i]
+    if (b.load <= 0) return
+    const coins = b.load * this.price()
+    this.s.coins += coins
+    b.load = 0
+    b.wait = null
+    if (wx !== undefined) this.floats.push({ x: wx, y: wy - 30, t: 0, text: `+${Math.floor(coins)}` })
+  }
+
   // Robots llenos: tardan unos segundos en ir a la base, se vacían solos y vuelven
   returnFull(dt) {
     this.s.bays.forEach((b, i) => {
@@ -465,180 +524,61 @@ export class Engine {
       b.wait = (b.wait ?? RETURN_T) - dt
       if (b.wait <= 0) {
         const rb = this.robots.find((r) => r.bay === i)
-        this.sellBay(i, rb?.x, rb?.y)
+        if (rb) this.sellBay(i, zoneX(rb.zone) + rb.x, zoneY(rb.zone) + rb.y)
+        else this.sellBay(i)
       }
     })
   }
 
-  // Clic en el suelo: si es sobre un robot lleno, lo vacía
-  click(x, y) {
-    const rb = this.robotAt(x, y)
-    if (rb && this.s.bays[rb.bay].load > 0) this.collectRobot(rb)
-  }
-
-  // Polvo medio (0..1) en un círculo, muestreando unos pocos puntos
-  dustAround(x, y, r) {
-    const { cols, rows, dust } = this
-    let sum = 0, n = 0
-    for (const [ox, oy] of PROBE) {
-      const cx = Math.floor((x + ox * r) / CELL), cy = Math.floor((y + oy * r) / CELL)
-      if (cx < 0 || cy < 0 || cx >= cols || cy >= rows) continue
-      sum += dust[cy * cols + cx]
-      n++
-    }
-    return n ? sum / n : 0
-  }
-
-  // Elige hacia dónde ir: un sitio con mucho polvo, cerca, y lejos de los objetivos de los otros robots
-  pickTarget(rb, m) {
-    let best = null, bestScore = 0.015
-    for (let k = 0; k < 60; k++) {
-      // la mitad de las pruebas cerca del robot, el resto por toda la pantalla
-      const near = k < 30
-      const x = near ? rb.x + Math.cos(rb.a) * m.r * 3 + (Math.random() - 0.5) * m.r * 8 : Math.random() * this.W
-      const y = near ? rb.y + Math.sin(rb.a) * m.r * 3 + (Math.random() - 0.5) * m.r * 8 : Math.random() * this.H
-      if (x < 0 || y < 0 || x > this.W || y > this.H) continue
-      // mira un círculo pequeño para encontrar también las manchas estrechas que quedan entre pasadas
-      let score = this.dustAround(x, y, m.r * 0.4) / (1 + Math.hypot(x - rb.x, y - rb.y) / (m.r * 10))
-      // mejor lo que tiene delante: así gira menos y avanza más
-      score *= 0.55 + 0.45 * Math.cos(Math.atan2(y - rb.y, x - rb.x) - rb.a)
-      for (const o of this.robots) {
-        if (o !== rb && o.tx !== null && Math.hypot(o.tx - x, o.ty - y) < m.r * 2.5) score *= 0.3
+  // Clic en pantalla: si es sobre un robot con carga, lo cobras ya
+  click(sx, sy) {
+    const wx = this.s.px + sx - this.W / 2, wy = this.s.py + sy - this.H / 2
+    for (const rb of this.robots) {
+      const m = ROBOTS[this.s.bays[rb.bay].model]
+      const rx = zoneX(rb.zone) + rb.x, ry = zoneY(rb.zone) + rb.y
+      if (Math.hypot(wrapD(wx - rx, WORLD_W), wrapD(wy - ry, WORLD_H)) < m.r * 1.3 + 10 && this.s.bays[rb.bay].load > 0) {
+        this.sellBay(rb.bay, rx, ry)
+        return
       }
-      if (this.s.sector === START_ZONE && Math.hypot(x - this.station.x, y - this.station.y) < this.station.r) score *= 0.2
-      if (score > bestScore) { bestScore = score; best = [x, y] }
     }
-    if (best) [rb.tx, rb.ty] = best
-    else rb.tx = rb.ty = null
-    rb.retarget = 4 + Math.random() * 2
-  }
-
-  // Teclado: WASD o flechas mueven la herramienta
-  onKey(e, down) {
-    const k = { w: 'up', arrowup: 'up', s: 'down', arrowdown: 'down', a: 'left', arrowleft: 'left', d: 'right', arrowright: 'right' }[e.key.toLowerCase()]
-    if (!k) return
-    if (e.key.startsWith('Arrow')) e.preventDefault()
-    if (down) this.keys.add(k)
-    else this.keys.delete(k)
-  }
-
-  walk(dt) {
-    const K = this.keys
-    const m = this.mouse
-    const dx = (K.has('right') ? 1 : 0) - (K.has('left') ? 1 : 0)
-    const dy = (K.has('down') ? 1 : 0) - (K.has('up') ? 1 : 0)
-    m.moving = !!(dx || dy)
-    if (m.moving) {
-      // gira hacia donde camina
-      let d = Math.atan2(dy, dx) - m.a
-      d = Math.atan2(Math.sin(d), Math.cos(d))
-      m.a += Math.max(-14 * dt, Math.min(14 * dt, d))
-      const len = Math.hypot(dx, dy)
-      const v = this.vehicle().v * (this.buffs.turbo ? 1.5 : 1) * dt
-      m.walk += dt * 12
-      let x = m.x + (dx / len) * v, y = m.y + (dy / len) * v
-      // al salir por un borde pasas a la mini-zona de al lado (si está abierta)
-      const col = this.s.sector % MAP_W, row = Math.floor(this.s.sector / MAP_W)
-      const cross = (n, ok) => {
-        if (ok && this.s.unlocked.includes(n)) { this.goTo(n, true); return true }
-        if (this.lockCd <= 0) {
-          this.notices.push(ok ? 'Zona bloqueada: limpia el 75 % de una vecina para abrirla' : 'Fin del mapa')
-          this.lockCd = 2.5
-        }
-        return false
-      }
-      if (x < 0) { if (cross(this.s.sector - 1, col > 0)) x += this.W; else x = 0 }
-      else if (x > this.W) { if (cross(this.s.sector + 1, col < MAP_W - 1)) x -= this.W; else x = this.W }
-      if (y < 0) { if (cross(this.s.sector - MAP_W, row > 0)) y += this.H; else y = 0 }
-      else if (y > this.H) { if (cross(this.s.sector + MAP_W, row < MAP_H - 1)) y -= this.H; else y = this.H }
-      m.x = x
-      m.y = y
-    }
-    this.sweepPlayer()
   }
 
   update(dt) {
     const s = this.s
-    this.lockCd -= dt
     this.walk(dt)
-    // robots
+    this.manageTimer -= dt
+    if (this.manageTimer <= 0) { this.manageTimer = 1; this.manageZones() }
     this.zoneTimer -= dt
     if (this.zoneTimer <= 0) { this.zoneTimer = 0.5; this.assignZones() }
     this.syncRobots()
+    this.updateRobots(dt)
     this.workAway(dt)
     this.returnFull(dt)
-    for (const rb of this.robots) {
-      const b = s.bays[rb.bay]
-      const m = ROBOTS[b.model]
-      const turbo = this.buffs.turbo ? 2 : 1
-      const full = b.load >= m.tank
-      if (full) {
-        // lleno: en la zona de venta va solo a la plataforma; fuera de ella espera (o lo cobras con un clic)
-        if (s.sector !== START_ZONE) continue
-        const st = this.station
-        if (Math.hypot(rb.x - st.x, rb.y - st.y) < st.r * 0.6) { this.collectRobot(rb); continue }
-        rb.tx = st.x; rb.ty = st.y; rb.retarget = 1
-      } else {
-        rb.retarget -= dt
-        const arrived = rb.tx !== null && Math.hypot(rb.tx - rb.x, rb.ty - rb.y) < m.r * 0.3
-        if (rb.tx === null || arrived || rb.retarget <= 0 || this.dustAround(rb.tx, rb.ty, m.r * 0.4) < 0.02) this.pickTarget(rb, m)
-      }
-      if (rb.tx !== null) {
-        // gira poco a poco hacia el objetivo
-        let d = Math.atan2(rb.ty - rb.y, rb.tx - rb.x) - rb.a
-        d = Math.atan2(Math.sin(d), Math.cos(d))
-        const maxTurn = 3.2 * turbo * dt
-        rb.a += Math.max(-maxTurn, Math.min(maxTurn, d))
-        rb.k = Math.max(0.5, Math.cos(d)) // frena en las curvas cerradas para no dar vueltas alrededor
-      } else {
-        rb.k = 1
-        // zona ya limpia: paseo al azar
-        rb.turn -= dt
-        if (rb.turn <= 0) {
-          rb.da = (Math.random() - 0.5) * 2
-          rb.turn = 0.5 + Math.random() * 2
-        }
-        rb.a += rb.da * dt
-      }
-      rb.x += Math.cos(rb.a) * m.v * turbo * rb.k * dt
-      rb.y += Math.sin(rb.a) * m.v * turbo * rb.k * dt
-      const pad = m.r
-      if (rb.x < pad || rb.x > this.W - pad) { rb.a = Math.PI - rb.a; rb.x = Math.max(pad, Math.min(this.W - pad, rb.x)) }
-      if (rb.y < pad || rb.y > this.H - pad) { rb.a = -rb.a; rb.y = Math.max(pad, Math.min(this.H - pad, rb.y)) }
-      if (full) continue
-      const got = this.sweepAt(rb.x, rb.y, m.r, Math.min(1, m.pow * turbo), m.tank - b.load)
-      b.load += got
-      s.total += got
-    }
-    // punto de venta
     this.sell(dt)
     this.updateEvents(dt)
-    for (const q of this.sellParticles) q.t += dt / q.d
-    this.sellParticles = this.sellParticles.filter((q) => q.t < 1)
-    // recogida automática de robots
     const every = stats.autoEvery(s.lv.auto)
     if (every > 0) {
       this.autoTimer += dt
-      if (this.autoTimer >= every) {
-        this.autoTimer = 0
-        s.bays.forEach((_, i) => this.sellBay(i))
-      }
+      if (this.autoTimer >= every) { this.autoTimer = 0; s.bays.forEach((_, i) => this.sellBay(i)) }
     }
-    // % de superficie limpia (se recalcula 4 veces por segundo)
-    this.cleanTimer = (this.cleanTimer || 0) - dt
+    // % limpio de las mini-zonas cargadas; al 95 % se terminan de limpiar solas
+    this.cleanTimer -= dt
     if (this.cleanTimer <= 0) {
-      this.cleanTimer = 0.25
-      this.clean = average(this.dust)
-      // al 95 % la mini-zona se termina de limpiar sola
-      if (this.clean >= DONE_AT && this.clean < 1) {
-        this.dust.fill(0)
-        this.clean = 1
-        this.floats.push({ x: this.W / 2, y: this.H / 2, t: 0, text: '¡100 %!' })
+      this.cleanTimer = 0.3
+      for (const [i, z] of this.zones) {
+        if (!z.cleanDirty) continue
+        z.cleanDirty = false
+        let c = average(z.dust)
+        if (c >= DONE_AT && c < 1) {
+          z.dust.fill(0)
+          z.dirty = true
+          c = 1
+          this.floats.push({ x: zoneX(i) + ZW / 2, y: zoneY(i) + ZH / 2, t: 0, text: '¡100 %!' })
+        }
+        this.zoneClean[i] = c
       }
-      this.zoneClean[this.s.sector] = this.clean
     }
-    this.fade = Math.max(0, this.fade - dt * 3)
-    this.fullFlash = Math.max(0, this.fullFlash - dt * 0.8)
+    this.clean = this.zoneClean[zoneAt(s.px, s.py)]
     this.shake = Math.max(0, this.shake - dt * 3)
     for (const p of this.particles) p.t += dt / p.d
     this.particles = this.particles.filter((p) => p.t < 1)
@@ -647,27 +587,59 @@ export class Engine {
   }
 
   // ---------- dibujo ----------
-  drawDust() {
-    const P = moon(this.s.moon)
-    this.layer.draw(this.c.dust.getContext("2d"), this.dust, P.dust, this.W, this.H, CELL, P.floorRgb)
+  // Posición en pantalla de un punto del mundo (el barrendero siempre está en el centro)
+  toScreen(x, y) {
+    return [this.W / 2 + wrapD(x - this.s.px, WORLD_W), this.H / 2 + wrapD(y - this.s.py, WORLD_H)]
   }
 
-  // Posición del bidón: es la mochila del barrendero
-  canisterPos() {
-    const m = this.mouse
-    return { x: m.x - Math.cos(m.a) * (BODY_R + 1), y: m.y - Math.sin(m.a) * (BODY_R + 1) }
+  onScreen(sx, sy, m = 200) {
+    return sx > -m && sy > -m && sx < this.W + m && sy < this.H + m
   }
 
-  // Etiqueta con lo que llevas en el bidón (debajo del barrendero) y aviso si está lleno
+  drawTile(g, t, P) {
+    const z = this.zone(t.i)
+    if (!z.floor) {
+      z.floor = document.createElement('canvas')
+      z.floor.width = ZW
+      z.floor.height = ZH
+      renderRock(z.floor.getContext('2d'), ZW, ZH, P, t.i * 977 + this.s.moon * 31 + 1)
+    }
+    if (!z.small) {
+      z.small = document.createElement('canvas')
+      z.small.width = COLS
+      z.small.height = ROWS
+      z.img = z.small.getContext('2d').createImageData(COLS, ROWS)
+      z.dirty = true
+    }
+    if (z.dirty) {
+      const d = z.img.data
+      const [cr, cg, cb] = P.dust
+      for (let i = 0, k = 0; i < z.dust.length; i++, k += 4) {
+        d[k] = cr; d[k + 1] = cg; d[k + 2] = cb
+        d[k + 3] = Math.min(1, z.dust[i]) * 255
+      }
+      z.small.getContext('2d').putImageData(z.img, 0, 0)
+      z.dirty = false
+    }
+    g.drawImage(z.floor, t.sx, t.sy)
+    g.imageSmoothingEnabled = true
+    g.drawImage(z.small, t.sx, t.sy, ZW, ZH)
+    // borde de la mini-zona, muy suave
+    g.strokeStyle = 'rgba(15,23,42,0.12)'
+    g.lineWidth = 2
+    g.setLineDash([10, 14])
+    g.strokeRect(t.sx, t.sy, ZW, ZH)
+    g.setLineDash([])
+  }
+
+  // Etiqueta con lo que llevas en el bidón y aviso si está lleno
   drawCanister(g) {
     const s = this.s
-    const m = this.mouse
     const cap = Math.floor(this.capacity())
     const full = s.bucket >= cap
     const rr = (px, py, pw, ph, rad) => { g.beginPath(); g.roundRect(px, py, pw, ph, rad) }
-    const x = m.x + Math.sin(performance.now() / 22) * 3 * this.shake
-    const y = m.y + BODY_R + 26
-    g.save()
+    const x = this.W / 2 + Math.sin(performance.now() / 22) * 3 * this.shake
+    const y = this.H / 2 + BODY_R + 26
     g.font = '600 12px Fredoka, system-ui'
     g.textAlign = 'center'
     const label = `${Math.floor(s.bucket)} / ${cap} kg`
@@ -679,79 +651,95 @@ export class Engine {
     if (full) {
       const a = 0.65 + 0.35 * Math.sin(performance.now() / 150)
       g.font = '600 13px Fredoka, system-ui'
-      const msg = this.s.sector === START_ZONE ? 'Llévalo a la plataforma' : 'Ve a vender (tecla E)'
+      const msg = 'Bidón lleno: vuelve a la base'
       const mw = g.measureText(msg).width + 16
       g.fillStyle = `rgba(220,38,38,${a})`
-      rr(x - mw / 2, m.y - BODY_R - 44, mw, 20, 10); g.fill()
+      rr(x - mw / 2, this.H / 2 - BODY_R - 44, mw, 20, 10); g.fill()
       g.fillStyle = '#fff'
-      g.fillText(msg, x, m.y - BODY_R - 30)
+      g.fillText(msg, x, this.H / 2 - BODY_R - 30)
     }
-    g.restore()
   }
 
-  // Vehículo, herramienta y barrendero
-  drawPlayerAll(g) {
-    const m = this.mouse
-    if (!this.tip) return
-    const t = performance.now() / 1000
-    const veh = this.vehicle()
-    const r = this.toolRadius()
-    const id = tool(this.s.lv.size).id
-    drawVehicle(g, veh.id, m.x, m.y, m.a, t)
-    // la herramienta se gira para que el mango apunte al barrendero
-    const toBody = Math.atan2(m.y - this.tip.y, m.x - this.tip.x)
-    drawTool(g, id, this.tip.x, this.tip.y, r, toBody - HANDLE, this.room() <= 0, t)
-    const k = (BODY_R + 5) / Math.max(1, Math.hypot(this.tip.x - m.x, this.tip.y - m.y))
-    const hands = { x: m.x + (this.tip.x - m.x) * k, y: m.y + (this.tip.y - m.y) * k }
-    drawPlayer(g, m.x, m.y, m.a, m.walk, !!veh.w, hands, this.s.bucket / this.capacity())
+  // Flecha alrededor del barrendero que apunta a la base (si no se ve)
+  drawCompass(g) {
+    const dx = wrapD(BASE.x - this.s.px, WORLD_W), dy = wrapD(BASE.y - this.s.py, WORLD_H)
+    if (Math.abs(dx) < this.W / 2 - 60 && Math.abs(dy) < this.H / 2 - 60) return
+    const a = Math.atan2(dy, dx)
+    const R = 120
+    const x = this.W / 2 + Math.cos(a) * R, y = this.H / 2 + Math.sin(a) * R
+    g.save()
+    g.translate(x, y)
+    g.rotate(a)
+    g.fillStyle = 'rgba(14,165,233,0.95)'
+    g.strokeStyle = '#0f172a'; g.lineWidth = 2
+    g.beginPath(); g.moveTo(14, 0); g.lineTo(-8, -10); g.lineTo(-3, 0); g.lineTo(-8, 10); g.closePath(); g.fill(); g.stroke()
+    g.restore()
+    const m = Math.round(Math.hypot(dx, dy) / 20)
+    g.font = '600 12px Fredoka, system-ui'
+    g.textAlign = 'center'
+    const label = `Base ${m} m`
+    const tx = this.W / 2 + Math.cos(a) * (R + 30), ty = this.H / 2 + Math.sin(a) * (R + 26)
+    const w = g.measureText(label).width + 12
+    g.fillStyle = 'rgba(15,23,42,0.85)'
+    g.beginPath(); g.roundRect(tx - w / 2, ty - 10, w, 20, 10); g.fill()
+    g.fillStyle = '#7dd3fc'
+    g.fillText(label, tx, ty + 4)
   }
 
   draw() {
-    this.drawDust()
     const g = this.c.ov.getContext('2d')
-    g.clearRect(0, 0, this.W, this.H)
+    const P = moon(this.s.moon)
     const t = performance.now() / 1000
-    if (this.s.sector === START_ZONE) {
-      const st = this.station
-      const prog = this.sellStart > 0 ? 1 - this.s.bucket / this.sellStart : 0
-      drawStation(g, st.x, st.y, st.r, t, this.selling, prog)
-      g.fillStyle = `rgba(${moon(this.s.moon).dust.join(',')},0.95)`
-      for (const q of this.sellParticles) {
-        const k = q.t * q.t
-        g.beginPath()
-        g.arc(q.x0 + (st.x - q.x0) * k, q.y0 + (st.y - q.y0) * k - Math.sin(q.t * Math.PI) * 25, q.s * (1 - q.t * 0.5), 0, 7)
-        g.fill()
-      }
+    g.fillStyle = '#000'
+    g.fillRect(0, 0, this.W, this.H)
+    for (const tile of this.visibleTiles()) this.drawTile(g, tile, P)
+    // base
+    const [bx, by] = this.toScreen(BASE.x, BASE.y)
+    if (this.onScreen(bx, by, BASE.r * 3)) drawBase(g, bx, by, BASE.r, t, this.inBase)
+    // regalo
+    if (this.event) {
+      const [ex, ey] = this.toScreen(zoneX(this.event.zone) + this.event.x, zoneY(this.event.zone) + this.event.y)
+      if (this.onScreen(ex, ey)) drawGift(g, ex, ey, t, this.event.ttl)
     }
-    if (this.event && this.event.zone === this.s.sector) drawGift(g, this.event.x, this.event.y, t, this.event.ttl)
+    // robots
     for (const rb of this.robots) {
       const b = this.s.bays[rb.bay]
       const m = ROBOTS[b.model]
-      drawRobot(g, m.id, rb.x, rb.y, m.r, rb.a, t, b.load, m.tank)
+      const [sx, sy] = this.toScreen(zoneX(rb.zone) + rb.x, zoneY(rb.zone) + rb.y)
+      if (this.onScreen(sx, sy, m.r * 2)) drawRobot(g, m.id, sx, sy, m.r, rb.a, t, b.load, m.tank)
     }
-    // partículas volando al bidón
-    const b = this.canisterPos()
-    g.fillStyle = `rgba(${moon(this.s.moon).dust.join(',')},0.95)`
-    for (const p of this.particles) {
-      const t = p.t * p.t
-      const x = p.x0 + (b.x - p.x0) * t + Math.sin(p.t * Math.PI) * p.arc * 0.3
-      const y = p.y0 + (b.y - p.y0) * t - Math.sin(p.t * Math.PI) * 18
-      g.beginPath(); g.arc(x, y, p.s * (1 - p.t * 0.6), 0, 7); g.fill()
+    // barrendero, vehículo y herramienta
+    const cx = this.W / 2, cy = this.H / 2
+    const p = this.pl
+    const veh = this.vehicle()
+    if (this.tip) {
+      drawVehicle(g, veh.id, cx, cy, p.a, t)
+      const [tx, ty] = this.toScreen(this.tip.x, this.tip.y)
+      drawTool(g, tool(this.s.lv.size).id, tx, ty, this.toolRadius(), Math.atan2(cy - ty, cx - tx) - HANDLE, this.room() <= 0, t)
+      const k = (BODY_R + 5) / Math.max(1, Math.hypot(tx - cx, ty - cy))
+      drawPlayer(g, cx, cy, p.a, p.walk, !!veh.w, { x: cx + (tx - cx) * k, y: cy + (ty - cy) * k }, this.s.bucket / this.capacity())
     }
-    this.drawPlayerAll(g)
-    if (this.fade > 0) {
-      g.fillStyle = `rgba(15,23,42,${this.fade * 0.8})`
-      g.fillRect(0, 0, this.W, this.H)
+    // partículas volando a la mochila
+    const bpx = cx - Math.cos(p.a) * (BODY_R + 1), bpy = cy - Math.sin(p.a) * (BODY_R + 1)
+    g.fillStyle = `rgba(${P.dust.join(',')},0.95)`
+    for (const q of this.particles) {
+      const [x0, y0] = this.toScreen(q.x0, q.y0)
+      const k = q.t * q.t
+      g.beginPath()
+      g.arc(x0 + (bpx - x0) * k + Math.sin(q.t * Math.PI) * q.arc * 0.3, y0 + (bpy - y0) * k - Math.sin(q.t * Math.PI) * 14, q.s * (1 - q.t * 0.6), 0, 7)
+      g.fill()
     }
     this.drawCanister(g)
+    this.drawCompass(g)
     for (const f of this.floats) {
+      const [fx, fy] = this.toScreen(f.x, f.y)
       g.font = '700 22px Fredoka, system-ui'
       g.textAlign = 'center'
       g.lineWidth = 4
       g.strokeStyle = `rgba(15,23,42,${0.8 * (1 - f.t / 1.4)})`
       g.fillStyle = `rgba(74,222,128,${1 - f.t / 1.4})`
-      g.strokeText(f.text, f.x, f.y - f.t * 40)
-      g.fillText(f.text, f.x, f.y - f.t * 40)
+      g.strokeText(f.text, fx, fy - f.t * 40)
+      g.fillText(f.text, fx, fy - f.t * 40)
     }
   }
 

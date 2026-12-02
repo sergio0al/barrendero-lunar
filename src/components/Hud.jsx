@@ -1,7 +1,7 @@
 import { fmt, goal } from '../game/config'
 import { moon } from '../game/moons'
 import { kindById } from '../game/events'
-import { Cart, Coin, Drop, Moon, Target, UpgradeIcon } from './Icons'
+import { Coin, Moon, Target } from './Icons'
 
 // Estilos compartidos: paneles de cristal oscuro y botones planos.
 export const panel = 'bg-slate-900/80 backdrop-blur-md ring-1 ring-white/10 rounded-2xl shadow-lg shadow-black/30'
@@ -16,7 +16,7 @@ export function Key({ k }) {
   )
 }
 
-export default function Hud({ snap, onShop, onTools, onRobots, onVehicles, onSell }) {
+export default function Hud({ snap }) {
   const g = goal(snap.goal)
   const m = moon(snap.moon)
   const prevTarget = snap.goal > 0 ? goal(snap.goal - 1).target : 0
@@ -30,38 +30,8 @@ export default function Hud({ snap, onShop, onTools, onRobots, onVehicles, onSel
           <Coin className="size-7 text-amber-300" />
           <span className="text-3xl font-bold tabular-nums">{fmt(snap.coins)}</span>
         </div>
-        <div className="flex flex-col gap-2 items-stretch">
-          <button
-            onClick={onShop}
-            className={`${btn} pointer-events-auto bg-amber-400 hover:bg-amber-300 text-slate-900 px-4 py-2 text-lg shadow-lg shadow-amber-900/30`}
-          >
-            <Cart className="size-5" /> Tienda <Key k="P" />
-          </button>
-          <button
-            onClick={onTools}
-            className={`${btn} pointer-events-auto bg-violet-500 hover:bg-violet-400 text-white px-4 py-2 text-lg shadow-lg shadow-violet-900/30`}
-          >
-            <UpgradeIcon.size className="size-5" /> Herramientas <Key k="H" />
-          </button>
-          <button
-            onClick={onRobots}
-            className={`${btn} pointer-events-auto bg-teal-500 hover:bg-teal-400 text-white px-4 py-2 text-lg shadow-lg shadow-teal-900/30`}
-          >
-            <UpgradeIcon.robot className="size-5" /> Robots <Key k="R" />
-          </button>
-          <button
-            onClick={onVehicles}
-            className={`${btn} pointer-events-auto bg-rose-500 hover:bg-rose-400 text-white px-4 py-2 text-lg shadow-lg shadow-rose-900/30`}
-          >
-            <span className="text-lg leading-none">🛵</span> Vehículos <Key k="V" />
-          </button>
-          <button
-            onClick={onSell}
-            title="Ir a la primera casilla: ponte con WASD sobre la plataforma para vender"
-            className={`${btn} pointer-events-auto bg-sky-500 hover:bg-sky-400 text-white px-4 py-2 text-lg shadow-lg shadow-sky-900/30`}
-          >
-            <Drop className="size-5" /> Ir a vender <Key k="E" />
-          </button>
+        <div className={`${panel} px-3 py-2 text-sm font-semibold text-slate-300 leading-snug`}>
+          Mueve con <b className="text-white">WASD</b>. Para vender y comprar, entra caminando en la <b className="text-sky-300">base</b> (sigue la flecha azul).
         </div>
       </div>
 

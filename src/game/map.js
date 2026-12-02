@@ -6,7 +6,18 @@ export const MAP_W = BIG * SUB
 export const MAP_H = BIG * SUB
 export const ZONES = MAP_W * MAP_H
 export const START_ZONE = Math.floor(ZONES / 2) // la del centro
-export const UNLOCK_AT = 0.75 // al limpiar este % se abren las mini-zonas vecinas
+// Tamaño fijo de cada mini-zona en el mundo (px). El mundo da la vuelta: no hay bordes.
+export const ZW = 1600
+export const ZH = 1000
+export const WORLD_W = MAP_W * ZW
+export const WORLD_H = MAP_H * ZH
+export const mod = (a, n) => ((a % n) + n) % n
+// Diferencia más corta entre dos coordenadas en un mundo que da la vuelta
+export const wrapD = (d, n) => mod(d + n / 2, n) - n / 2
+// Mini-zona que contiene el punto (x, y) del mundo
+export const zoneAt = (x, y) => mod(Math.floor(y / ZH), MAP_H) * MAP_W + mod(Math.floor(x / ZW), MAP_W)
+// Centro de la base lunar (en la mini-zona central)
+export const BASE = { x: (START_ZONE % MAP_W) * ZW + ZW / 2, y: Math.floor(START_ZONE / MAP_W) * ZH + ZH / 2, r: 95 }
 export const DONE_AT = 0.95 // al llegar aquí la mini-zona se limpia sola al 100 %
 export const zoneReward = (nDone) => Math.round(20 * 1.9 ** (nDone / SUB ** 2))
 
@@ -18,14 +29,22 @@ export function bigZone(z) {
   return out
 }
 
+// Vecinas de una mini-zona (el mapa da la vuelta)
 export function neighbors(i) {
   const x = i % MAP_W, y = Math.floor(i / MAP_W)
-  const out = []
-  if (x > 0) out.push(i - 1)
-  if (x < MAP_W - 1) out.push(i + 1)
-  if (y > 0) out.push(i - MAP_W)
-  if (y < MAP_H - 1) out.push(i + MAP_W)
-  return out
+  return [
+    y * MAP_W + mod(x - 1, MAP_W),
+    y * MAP_W + mod(x + 1, MAP_W),
+    mod(y - 1, MAP_H) * MAP_W + x,
+    mod(y + 1, MAP_H) * MAP_W + x,
+  ]
+}
+
+// Distancia (en mini-zonas) entre dos mini-zonas, dando la vuelta
+export function zoneDist(a, b) {
+  const dx = Math.abs(wrapD((a % MAP_W) - (b % MAP_W), MAP_W))
+  const dy = Math.abs(wrapD(Math.floor(a / MAP_W) - Math.floor(b / MAP_W), MAP_H))
+  return dx + dy
 }
 
 // --- Guardado compacto del polvo: 8 niveles + compresión por tramos (RLE) ---

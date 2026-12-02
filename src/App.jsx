@@ -6,30 +6,39 @@ import ToolShop from './components/ToolShop'
 import Minimap from './components/Minimap'
 import Garage from './components/Garage'
 import Vehicles from './components/Vehicles'
+import BaseMenu from './components/BaseMenu'
 import { VEHICLES } from './game/vehicles'
 import { ROBOTS, robotCost } from './game/robots'
-import { DONE_AT, START_ZONE, UNLOCK_AT, ZONES, neighbors, zoneReward } from './game/map'
+import { DONE_AT, START_ZONE, ZONES, zoneReward } from './game/map'
 import { moon } from './game/moons'
 import { UPGRADES, cost, fmt, goal, newState } from './game/config'
+import { SPAWN } from './game/engine'
 
-const SAVE_KEY = 'barrendero_v2' // v2: partida nueva con las herramientas
+const SAVE_KEY = 'barrendero_v2'
+const MAP_V = 4 // versión del mapa: si cambia, el mapa empieza de nuevo (se conservan dinero y mejoras)
+
+const fresh = () => ({ ...newState(), mapV: MAP_V, px: SPAWN.x, py: SPAWN.y })
 
 function load() {
   try {
     const saved = JSON.parse(localStorage.getItem(SAVE_KEY))
     if (saved) {
-      const base = newState()
+      const base = fresh()
       const st = { ...base, ...saved, lv: { ...base.lv, ...saved.lv } }
       for (const u of UPGRADES) if (u.max !== undefined) st.lv[u.id] = Math.min(st.lv[u.id], u.max)
-      // partida del mapa antiguo (25 zonas): se conserva el dinero y las mejoras, el mapa empieza de nuevo
-      if (st.zones !== ZONES) Object.assign(st, { zones: ZONES, sector: START_ZONE, unlocked: [START_ZONE], done: [] })
+      if (st.mapV !== MAP_V) {
+        Object.assign(st, { mapV: MAP_V, sector: START_ZONE, done: [], px: SPAWN.x, py: SPAWN.y })
+        for (const b of st.bays) { b.zone = null; b.wait = null }
+      }
       return st
     }
   } catch {
     /* partida corrupta: empezamos de cero */
   }
-  return { ...newState(), zones: ZONES }
+  return fresh()
 }
+
+const MOVE_KEYS = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'])
 
 export default function App() {
   // El estado vive en un ref (el motor lo muta 60 veces/s);
@@ -37,24 +46,49 @@ export default function App() {
   const store = useRef(null)
   if (store.current === null) store.current = load()
   const engineRef = useRef(null)
-  const [snap, setSnap] = useState(() => ({ ...store.current, clean: 0, zoneClean: [], event: null, buffs: {} }))
+  const [snap, setSnap] = useState(() => ({ ...store.current, clean: 0, zoneClean: [], event: null, buffs: {}, cap: 0, sold: 0 }))
+  // null = jugando · 'base' = menú de la base · 'upgrades' | 'tools' | 'robots' | 'vehicles' = módulo de la base
   const [shop, setShop] = useState(null)
+  const shopRef = useRef(null)
   const [toast, setToast] = useState(null)
 
-  const refresh = () =>
+  const refresh = () => {
+    const e = engineRef.current
     setSnap({
       ...store.current,
       lv: { ...store.current.lv },
       bays: store.current.bays.map((b) => ({ ...b })),
-      clean: engineRef.current?.clean ?? 0,
-      zoneClean: [...(engineRef.current?.zoneClean ?? [])],
-      event: engineRef.current?.event ? { ...engineRef.current.event } : null,
-      buffs: { ...(engineRef.current?.buffs ?? {}) },
+      clean: e?.clean ?? 0,
+      zoneClean: [...(e?.zoneClean ?? [])],
+      event: e?.event ? { ...e.event } : null,
+      buffs: { ...(e?.buffs ?? {}) },
+      cap: e?.capacity() ?? 0,
+      sold: e?.soldNow ?? 0,
     })
+  }
+
+  // con cualquier menú abierto el barrendero no se mueve y el bidón se descarga en la base
+  useEffect(() => {
+    shopRef.current = shop
+    const e = engineRef.current
+    if (e) {
+      e.paused = shop !== null
+      e.menuOpen = shop !== null
+    }
+  }, [shop])
 
   useEffect(() => {
     const ui = setInterval(() => {
       const s = store.current
+      const e = engineRef.current
+      // al entrar caminando en la base se abre su menú
+      if (e?.baseEntered) {
+        e.baseEntered = false
+        if (shopRef.current === null) {
+          e.soldNow = 0
+          setShop('base')
+        }
+      }
       // ¿objetivo cumplido?
       const g = goal(s.goal)
       if (s.total >= g.target) {
@@ -62,16 +96,10 @@ export default function App() {
         s.goal++
         setToast({ text: `¡Objetivo cumplido! +${fmt(g.reward)} monedas`, id: Date.now() })
       }
-      // mini-zonas (también las que limpian los robots sin ti): abrir vecinas y premiar las terminadas
-      const zcAll = engineRef.current?.zoneClean ?? []
-      let opened = false
-      for (const z of [...s.unlocked]) {
-        if ((zcAll[z] ?? 0) < UNLOCK_AT) continue
-        for (const n of neighbors(z)) if (!s.unlocked.includes(n)) { s.unlocked.push(n); opened = true }
-      }
-      if (opened) setToast({ text: '¡Nuevas mini-zonas en el mapa!', id: Date.now() })
-      const fin = s.unlocked.find((z) => (zcAll[z] ?? 0) >= DONE_AT && !s.done.includes(z))
-      if (fin !== undefined) {
+      // mini-zonas terminadas (por ti o por tus robots)
+      const zc = e?.zoneClean ?? []
+      const fin = zc.findIndex((c, i) => c >= DONE_AT && !s.done.includes(i))
+      if (fin >= 0) {
         const reward = zoneReward(s.done.length) * moon(s.moon).mult
         s.done.push(fin)
         s.coins += reward
@@ -79,16 +107,13 @@ export default function App() {
         // ¿luna entera limpia? → siguiente luna, de otro color y con polvo más valioso
         if (s.done.length >= ZONES) {
           s.moon++
-          s.sector = START_ZONE
-          s.unlocked = [START_ZONE]
           s.done = []
-          engineRef.current?.newMoon()
+          e?.newMoon()
           const m = moon(s.moon)
           setToast({ text: `¡Luna completada! Ahora: ${m.name} · polvo ×${fmt(m.mult)}`, id: Date.now() })
         }
       }
-      // avisos del motor (regalos, mejoras que se acaban...)
-      const n = engineRef.current?.notices
+      const n = e?.notices
       if (n?.length) setToast({ text: n.splice(0).pop(), id: Date.now() })
       refresh()
     }, 100)
@@ -117,12 +142,10 @@ export default function App() {
   useEffect(() => {
     const onKey = (e) => {
       const k = e.key.toLowerCase()
-      if (k === 'p') setShop((v) => (v === 'upgrades' ? null : 'upgrades'))
-      else if (k === 'h') setShop((v) => (v === 'tools' ? null : 'tools'))
-      else if (k === 'r') setShop((v) => (v === 'robots' ? null : 'robots'))
-      else if (k === 'v') setShop((v) => (v === 'vehicles' ? null : 'vehicles'))
-      else if (k === 'escape') setShop(null)
-      else if (k === 'e') goSell()
+      const cur = shopRef.current
+      if (k === 'escape') setShop(cur && cur !== 'base' ? 'base' : null)
+      // en el menú principal de la base, moverte te saca de ella
+      else if (cur === 'base' && MOVE_KEYS.has(k)) setShop(null)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -138,7 +161,6 @@ export default function App() {
     refresh()
   }
 
-  // Comprar el siguiente vehículo
   const buyVehicle = () => {
     const s = store.current
     const next = (s.lv.veh || 0) + 1
@@ -149,13 +171,7 @@ export default function App() {
     refresh()
   }
 
-  // Ir a la primera casilla, donde está el punto de venta
-  const goSell = () => {
-    engineRef.current?.goTo(START_ZONE)
-    refresh()
-  }
-
-  // Garaje: aporta todo lo que puedas al siguiente robot de la bahía i
+  // Hangar: aporta todo lo que puedas al siguiente robot de la bahía i
   const payBay = (i) => {
     const s = store.current
     const bay = s.bays[i]
@@ -176,36 +192,36 @@ export default function App() {
 
   const reset = () => {
     if (!confirm('¿Borrar toda la partida?')) return
-    store.current = { ...newState(), zones: ZONES }
+    store.current = fresh()
     localStorage.removeItem(SAVE_KEY)
     engineRef.current?.reset()
     setShop(null)
   }
 
+  const back = () => setShop('base')
+
   return (
     <div className="relative h-full flex bg-black">
       <GameCanvas store={store} engineRef={engineRef} />
-      <Hud
-        snap={snap}
-        onShop={() => setShop('upgrades')}
-        onTools={() => setShop('tools')}
-        onRobots={() => setShop('robots')}
-        onVehicles={() => setShop('vehicles')}
-        onSell={goSell}
-      />
-      <Minimap snap={snap} onGo={(i) => { engineRef.current?.goTo(i); refresh() }} />
+      {shop === null && (
+        <>
+          <Hud snap={snap} />
+          <Minimap snap={snap} />
+        </>
+      )}
       {toast && (
         <div
           key={toast.id}
-          className="pointer-events-none absolute top-24 left-1/2 -translate-x-1/2 z-10 font-game rounded-full bg-emerald-500 px-5 py-2 text-lg font-semibold text-white shadow-lg shadow-black/30"
+          className="pointer-events-none absolute top-24 left-1/2 -translate-x-1/2 z-30 font-game rounded-full bg-emerald-500 px-5 py-2 text-lg font-semibold text-white shadow-lg shadow-black/30"
         >
           {toast.text}
         </div>
       )}
-      {shop === 'upgrades' && <Shop snap={snap} onBuy={buy} onClose={() => setShop(null)} onReset={reset} />}
-      {shop === 'robots' && <Garage snap={snap} onPay={payBay} onClose={() => setShop(null)} />}
-      {shop === 'vehicles' && <Vehicles snap={snap} onBuy={buyVehicle} onClose={() => setShop(null)} />}
-      {shop === 'tools' && <ToolShop snap={snap} onBuy={buy} onClose={() => setShop(null)} />}
+      {shop !== null && <BaseMenu snap={snap} onOpen={setShop} onClose={() => setShop(null)} />}
+      {shop === 'upgrades' && <Shop snap={snap} onBuy={buy} onClose={back} onReset={reset} />}
+      {shop === 'robots' && <Garage snap={snap} onPay={payBay} onClose={back} />}
+      {shop === 'vehicles' && <Vehicles snap={snap} onBuy={buyVehicle} onClose={back} />}
+      {shop === 'tools' && <ToolShop snap={snap} onBuy={buy} onClose={back} />}
     </div>
   )
 }
