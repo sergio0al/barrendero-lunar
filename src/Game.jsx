@@ -78,6 +78,7 @@ export default function Game({ slot, onExit }) {
       caves: [...(store.current.caves ?? [])],
       ach: [...(store.current.ach ?? [])],
       bosses: [...(store.current.bosses ?? [])],
+      stats: { ...(store.current.stats ?? {}) },
     })
   }
 
@@ -111,6 +112,7 @@ export default function Game({ slot, onExit }) {
         const reward = zoneReward(s.done.length) * moon(s.moon).mult
         s.done.push(fin)
         s.coins += reward
+        ;(s.stats ||= {}).zones = (s.stats.zones || 0) + 1
         setToast({ text: `${fin === s.sector ? '¡Mini-zona limpia!' : '¡Tus robots han limpiado una mini-zona!'} +${fmt(reward)} monedas`, id: Date.now() })
         // ¿luna entera limpia? → siguiente luna, de otro color y con polvo más valioso
         if (s.done.length >= ZONES) {

@@ -2,7 +2,7 @@
 
 Juego incremental hecho con React + Tailwind (Vite). Manejas a un astronauta barrendero (vista desde arriba) con **WASD** o las flechas. La cámara te sigue y la Luna es un mundo continuo que da la vuelta: no hay bordes. Barre el polvo gris con la herramienta que llevas en las manos y vuelve a la base para venderlo y comprar mejoras.
 
-- **Base lunar**: en el centro del mapa (sigue la flecha azul). Al entrar caminando apareces dentro, con la misma vista desde arriba. Cada sala tiene una plataforma: písala para abrir su tienda. Fuera de la base no se puede comprar.
+- **Base lunar**: en el centro del mapa (sigue la flecha azul). Al entrar caminando apareces dentro, con la misma vista desde arriba. Entre sala y sala hay una puerta automática de nave que se abre al acercarte, y las salas están vacías. La cámara no baja más allá del borde de la base. Cada sala tiene una plataforma: písala para abrir su tienda. Fuera de la base no se puede comprar.
   - **Laboratorio** (mejoras), **Taller** (herramientas), **Armería** (armas), **Garaje** (vehículos) y **Hangar de robots**.
   - **Tolva**: quédate encima para descargar el polvo del bidón y cobrar. **Enfermería**: recupera vida.
   - **Hangar secreto**: con las 8 piezas perdidas construyes la **Supernave estelar**, el vehículo más potente (y con escudo contra los aliens).
@@ -13,7 +13,7 @@ Juego incremental hecho con React + Tailwind (Vite). Manejas a un astronauta bar
 - **Cuevas ocultas**: 4 cuevas cuya boca está bajo el polvo (salen en el mapa con ?). Encima de la boca, pulsa **E**. Solo se entra con una nave con luz (Aerodeslizador, Nave personal o Supernave): dentro está oscuro y solo ves una esfera de luz. Son largas, con túneles, salas, cofres con dinero y enemigos.
 - **Jefes**: al fondo de cada cueva hay una arena grande con un jefe distinto (Reina Larva, Golem de Cristal, Ojo Abisal y Rey Alien), cada uno con sus ataques. Por debajo de la mitad de vida se enfurecen. Cada jefe derrotado suelta una de las 4 piezas de la **Supernave estelar**: ve a recogerla.
 - **Cristales lunares**: aparecen cerca y dan monedas al recogerlos.
-- **Logros** (tecla **L**): 26 logros, cada uno con un premio en monedas.
+- **Logros y estadísticas** (tecla **L**): 26 logros, cada uno con un premio en monedas, y una pestaña de estadísticas con el diario de la partida.
 - **Menú de administrador** (tecla **º** o **F2**): dinero, modo dios, velocidad, equipo, teletransporte a la base, cuevas y jefes, generar enemigos, descubrir cuevas, piezas, limpiar sectores, logros y reinicio. Para hacer pruebas.
 - **Menú de inicio** con 3 partidas guardadas (continuar, nueva y borrar) y ajustes (todavía sin efecto). En partida, **Esc** abre la pausa para guardar y volver al menú.
 - Todo se guarda en el navegador (localStorage).

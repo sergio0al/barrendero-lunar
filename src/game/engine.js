@@ -6,7 +6,7 @@ import { moon } from './moons'
 import { renderRock } from './surface'
 import { drawBase } from './station'
 import { SUPER, brushOffset, drawVehicle, vehicle } from './vehicles'
-import { ENTRY, ROOMS, canWalk, drawInteriorDynamic, isExit, padAt, renderInterior } from './interior'
+import { ENTRY, IH, ROOMS, canWalk, drawInteriorDynamic, isExit, padAt, renderInterior } from './interior'
 import { ENEMIES, MAX_HP, drawBullet, drawChest, drawCrystal, drawEnemy, drawOrb, drawWeapon, makeEnemy, weapon } from './aliens'
 import { BOSSES, BOSS_DMG, CONTACT_DMG, drawBoss, makeBoss, updateBoss } from './bosses'
 import { drawPart } from './parts'
@@ -1168,6 +1168,7 @@ export class Engine {
 
   update(dt) {
     const s = this.s
+    this.stat('time', dt) // tiempo jugado (estadísticas)
     this.walk(dt)
     this.updateShards(dt)
     if (s.scene === 'moon') this.checkCaves()
@@ -1507,7 +1508,11 @@ export class Engine {
 
   drawInteriorScene(g, t) {
     if (!this.interior) this.interior = renderInterior()
-    const ox = this.W / 2 - this.s.ix, oy = this.H / 2 - this.s.iy
+    // la cámara sigue al barrendero, pero no baja más allá del borde de abajo de la base:
+    // al salir por el pasillo él sigue bajando por la pantalla y no se ve el negro de debajo
+    const camY = Math.min(this.s.iy, Math.max(this.H / 2, IH - this.H / 2))
+    const heroDy = this.s.iy - camY
+    const ox = this.W / 2 - this.s.ix, oy = this.H / 2 - camY
     // espacio negro con estrellas fijas en el mundo, en toda la pantalla (sin bordes)
     g.fillStyle = '#000'
     g.fillRect(0, 0, this.W, this.H)
@@ -1525,9 +1530,12 @@ export class Engine {
     g.translate(ox, oy)
     drawInteriorDynamic(g, this.s, t, this.pad)
     g.restore()
+    g.save()
+    g.translate(0, heroDy)
     this.drawHero(g, t, false)
     this.drawCanister(g)
     this.drawFloats(g, true)
+    g.restore()
   }
 
   draw() {
