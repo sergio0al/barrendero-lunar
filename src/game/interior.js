@@ -26,6 +26,8 @@ const DESIGN = [
     pts: [[1880, 160], [2440, 160], [2500, 480], [1820, 480]] },
   { id: 'heal', name: 'Dormitorio', sub: 'Enfermería', color: '#22c55e', off: [540, -10], px: 380, py: 975, sign: [285, 735],
     pts: cham(100, 700, 370, 340, 50) },
+  { id: 'suits', name: 'Vestuario', sub: 'Trajes', color: '#ec4899', off: [0, 0], px: 395, py: 905, sign: [395, 745],
+    pts: [[300, 690], [490, 690], [560, 760], [560, 960], [490, 1040], [300, 1040], [230, 960], [230, 760]] },
   { id: 'super', name: 'Hangar secreto', sub: 'Supernave', color: '#8b5cf6', off: [-430, -10], px: 2470, py: 870, sign: [2420, 975],
     pts: [[2190, 740], [2520, 740], [2600, 870], [2520, 1000], [2190, 1000], [2120, 870]] },
   { id: 'vehicles', name: 'Garaje', sub: 'Vehículos', color: '#f43f5e', off: [150, -16], px: 900, py: 1270, sign: [470, 1232],
@@ -45,6 +47,7 @@ const AIRLOCK = cham(1220, 1164, 260, 230, 40) // esclusa de salida (sin placa)
 const HALLS = [
   { x: 1305, y: 516, w: 90, h: 150 }, // tolva ↔ taller
   { x: 970, y: 815, w: 160, h: 90 }, // tolva ↔ dormitorio
+  { x: 530, y: 815, w: 140, h: 90 }, // vestuario ↔ dormitorio
   { x: 1570, y: 815, w: 210, h: 90 }, // tolva ↔ hangar secreto
   { x: 1305, y: 1054, w: 90, h: 150 }, // tolva ↔ esclusa
   { x: 1305, y: 1354, w: 90, h: 380 }, // salida a la Luna
@@ -62,6 +65,7 @@ const HALLS = [
 const DOORS = [
   [1350, 591, 'h'], // tolva ↔ taller
   [1045, 860, 'v'], // tolva ↔ dormitorio
+  [600, 860, 'v'], // vestuario ↔ dormitorio
   [1661, 860, 'v'], // tolva ↔ hangar secreto
   [1350, 1129, 'h'], // tolva ↔ esclusa
   [1350, 1394, 'h'], // esclusa ↔ salida a la Luna
@@ -142,6 +146,12 @@ function roomFloor(g, r) {
   } else if (r.id === 'heal') { // moqueta a rayas
     g.fillStyle = '#e7d8c9'; g.fillRect(x, y, w, h)
     g.fillStyle = '#dcc8b4'; for (let i = 0; i < w; i += 28) g.fillRect(x + i, y, 14, h)
+  } else if (r.id === 'suits') { // parqué rosa en espiga
+    g.fillStyle = '#fce7f3'; g.fillRect(x, y, w, h)
+    g.fillStyle = '#fbcfe8'
+    for (let j = 0; j < h + 40; j += 20) for (let i = 0; i < w + 40; i += 40) { const o = (j / 20) % 2 ? 20 : 0; g.fillRect(x + i + o, y + j, 20, 20) }
+    g.strokeStyle = '#f9a8d4'; g.lineWidth = 1.5
+    for (let j = 0; j < h; j += 20) line(g, x, y + j, x + w, y + j)
   } else if (r.id === 'tolva') { // tablero de baldosas grandes
     g.fillStyle = '#e2e8f0'; g.fillRect(x, y, w, h)
     g.fillStyle = '#cbd5e1'
@@ -289,6 +299,7 @@ function glyph(g, id, c) {
   else if (id === 'tools') { P([[-12, 12], [6, -6]]); g.stroke(); g.beginPath(); g.arc(9, -9, 7, 0.6, Math.PI * 1.9); g.stroke() }
   else if (id === 'weapons') { g.strokeRect(-11, -11, 22, 22); P([[0, -17], [0, -6]]); g.stroke(); P([[0, 6], [0, 17]]); g.stroke(); P([[-17, 0], [-6, 0]]); g.stroke(); P([[6, 0], [17, 0]]); g.stroke() }
   else if (id === 'heal') { g.fillRect(-4, -14, 8, 28); g.fillRect(-14, -4, 28, 8) }
+  else if (id === 'suits') { P([[-6, -13], [-15, -7], [-12, 1], [-8, -1], [-8, 13], [8, 13], [8, -1], [12, 1], [15, -7], [6, -13], [0, -8]]); g.closePath(); g.stroke() }
   else if (id === 'tolva') { P([[0, -14], [0, 10]]); g.stroke(); P([[-10, 2], [0, 12], [10, 2]]); g.stroke() }
   else if (id === 'super') { P([...Array.from({ length: 10 }, (_, k) => { const a = -Math.PI / 2 + (k * Math.PI) / 5, r = k % 2 ? 7 : 16; return [Math.cos(a) * r, Math.sin(a) * r] })]); g.closePath(); g.fill() }
   else if (id === 'vehicles') { P(Array.from({ length: 6 }, (_, k) => [Math.cos(k * 1.047) * 13, Math.sin(k * 1.047) * 13])); g.closePath(); g.stroke(); g.fillRect(-4, -4, 8, 8) }

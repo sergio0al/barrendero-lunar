@@ -86,7 +86,7 @@ export default function Hud({ snap }) {
           {snap.scene === 'cave' ? (
             <>Cofres, enemigos y un <b className="text-red-400">jefe</b> al fondo que suelta una pieza. Sal por la entrada con <Key k="E" />.</>
           ) : snap.scene === 'base' ? (
-            <>Pisa la placa de cada sala para comprar. <b className="text-sky-300">Tolva</b>: descargar. <b className="text-green-400">Dormitorio</b>: curarte. Salida abajo.</>
+            <>Pisa la placa de cada sala para comprar. <b className="text-sky-300">Tolva</b>: descargar. <b className="text-green-400">Dormitorio</b>: curarte. <b className="text-pink-400">Vestuario</b>: trajes. Salida abajo.</>
           ) : (
             <span className="flex flex-wrap items-center gap-1">
               <Key k="W" /><Key k="A" /><Key k="S" /><Key k="D" /> mover · <Key k="Espacio" /> disparar · <Key k="L" /> logros. Vende en la <b className="text-sky-300">base</b>.

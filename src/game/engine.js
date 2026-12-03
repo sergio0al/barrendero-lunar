@@ -13,6 +13,7 @@ import { drawPart } from './parts'
 import { PARTS } from './parts'
 import { CAVES, MOUTH_R, TILE, caveWalk, drawCaveMouth, generateCave, renderCaveTile } from './cave'
 import { BODY_R, drawPlayer } from './player'
+import { suitById } from './suits'
 import { boulders, drawBoulder, drawMineralTag, hitsBoulder, liveBoulders, localHit, mineralById, pushOut, setMined } from './boulders'
 import { EVENT_GAP, EVENT_TTL, FIRST_EVENT, drawGift, kindById, pickKind } from './events'
 
@@ -1610,6 +1611,12 @@ export class Engine {
     const p = this.pl
     const veh = this.vehicle()
     const r = this.toolRadius()
+    const look = suitById(this.s.suit)
+    // dentro de la base va con las manos libres: ni herramienta ni arma
+    if (this.s.scene === 'base') {
+      drawPlayer(g, cx, cy, p.a, p.walk, false, null, this.s.bucket / this.capacity(), p.moving, t, look)
+      return
+    }
     if (onVehicle) drawVehicle(g, veh.id, cx, cy, p.a, t, !inCave) // en la cueva no se barre: sin cepillo
     let tx, ty
     if (onVehicle && this.tip && !inCave) [tx, ty] = this.toScreen(this.tip.x, this.tip.y)
@@ -1621,7 +1628,7 @@ export class Engine {
     }
     drawTool(g, tool(this.s.lv.size).id, tx, ty, r, Math.atan2(cy - ty, cx - tx) - HANDLE, this.room() <= 0, t)
     const k = (BODY_R + 5) / Math.max(1, Math.hypot(tx - cx, ty - cy))
-    drawPlayer(g, cx, cy, p.a, p.walk, !!veh.w && onVehicle, { x: cx + (tx - cx) * k, y: cy + (ty - cy) * k }, this.s.bucket / this.capacity(), p.moving, t)
+    drawPlayer(g, cx, cy, p.a, p.walk, !!veh.w && onVehicle, { x: cx + (tx - cx) * k, y: cy + (ty - cy) * k }, this.s.bucket / this.capacity(), p.moving, t, look)
     // arma en la otra mano, apuntando
     const gun = weapon(this.s.lv.gun)
     if (gun.dmg > 0) {

@@ -9,6 +9,8 @@ import Vehicles from './components/Vehicles'
 import Armory from './components/Armory'
 import SuperShip from './components/SuperShip'
 import Achievements from './components/Achievements'
+import Wardrobe from './components/Wardrobe'
+import { SUITS } from './game/suits'
 import { ACHIEVEMENTS } from './game/achievements'
 import { BUYABLE, SUPER } from './game/vehicles'
 import { WEAPONS } from './game/aliens'
@@ -77,6 +79,7 @@ export default function Game({ slot, onExit }) {
       facing: e?.pl.a,
       caves: [...(store.current.caves ?? [])],
       ach: [...(store.current.ach ?? [])],
+      suits: [...(store.current.suits ?? ['white'])],
       bosses: [...(store.current.bosses ?? [])],
       stats: { ...(store.current.stats ?? {}) },
     })
@@ -207,6 +210,25 @@ export default function Game({ slot, onExit }) {
     refresh()
   }
 
+  // Vestuario: comprar un traje te lo pone; los comprados se cambian gratis
+  const buySuit = (id) => {
+    const s = store.current
+    const suit = SUITS.find((x) => x.id === id)
+    s.suits ??= ['white']
+    if (!suit || s.suits.includes(id) || s.coins < suit.cost) return
+    s.coins -= suit.cost
+    s.suits.push(id)
+    s.suit = id
+    setToast({ text: `¡Estrenas el traje ${suit.name}!`, id: Date.now() })
+    refresh()
+  }
+  const wearSuit = (id) => {
+    const s = store.current
+    if (!(s.suits ?? ['white']).includes(id)) return
+    s.suit = id
+    refresh()
+  }
+
   // Supernave: con las 8 piezas se construye y pasa a ser tu vehículo
   const buildSuper = () => {
     const s = store.current
@@ -314,6 +336,7 @@ export default function Game({ slot, onExit }) {
       {shop === 'vehicles' && <Vehicles snap={snap} onBuy={buyVehicle} onClose={close} />}
       {shop === 'tools' && <ToolShop snap={snap} onBuy={buy} onClose={close} />}
       {shop === 'weapons' && <Armory snap={snap} onBuy={buyWeapon} onClose={close} />}
+      {shop === 'suits' && <Wardrobe snap={snap} onBuy={buySuit} onWear={wearSuit} onClose={close} />}
       {shop === 'super' && <SuperShip snap={snap} onBuild={buildSuper} onClose={close} />}
       {shop === 'achievements' && <Achievements snap={snap} onClose={close} />}
       {shop === 'pause' && <Pause slot={slot} onResume={close} onExit={saveAndExit} />}

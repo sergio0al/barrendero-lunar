@@ -1,11 +1,14 @@
 // El barrendero: un astronauta visto desde arriba. Mira hacia `a` (rad).
 // walk = fase de la animación de andar; riding = va sentado en un vehículo.
-// hands = punto (en coordenadas del mundo) donde agarra la herramienta.
+// hands = punto (en coordenadas del mundo) donde agarra la herramienta,
+//         o null = manos libres que se balancean al andar (dentro de la base).
+// look = traje (colores, ver suits.js)
+import { SUITS } from './suits'
 
 export const BODY_R = 13
 
 // moving = está andando; t = tiempo (para respirar cuando está quieto)
-export function drawPlayer(g, x, y, a, walk, riding, hands, fill, moving = false, t = 0) {
+export function drawPlayer(g, x, y, a, walk, riding, hands, fill, moving = false, t = 0, look = SUITS[0]) {
   const step = moving && !riding
   const sw = step ? Math.sin(walk) : 0 // vaivén del paso (-1..1)
   const bob = step ? Math.abs(Math.sin(walk)) : 0 // rebote (0..1)
@@ -25,7 +28,7 @@ export function drawPlayer(g, x, y, a, walk, riding, hands, fill, moving = false
       const fx = k * stride + 1, lift = step ? Math.max(0, k) * 1.2 : 0
       g.fillStyle = '#334155'
       g.beginPath(); g.roundRect(fx - 6 - lift / 2, side * 8 - 3.5 - lift / 2, 12 + lift, 7 + lift, 3); g.fill()
-      g.fillStyle = '#f97316'; g.fillRect(fx + 3, side * 8 - 2, 2.5, 4) // puntera naranja
+      g.fillStyle = look.stripe; g.fillRect(fx + 3, side * 8 - 2, 2.5, 4) // puntera
     }
   }
 
@@ -43,26 +46,33 @@ export function drawPlayer(g, x, y, a, walk, riding, hands, fill, moving = false
   g.beginPath(); g.roundRect(bx + 2, -6 + (12 - fh), 7, fh, 2); g.fill()
   g.fillStyle = '#f97316'; g.fillRect(bx + 3, -10, 5, 3) // tapón
 
-  // brazos desde los hombros hasta las manos (que agarran la herramienta)
-  const cs = Math.cos(-a - sw * 0.2), sn = Math.sin(-a - sw * 0.2)
-  const hx = cs * (hands.x - x) - sn * (hands.y - y) - bob * 0.8
-  const hy = sn * (hands.x - x) + cs * (hands.y - y)
-  g.strokeStyle = '#cbd5e1'; g.lineWidth = 7; g.lineCap = 'round'
-  for (const side of [-1, 1]) { g.beginPath(); g.moveTo(1, side * 10); g.quadraticCurveTo((1 + hx) / 2 - 2, side * 11 + hy / 2, hx, hy + side * 3); g.stroke() }
-  g.strokeStyle = '#f8fafc'; g.lineWidth = 4.5
-  for (const side of [-1, 1]) { g.beginPath(); g.moveTo(1, side * 10); g.quadraticCurveTo((1 + hx) / 2 - 2, side * 11 + hy / 2, hx, hy + side * 3); g.stroke() }
+  // brazos: hasta las manos que agarran la herramienta o, con las manos libres, balanceándose a los lados
+  let arm
+  if (hands) {
+    const cs = Math.cos(-a - sw * 0.2), sn = Math.sin(-a - sw * 0.2)
+    const hx = cs * (hands.x - x) - sn * (hands.y - y) - bob * 0.8
+    const hy = sn * (hands.x - x) + cs * (hands.y - y)
+    arm = (side) => [(1 + hx) / 2 - 2, side * 11 + hy / 2, hx, hy + side * 3]
+  } else {
+    // cada brazo va al contrario que su pierna
+    arm = (side) => { const swing = -sw * side * 9; return [1 + swing / 2, side * 14, 2 + swing, side * 15] }
+  }
+  g.strokeStyle = look.shade; g.lineWidth = 7; g.lineCap = 'round'
+  for (const side of [-1, 1]) { const [qx, qy, ex, ey] = arm(side); g.beginPath(); g.moveTo(1, side * 10); g.quadraticCurveTo(qx, qy, ex, ey); g.stroke() }
+  g.strokeStyle = look.main; g.lineWidth = 4.5
+  for (const side of [-1, 1]) { const [qx, qy, ex, ey] = arm(side); g.beginPath(); g.moveTo(1, side * 10); g.quadraticCurveTo(qx, qy, ex, ey); g.stroke() }
   g.lineCap = 'butt'
-  g.fillStyle = '#f97316'
-  for (const side of [-1, 1]) { g.beginPath(); g.roundRect(hx - 3.5, hy + side * 3 - 3.5, 7, 7, 2); g.fill() }
+  g.fillStyle = look.stripe
+  for (const side of [-1, 1]) { const [, , ex, ey] = arm(side); g.beginPath(); g.roundRect(ex - 3.5, ey - 3.5, 7, 7, 2); g.fill() }
 
   // cuerpo (hombros del traje) que respira
   const sc = 1 + breathe * 0.03
   const suit = g.createLinearGradient(-BODY_R, -BODY_R, BODY_R, BODY_R)
-  suit.addColorStop(0, '#ffffff'); suit.addColorStop(1, '#cbd5e1')
+  suit.addColorStop(0, look.main); suit.addColorStop(1, look.shade)
   g.fillStyle = suit
   g.beginPath(); g.roundRect(-BODY_R * 0.8 * sc, -(BODY_R + 1) * sc, BODY_R * 1.6 * sc, (BODY_R + 1) * 2 * sc, 7); g.fill()
   g.strokeStyle = '#64748b'; g.lineWidth = 1.5; g.stroke()
-  g.fillStyle = '#f97316'; g.fillRect(-2, -BODY_R, 3, (BODY_R) * 2) // franja del traje
+  g.fillStyle = look.stripe; g.fillRect(-2, -BODY_R, 3, (BODY_R) * 2) // franja del traje
   g.fillStyle = '#64748b'; g.fillRect(-6, BODY_R - 4, 4, 3) // insignia
   g.restore()
 
@@ -70,11 +80,11 @@ export function drawPlayer(g, x, y, a, walk, riding, hands, fill, moving = false
   g.save()
   g.translate(2 + bob * 1.4 + breathe * 0.4, sw * 0.8)
   g.rotate(-sw * 0.06)
-  g.fillStyle = '#f8fafc'
+  g.fillStyle = look.helmet
   g.beginPath(); g.arc(0, 0, 8.5, 0, Math.PI * 2); g.fill()
   g.strokeStyle = '#64748b'; g.lineWidth = 1.5; g.stroke()
   const visor = g.createLinearGradient(2, -6, 8, 6)
-  visor.addColorStop(0, '#38bdf8'); visor.addColorStop(1, '#1e3a8a')
+  visor.addColorStop(0, look.visor[0]); visor.addColorStop(1, look.visor[1])
   g.fillStyle = visor
   g.beginPath(); g.ellipse(3.5, 0, 4.5, 6.5, 0, 0, Math.PI * 2); g.fill()
   g.fillStyle = 'rgba(255,255,255,0.7)'
