@@ -13,6 +13,7 @@ import { drawPart } from './parts'
 import { PARTS } from './parts'
 import { CAVES, MOUTH_R, TILE, caveWalk, drawCaveMouth, generateCave, renderCaveTile } from './cave'
 import { BODY_R, drawPlayer } from './player'
+import { boulders, drawBoulder, hitsBoulder, localHit, pushOut } from './boulders'
 import { EVENT_GAP, EVENT_TTL, FIRST_EVENT, drawGift, kindById, pickKind } from './events'
 
 const COLS = ZW / CELL
@@ -138,6 +139,12 @@ export class Engine {
     const target = this.zoneClean[i] || 0
     if (target >= DONE_AT) arr.fill(0)
     else if (target > (p ? p.cl ?? target : 0) + 0.002) this.strokes(arr, target)
+    for (const b of boulders(i)) {
+      const rr = b.r * 0.8
+      for (let cy = Math.max(0, Math.floor((b.y - rr) / CELL)); cy <= Math.min(ROWS - 1, Math.floor((b.y + rr) / CELL)); cy++)
+        for (let cx = Math.max(0, Math.floor((b.x - rr) / CELL)); cx <= Math.min(COLS - 1, Math.floor((b.x + rr) / CELL)); cx++)
+          if (Math.hypot((cx + 0.5) * CELL - b.x, (cy + 0.5) * CELL - b.y) < rr) arr[cy * COLS + cx] = 0
+    }
     return arr
   }
 
@@ -374,8 +381,10 @@ export class Engine {
       const v = this.vehicle().v * (this.buffs.turbo ? 1.5 : 1) * this.speedMul * dt
       p.walk += dt * 12
       // el mundo da la vuelta: no hay bordes
-      this.s.px = mod(this.s.px + (dx / len) * v, WORLD_W)
-      this.s.py = mod(this.s.py + (dy / len) * v, WORLD_H)
+      const pr = BODY_R + 2 + this.vehicle().w * 0.4
+      const [nx, ny] = pushOut(this.s.px + (dx / len) * v, this.s.py + (dy / len) * v, pr)
+      this.s.px = mod(nx, WORLD_W)
+      this.s.py = mod(ny, WORLD_H)
       this.s.sector = zoneAt(this.s.px, this.s.py)
     }
     this.sweepPlayer()
@@ -492,7 +501,7 @@ export class Engine {
       px: s.px, py: s.py,
       d: (ax, ay, bx, by) => [wrapD(bx - ax, WORLD_W), wrapD(by - ay, WORLD_H)],
       fix: (x, y) => [mod(x, WORLD_W), mod(y, WORLD_H)],
-      free: (x, y) => Math.hypot(wrapD(x - BASE.x, WORLD_W), wrapD(y - BASE.y, WORLD_H)) > BASE.r * 3.5, // no se acercan a la base
+      free: (x, y, r = 16) => Math.hypot(wrapD(x - BASE.x, WORLD_W), wrapD(y - BASE.y, WORLD_H)) > BASE.r * 3.5 && !hitsBoulder(x, y, r), // ni base ni rocas
     }
   }
 
@@ -664,6 +673,7 @@ export class Engine {
       ;[b.x, b.y] = sp.fix(b.x + Math.cos(b.a) * b.speed * dt, b.y + Math.sin(b.a) * b.speed * dt)
       b.life -= dt
       if (s.scene === 'cave' && !caveWalk(this.cave, b.x, b.y, 0)) { b.life = 0; continue }
+      if (s.scene === 'moon' && hitsBoulder(b.x, b.y, 2)) { b.life = 0; continue }
       for (const e of this.enemies) {
         if (e.hp <= 0 || b.hits.has(e)) continue
         const [dx, dy] = sp.d(b.x, b.y, e.x, e.y)
@@ -693,7 +703,8 @@ export class Engine {
       this.crystalTimer = 5 + Math.random() * 5
       if (this.crystals.length < 6) {
         const a = Math.random() * Math.PI * 2, d = 350 + Math.random() * 600
-        this.crystals.push({ x: mod(s.px + Math.cos(a) * d, WORLD_W), y: mod(s.py + Math.sin(a) * d, WORLD_H) })
+        const cx = mod(s.px + Math.cos(a) * d, WORLD_W), cy = mod(s.py + Math.sin(a) * d, WORLD_H)
+        if (!hitsBoulder(cx, cy, 30)) this.crystals.push({ x: cx, y: cy })
       }
     }
     for (const c of this.crystals) {
@@ -923,7 +934,7 @@ export class Engine {
     do {
       x = ZW * (0.1 + Math.random() * 0.8)
       y = ZH * (0.1 + Math.random() * 0.8)
-    } while (zone === START_ZONE && Math.hypot(x - ZW / 2, y - ZH / 2) < BASE.r * 3)
+    } while ((zone === START_ZONE && Math.hypot(x - ZW / 2, y - ZH / 2) < BASE.r * 3) || localHit(zone, x, y, 50))
     this.event = { zone, x, y, kind: pickKind().id, ttl: EVENT_TTL }
     this.eventTimer = EVENT_GAP[0] + Math.random() * (EVENT_GAP[1] - EVENT_GAP[0])
     this.notices.push('¡Ha aparecido un regalo cerca! Míralo en el mapa')
@@ -989,6 +1000,7 @@ export class Engine {
       const x = near ? rb.x + Math.cos(rb.a) * m.r * 3 + (Math.random() - 0.5) * m.r * 8 : Math.random() * ZW
       const y = near ? rb.y + Math.sin(rb.a) * m.r * 3 + (Math.random() - 0.5) * m.r * 8 : Math.random() * ZH
       if (x < 0 || y < 0 || x > ZW || y > ZH) continue
+      if (localHit(rb.zone, x, y, m.r * 0.5)) continue
       let score = this.dustAround(dust, x, y, m.r * 0.4) / (1 + Math.hypot(x - rb.x, y - rb.y) / (m.r * 10))
       score *= 0.55 + 0.45 * Math.cos(Math.atan2(y - rb.y, x - rb.x) - rb.a)
       for (const o of this.robots) if (o !== rb && o.zone === rb.zone && o.tx !== null && Math.hypot(o.tx - x, o.ty - y) < m.r * 2.5) score *= 0.3
@@ -1025,6 +1037,16 @@ export class Engine {
       }
       rb.x += Math.cos(rb.a) * m.v * turbo * rb.k * dt
       rb.y += Math.sin(rb.a) * m.v * turbo * rb.k * dt
+      {
+        const ox = zoneX(rb.zone), oy = zoneY(rb.zone)
+        const [nx, ny, hit] = pushOut(ox + rb.x, oy + rb.y, m.r * 0.7)
+        if (hit) {
+          rb.x = nx - ox
+          rb.y = ny - oy
+          rb.a += 0.6 * (rb.bay % 2 ? 1 : -1) // gira para bordearla
+          rb.retarget = Math.min(rb.retarget, 0.8)
+        }
+      }
       const pad = m.r * 0.6
       if (rb.x < pad || rb.x > ZW - pad) { rb.a = Math.PI - rb.a; rb.x = Math.max(pad, Math.min(ZW - pad, rb.x)) }
       if (rb.y < pad || rb.y > ZH - pad) { rb.a = -rb.a; rb.y = Math.max(pad, Math.min(ZH - pad, rb.y)) }
@@ -1465,7 +1487,13 @@ export class Engine {
     if (this.s.scene === 'cave') return this.drawCaveScene(g, t)
     g.fillStyle = '#000'
     g.fillRect(0, 0, this.W, this.H)
-    for (const tile of this.visibleTiles()) this.drawTile(g, tile, P)
+    const tiles = this.visibleTiles()
+    for (const tile of tiles) this.drawTile(g, tile, P)
+    for (const tile of tiles)
+      for (const b of boulders(tile.i)) {
+        const sx = tile.sx + b.x, sy = tile.sy + b.y
+        if (this.onScreen(sx, sy, b.r * 1.5)) drawBoulder(g, sx, sy, b, P)
+      }
     // base
     const [bx, by] = this.toScreen(BASE.x, BASE.y)
     if (this.onScreen(bx, by, BASE.r * 3)) drawBase(g, bx, by, BASE.r, t, this.inBase)
