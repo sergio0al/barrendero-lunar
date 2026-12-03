@@ -1,4 +1,4 @@
-import { CELL, UNIT, stats, tool } from './config'
+import { CELL, UNIT, fmt, stats, tool } from './config'
 import { HANDLE, drawTool } from './tools'
 import { BASE, DONE_AT, MAP_W, START_ZONE, WORLD_H, WORLD_W, ZH, ZONES, ZW, average, decode, encode, mod, resample, wrapD, zoneAt, zoneDist } from './map'
 import { ROBOTS, drawRobot } from './robots'
@@ -14,6 +14,7 @@ import { PARTS } from './parts'
 import { CAVES, MOUTH_R, TILE, caveWalk, drawCaveMouth, generateCave, renderCaveTile } from './cave'
 import { BODY_R, drawPlayer } from './player'
 import { EVENT_GAP, EVENT_TTL, FIRST_EVENT, drawGift, kindById, pickKind } from './events'
+import { BELT_V, DX, DY, GRID, HOPPER_NEAR, PAD_NEAR, PRODUCERS, TURRET_R, VAC_R, buildById, buildCost, drawBuild, drawSack } from './builds'
 
 const COLS = ZW / CELL
 const ROWS = ZH / CELL
@@ -22,6 +23,11 @@ const RETURN_T = 6 // s que tarda un robot lleno en ir a la base a vaciarse
 const PROBE = [[0, 0], [0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5], [0.35, 0.35], [-0.35, 0.35], [0.35, -0.35], [-0.35, -0.35]]
 const zoneX = (i) => (i % MAP_W) * ZW
 const zoneY = (i) => Math.floor(i / MAP_W) * ZH
+// cuadrícula de construcción (el mundo da la vuelta también aquí)
+const GW = WORLD_W / GRID
+const GH = WORLD_H / GRID
+const gkey = (gx, gy) => mod(gx, GW) + ',' + mod(gy, GH)
+const NO_BUILD = BASE.r * 1.15 // no se puede construir encima de la base; una cinta que entra aquí vende
 
 // Placa con esquinas recortadas (estilo de la interfaz) centrada en x
 function plate(g, x, y, w, h, fill, stroke) {
@@ -91,6 +97,11 @@ export class Engine {
     this.zoneTimer = 0
     this.cleanTimer = 0
     this.manageTimer = 0
+    this.build = { on: false, sel: 'belt', dir: 0 } // modo construcción
+    this.drag = null // arrastre del ratón construyendo/quitando
+    this.buildMsgCd = 0
+    this.beltAcc = 0
+    this.beltFlush = 0
     this.last = performance.now()
     this.loadMap()
     if (this.s.px === undefined) { this.s.px = SPAWN.x; this.s.py = SPAWN.y }
@@ -100,6 +111,8 @@ export class Engine {
     if (!this.s.scene) this.s.scene = 'moon'
     if (!this.s.caves) this.s.caves = [] // cuevas descubiertas
     if (!this.s.caveLoot) this.s.caveLoot = [] // cristales de cueva ya recogidos
+    if (!this.s.builds) this.s.builds = [] // estructuras construidas
+    this.indexBuilds()
     if (this.s.scene === 'cave') this.loadCave(this.s.cave)
     this.resize()
   }
@@ -215,6 +228,8 @@ export class Engine {
     this.s.scene = 'moon'
     this.clearFight()
     this.crystals = []
+    this.build.on = false
+    this.indexBuilds()
   }
 
   // Luna nueva: todo el polvo vuelve, con los colores de la siguiente luna
@@ -386,6 +401,8 @@ export class Engine {
 
   // ---------- dentro de la base ----------
   enterBase() {
+    this.build.on = false
+    this.drag = null
     this.s.scene = 'base'
     this.s.ix = ENTRY.x
     this.s.iy = ENTRY.y
@@ -399,7 +416,16 @@ export class Engine {
     this.s.scene = 'moon'
     this.s.px = SPAWN.x
     this.s.py = SPAWN.y
-    this.s.sector = zoneAt(SPAWN.x, SPAWN.y)
+    // si entraste por un telepuerto que sigue en pie, sales por él
+    const pad = this.s.viaPad && this.grid.get(this.s.viaPad)
+    if (pad?.k === 'telepad') {
+      const [x, y] = this.center(pad)
+      this.s.px = x
+      this.s.py = mod(y + GRID, WORLD_H)
+      this.notices.push('Teletransporte: de vuelta a tu telepuerto')
+    }
+    this.s.viaPad = null
+    this.s.sector = zoneAt(this.s.px, this.s.py)
     this.pl.a = Math.PI / 2
     this.tip = this.brush = null
     this.pad = null
@@ -464,16 +490,28 @@ export class Engine {
   }
 
   // Ratón: clic sobre un robot con carga = cobrarlo; si no, disparar hacia el cursor
-  mouseDown(sx, sy) {
+  // button: 0 = izquierdo, 2 = derecho (en modo construcción: colocar / quitar)
+  mouseDown(sx, sy, button = 0) {
     this.aim = [sx, sy]
+    if (this.build.on) {
+      if (this.paused) return
+      const [gx, gy] = this.cursorTile()
+      this.drag = { gx, gy, erase: button === 2 }
+      if (button === 2) this.removeBuild(gx, gy)
+      else this.placeBuild(gx, gy)
+      return
+    }
+    if (button !== 0) return
     if (this.s.scene === 'moon' && this.clickRobot(sx, sy)) return
     this.firing = true
   }
   mouseUp() {
     this.firing = false
+    this.drag = null
   }
   mouseMove(sx, sy) {
     this.aim = [sx, sy]
+    if (this.build.on && this.drag && !this.paused) this.dragTo(...this.cursorTile())
   }
 
   // "Espacio" donde se combate: en la Luna las distancias dan la vuelta al mundo; en la cueva no
@@ -635,7 +673,7 @@ export class Engine {
     }
     // disparar: ratón (apuntas tú) o espacio (apunta al enemigo más cercano). Balas ilimitadas, pero despacio.
     this.fireCd -= dt
-    const wantFire = this.firing || this.keys.has('fire')
+    const wantFire = !this.build.on && (this.firing || this.keys.has('fire'))
     if (gun.dmg > 0) {
       let target = null
       if (this.firing && this.aim) target = Math.atan2(this.aim[1] - this.H / 2, this.aim[0] - this.W / 2)
@@ -660,6 +698,7 @@ export class Engine {
       this.fireCd = 2
       this.notices.push('No tienes arma: cómprala en la Armería de la base')
     }
+    if (s.scene === 'moon') this.updateTurrets(dt)
     for (const b of this.bullets) {
       ;[b.x, b.y] = sp.fix(b.x + Math.cos(b.a) * b.speed * dt, b.y + Math.sin(b.a) * b.speed * dt)
       b.life -= dt
@@ -838,6 +877,299 @@ export class Engine {
       this.notices.push(`¡JEFE: ${BOSSES[bi].name}!`)
     }
     this.prompt = Math.hypot(s.cx - cv.start.x, s.cy - cv.start.y) < 80 ? { text: 'Pulsa E para salir de la cueva', ok: true } : null
+  }
+
+  // ---------- construcción ----------
+  // Índice casilla → estructura (apunta a los mismos objetos que s.builds)
+  indexBuilds() {
+    this.grid = new Map(this.s.builds.map((b) => [gkey(b.gx, b.gy), b]))
+  }
+
+  center(b) {
+    return [b.gx * GRID + GRID / 2, b.gy * GRID + GRID / 2]
+  }
+
+  // ¿La casilla cae encima de la base? (no se construye ahí; una cinta que entra, vende)
+  intoBase(gx, gy) {
+    const x = mod(gx, GW) * GRID + GRID / 2, y = mod(gy, GH) * GRID + GRID / 2
+    return Math.hypot(wrapD(x - BASE.x, WORLD_W), wrapD(y - BASE.y, WORLD_H)) < NO_BUILD
+  }
+
+  // Casilla bajo el ratón (o la tuya si aún no has movido el ratón)
+  cursorTile() {
+    const [sx, sy] = this.aim ?? [this.W / 2, this.H / 2]
+    return [mod(Math.floor((this.s.px + sx - this.W / 2) / GRID), GW), mod(Math.floor((this.s.py + sy - this.H / 2) / GRID), GH)]
+  }
+
+  toggleBuild() {
+    if (this.s.scene !== 'moon') {
+      this.notices.push('Solo puedes construir en la superficie de la Luna')
+      return
+    }
+    this.build.on = !this.build.on
+    this.drag = null
+    this.firing = false
+  }
+
+  selectBuild(id) {
+    if (buildById(id)) this.build.sel = id
+  }
+
+  // R: gira la estructura que hay bajo el ratón o, si no hay ninguna, la que vas a colocar
+  rotateBuild() {
+    const b = this.build.on && this.grid.get(gkey(...this.cursorTile()))
+    if (b) b.d = (b.d + 1) % 4
+    else this.build.dir = (this.build.dir + 1) % 4
+  }
+
+  buildMsg(text) {
+    if (this.buildMsgCd <= 0) { this.notices.push(text); this.buildMsgCd = 1.5 }
+    return false
+  }
+
+  placeBuild(gx, gy) {
+    const s = this.s
+    const k = this.build.sel
+    gx = mod(gx, GW); gy = mod(gy, GH)
+    const key = gkey(gx, gy)
+    if (this.grid.has(key)) return false
+    if (this.intoBase(gx, gy)) return this.buildMsg('Ahí está la base: construye un poco más lejos')
+    const c = buildCost(k, s.builds.filter((b) => b.k === k).length)
+    if (s.coins < c) return this.buildMsg(`Te faltan monedas: ${buildById(k).name} cuesta ${fmt(c)}`)
+    s.coins -= c
+    const b = { k, gx, gy, d: this.build.dir, paid: c, store: 0, item: null }
+    s.builds.push(b)
+    this.grid.set(key, b)
+    this.stat('built')
+    return true
+  }
+
+  // Quitar devuelve la mitad de lo que costó (el polvo que llevara se pierde)
+  removeBuild(gx, gy) {
+    const s = this.s
+    const b = this.grid.get(gkey(gx, gy))
+    if (!b) return
+    const refund = Math.floor((b.paid || 0) * 0.5)
+    s.coins += refund
+    s.builds = s.builds.filter((o) => o !== b)
+    this.grid.delete(gkey(gx, gy))
+    const [x, y] = this.center(b)
+    if (refund > 0) this.floats.push({ x, y: y - 20, t: 0, text: `+${fmt(refund)}` })
+  }
+
+  // Arrastrar: con cintas, se coloca una fila que se orienta sola según el recorrido
+  dragTo(gx, gy) {
+    const d = this.drag
+    let cx = d.gx, cy = d.gy
+    for (let guard = 0; guard < 80 && (cx !== gx || cy !== gy); guard++) {
+      const ddx = wrapD(gx - cx, GW), ddy = wrapD(gy - cy, GH)
+      const dir = Math.abs(ddx) >= Math.abs(ddy) ? (ddx > 0 ? 0 : 2) : ddy > 0 ? 1 : 3
+      const nx = mod(cx + DX[dir], GW), ny = mod(cy + DY[dir], GH)
+      if (d.erase) this.removeBuild(nx, ny)
+      else if (this.build.sel === 'belt') {
+        const prev = this.grid.get(gkey(cx, cy))
+        if (prev?.k === 'belt') prev.d = dir
+        this.build.dir = dir
+        const next = this.grid.get(gkey(nx, ny))
+        if (next?.k === 'belt') next.d = dir
+        else this.placeBuild(nx, ny)
+      }
+      cx = nx; cy = ny
+    }
+    d.gx = cx; d.gy = cy
+  }
+
+  pack() {
+    return Math.max(5, this.capacity() * 0.25) // kg que caben en un saco
+  }
+
+  drillRate() {
+    return Math.max(0.6, stats.capacity(this.s.lv.cap) * 0.04) // kg/s de cada perforadora
+  }
+
+  // Pasa `kg` de la estructura b a la casilla a la que mira. Devuelve true si se ha podido.
+  pushFrom(b, kg) {
+    const nx = b.gx + DX[b.d], ny = b.gy + DY[b.d]
+    if (this.intoBase(nx, ny)) { this.sellBelt(kg); return true }
+    const nb = this.grid.get(gkey(nx, ny))
+    if (!nb) return false
+    if (nb.k === 'belt' && !nb.item) { nb.item = { kg, p: 0, tick: this.beltTick }; return true }
+    if (nb.k === 'hopper') { nb.store = (nb.store || 0) + kg; return true }
+    return false
+  }
+
+  sellBelt(kg) {
+    const v = kg * this.price()
+    this.s.coins += v
+    this.stat('sold', kg)
+    this.stat('beltSold', kg)
+    this.beltAcc += v
+  }
+
+  updateBuilds(dt) {
+    const s = this.s
+    this.buildMsgCd -= dt
+    if (this.build.on && s.scene !== 'moon') { this.build.on = false; this.drag = null }
+    if (!s.builds.length) return
+    this.beltTick = (this.beltTick || 0) + 1
+    const pack = this.pack(), cap = pack * 4
+    for (const b of s.builds) {
+      if (!PRODUCERS.has(b.k)) continue
+      const [x, y] = this.center(b)
+      if (b.k === 'hopper') {
+        // te pones encima y el bidón se vacía en el buzón
+        b.busy = s.scene === 'moon' && s.bucket > 0 && this.dist(x, y) < HOPPER_NEAR
+        if (b.busy) {
+          const kg = Math.min(s.bucket, stats.drain(s.lv.drain) * 1.5 * (this.buffs.express ? 5 : 1) * dt)
+          s.bucket -= kg
+          if (s.bucket < 1e-6) s.bucket = 0
+          b.store = (b.store || 0) + kg
+        }
+      } else if (b.k === 'drill') b.store = Math.min(cap, (b.store || 0) + this.drillRate() * dt)
+      else if (b.k === 'vacuum' && this.zones.has(zoneAt(x, y))) {
+        // aspira a golpes en puntos al azar de su círculo (solo si su zona está cargada)
+        b.acc = (b.acc || 0) + dt
+        for (; b.acc >= 0.1; b.acc -= 0.1) {
+          const room = cap - (b.store || 0)
+          if (room <= 0) { b.acc = 0; break }
+          const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * VAC_R
+          const got = this.sweepWorld(x + Math.cos(a) * r, y + Math.sin(a) * r, 16, 0.8, room)
+          b.store = (b.store || 0) + got
+          s.total += got
+        }
+      }
+      b.cd = (b.cd || 0) - dt
+      if (b.store > 0.001 && b.cd <= 0) {
+        const kg = Math.min(b.store, pack)
+        if (this.pushFrom(b, kg)) { b.store -= kg; b.cd = 0.3 } else b.cd = 0.15
+      }
+    }
+    // los sacos avanzan por las cintas; si la siguiente está ocupada, esperan
+    for (const b of s.builds) {
+      const it = b.k === 'belt' && b.item
+      if (!it || it.tick === this.beltTick) continue
+      it.p += dt * BELT_V
+      if (it.p >= 1) {
+        if (this.pushFrom(b, it.kg)) b.item = null
+        else it.p = 1
+      }
+    }
+    this.beltFlush -= dt
+    if (this.beltFlush <= 0) {
+      this.beltFlush = 0.7
+      if (this.beltAcc >= 1 && s.scene === 'moon') this.floats.push({ x: BASE.x, y: BASE.y - BASE.r * 1.5, t: 0, text: `+${fmt(this.beltAcc)}` })
+      this.beltAcc = 0
+    }
+  }
+
+  // Torretas: apuntan al alien más cercano a su alcance y disparan con el daño de tu arma
+  updateTurrets(dt) {
+    const dmg = Math.max(1, weapon(this.s.lv.gun).dmg)
+    for (const b of this.s.builds) {
+      if (b.k !== 'turret') continue
+      const [x, y] = this.center(b)
+      if (this.dist(x, y) > 1800) continue
+      b.cd = (b.cd || 0) - dt
+      b.flash = Math.max(0, (b.flash || 0) - dt)
+      let best = TURRET_R, tgt = null
+      for (const e of this.enemies) {
+        const dx = wrapD(e.x - x, WORLD_W), dy = wrapD(e.y - y, WORLD_H)
+        const d = Math.hypot(dx, dy)
+        if (d < best) { best = d; tgt = Math.atan2(dy, dx) }
+      }
+      if (tgt === null) { b.aim = (b.aim || 0) + dt * 0.6; continue }
+      b.aim = tgt
+      if (b.cd <= 0) {
+        b.cd = 0.9
+        b.flash = 0.08
+        this.bullets.push({ x: mod(x + Math.cos(tgt) * 22, WORLD_W), y: mod(y + Math.sin(tgt) * 22, WORLD_H), a: tgt, life: 0.55, dmg, pierce: false, hits: new Set(), color: '#fb923c', speed: 750 })
+      }
+    }
+  }
+
+  // Avisos al pisar un telepuerto o un buzón
+  checkBuildPrompts() {
+    if (this.prompt) return
+    const s = this.s
+    const gx = Math.floor(s.px / GRID), gy = Math.floor(s.py / GRID)
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++) {
+        const b = this.grid.get(gkey(gx + dx, gy + dy))
+        if (!b) continue
+        const d = this.dist(...this.center(b))
+        if (b.k === 'telepad' && d < PAD_NEAR) {
+          this.prompt = { text: 'Pulsa E para teletransportarte a la base', ok: true, pad: gkey(b.gx, b.gy) }
+          return
+        }
+        if (b.k === 'hopper' && d < HOPPER_NEAR) this.prompt = { text: s.bucket > 0 ? 'Descargando el bidón en el buzón…' : 'Buzón: vuelve con el bidón lleno', ok: false }
+      }
+  }
+
+  drawBuilds(g, t, P) {
+    const builds = this.s.builds
+    if (!builds.length) return
+    const cap = this.pack() * 4
+    const vis = []
+    for (const b of builds) {
+      const [sx, sy] = this.toScreen(...this.center(b))
+      if (this.onScreen(sx, sy, b.k === 'vacuum' ? VAC_R + 20 : 60)) vis.push([b, sx, sy])
+    }
+    // radio de los aspiradores (debajo de todo)
+    g.save()
+    g.strokeStyle = 'rgba(56,189,248,0.3)'; g.lineWidth = 2; g.setLineDash([8, 10]); g.lineDashOffset = t * 25
+    for (const [b, sx, sy] of vis) if (b.k === 'vacuum') { g.beginPath(); g.arc(sx, sy, VAC_R, 0, Math.PI * 2); g.stroke() }
+    g.restore()
+    for (const [b, sx, sy] of vis) if (b.k === 'belt') drawBuild(g, 'belt', sx, sy, b.d, t, b)
+    for (const [b, sx, sy] of vis) if (b.k === 'belt' && b.item) drawSack(g, sx + DX[b.d] * b.item.p * GRID, sy + DY[b.d] * b.item.p * GRID, P.dust)
+    for (const [b, sx, sy] of vis) if (b.k !== 'belt') drawBuild(g, b.k, sx, sy, b.d, t, b, PRODUCERS.has(b.k) ? (b.store || 0) / cap : 0)
+  }
+
+  // Modo construcción: cuadrícula, fantasma de lo que vas a colocar y su precio
+  drawGhost(g, t) {
+    const [gx, gy] = this.cursorTile()
+    const [sx, sy] = this.toScreen(gx * GRID + GRID / 2, gy * GRID + GRID / 2)
+    const h = GRID / 2
+    g.strokeStyle = 'rgba(148,163,184,0.16)'; g.lineWidth = 1
+    for (let i = -5; i <= 6; i++) {
+      g.beginPath(); g.moveTo(sx - h + i * GRID, sy - h - 5 * GRID); g.lineTo(sx - h + i * GRID, sy - h + 6 * GRID); g.stroke()
+      g.beginPath(); g.moveTo(sx - h - 5 * GRID, sy - h + i * GRID); g.lineTo(sx - h + 6 * GRID, sy - h + i * GRID); g.stroke()
+    }
+    const k = this.build.sel
+    const B = buildById(k)
+    const occ = this.grid.get(gkey(gx, gy))
+    const c = buildCost(k, this.s.builds.filter((b) => b.k === k).length)
+    const ok = !occ && !this.intoBase(gx, gy) && this.s.coins >= c
+    let label
+    if (occ) {
+      label = `${buildById(occ.k).name} · clic derecho: quitar (+${fmt((occ.paid || 0) * 0.5)})`
+      g.strokeStyle = '#fbbf24'
+    } else {
+      g.globalAlpha = 0.6
+      drawBuild(g, k, sx, sy, this.build.dir, t)
+      g.globalAlpha = 1
+      if (k === 'turret' || k === 'vacuum') {
+        g.save(); g.strokeStyle = k === 'turret' ? 'rgba(248,113,113,0.6)' : 'rgba(56,189,248,0.6)'; g.lineWidth = 2; g.setLineDash([6, 8])
+        g.beginPath(); g.arc(sx, sy, k === 'turret' ? TURRET_R : VAC_R, 0, Math.PI * 2); g.stroke(); g.restore()
+      }
+      if (k !== 'turret' && k !== 'telepad') {
+        // flecha de la dirección de salida
+        g.save(); g.translate(sx, sy); g.rotate((this.build.dir * Math.PI) / 2)
+        g.fillStyle = ok ? '#4ade80' : '#f87171'
+        g.beginPath(); g.moveTo(h + 14, 0); g.lineTo(h + 4, -7); g.lineTo(h + 4, 7); g.closePath(); g.fill()
+        g.restore()
+      }
+      label = `${B.name} · ${fmt(c)}`
+      g.strokeStyle = ok ? '#4ade80' : '#f87171'
+    }
+    g.lineWidth = 2
+    g.strokeRect(sx - h, sy - h, GRID, GRID)
+    g.font = '700 12px "Chakra Petch", system-ui'
+    g.textAlign = 'center'
+    const text = label.toUpperCase()
+    const w = g.measureText(text).width + 16
+    plate(g, sx, sy + h + 8, w, 20, 'rgba(15,23,42,0.92)', occ ? '#fbbf24' : ok ? '#4ade80' : '#f87171')
+    g.fillStyle = '#fff'
+    g.fillText(text, sx, sy + h + 22)
   }
 
   // ---------- administrador (pruebas) ----------
@@ -1097,12 +1429,17 @@ export class Engine {
   update(dt) {
     const s = this.s
     this.walk(dt)
-    if (s.scene === 'moon') this.checkCaves()
+    if (s.scene === 'moon') { this.checkCaves(); this.checkBuildPrompts() }
     else if (s.scene === 'base') this.prompt = null
     if (this.ePressed) {
       this.ePressed = false
-      if (!this.paused && this.prompt?.ok) {
-        if (s.scene === 'moon') this.enterCave(this.prompt.cave)
+      const pr = this.prompt
+      if (!this.paused && pr?.ok) {
+        if (s.scene === 'moon' && pr.pad) {
+          s.viaPad = pr.pad
+          this.enterBase()
+          this.notices.push('Teletransporte a la base')
+        } else if (s.scene === 'moon' && pr.cave !== undefined) this.enterCave(pr.cave)
         else if (s.scene === 'cave') this.exitCave()
         this.prompt = null
       }
@@ -1116,6 +1453,7 @@ export class Engine {
     this.workAway(dt)
     this.returnFull(dt)
     this.sell(dt)
+    this.updateBuilds(dt)
     if ((s.scene === 'moon' || s.scene === 'cave') && !this.paused) this.updateCombat(dt)
     this.updateEvents(dt)
     const every = stats.autoEvery(s.lv.auto)
@@ -1215,7 +1553,7 @@ export class Engine {
     if (full) {
       const a = 0.65 + 0.35 * Math.sin(performance.now() / 150)
       g.font = '700 13px "Chakra Petch", system-ui'
-      const msg = 'BIDÓN LLENO · VUELVE A LA BASE'
+      const msg = this.s.builds.some((b) => b.k === 'hopper') ? 'BIDÓN LLENO · VUELVE A LA BASE O A UN BUZÓN' : 'BIDÓN LLENO · VUELVE A LA BASE'
       const mw = g.measureText(msg).width + 18
       plate(g, x, this.H / 2 - BODY_R - 46, mw, 22, `rgba(220,38,38,${a})`, '#fecaca')
       g.fillStyle = '#fff'
@@ -1466,6 +1804,7 @@ export class Engine {
     g.fillStyle = '#000'
     g.fillRect(0, 0, this.W, this.H)
     for (const tile of this.visibleTiles()) this.drawTile(g, tile, P)
+    this.drawBuilds(g, t, P)
     // base
     const [bx, by] = this.toScreen(BASE.x, BASE.y)
     if (this.onScreen(bx, by, BASE.r * 3)) drawBase(g, bx, by, BASE.r, t, this.inBase)
@@ -1509,6 +1848,7 @@ export class Engine {
       g.arc(x0 + (bpx - x0) * k + Math.sin(q.t * Math.PI) * q.arc * 0.3, y0 + (bpy - y0) * k - Math.sin(q.t * Math.PI) * 14, q.s * (1 - q.t * 0.6), 0, 7)
       g.fill()
     }
+    if (this.build.on) this.drawGhost(g, t)
     this.drawCanister(g)
     this.drawCompass(g)
     this.drawCaveRadar(g)

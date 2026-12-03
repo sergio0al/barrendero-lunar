@@ -35,7 +35,8 @@ export default function GameCanvas({ store, engineRef, mapKey }) {
       <canvas
         ref={ov}
         className="absolute inset-0"
-        onMouseDown={(e) => engineRef.current?.mouseDown(...pos(e))} // clic: cobrar un robot o disparar hacia el cursor
+        onMouseDown={(e) => engineRef.current?.mouseDown(...pos(e), e.button)} // clic: cobrar un robot, disparar o construir
+        onContextMenu={(e) => e.preventDefault()} // clic derecho: quitar estructuras
         onMouseMove={(e) => engineRef.current?.mouseMove(...pos(e))}
         onMouseUp={() => engineRef.current?.mouseUp()}
         onMouseLeave={() => engineRef.current?.mouseUp()}

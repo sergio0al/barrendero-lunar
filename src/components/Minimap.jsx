@@ -1,4 +1,5 @@
-import { BIG, DONE_AT, MAP_W, START_ZONE, SUB, ZH, ZONES, ZW, bigZone } from '../game/map'
+import { BIG, DONE_AT, MAP_W, START_ZONE, SUB, ZH, ZONES, ZW, bigZone, zoneAt } from '../game/map'
+import { GRID } from '../game/builds'
 import { CAVES } from '../game/cave'
 import { panel } from './Hud'
 import { moon } from '../game/moons'
@@ -44,6 +45,18 @@ const icons = {
       <path d="M5 14 Q8 7 11 14 Z" fill="#000" />
       {state === 'hidden' && <text x="8" y="11" textAnchor="middle" fontSize="7" fontWeight="700" fill="#c4b5fd">?</text>}
       {state === 'done' && <path d="M5 9 L7.5 11.5 L11.5 6" stroke="#4ade80" strokeWidth="2" fill="none" />}
+    </svg>
+  ),
+  hopper: (
+    <svg viewBox="0 0 16 16" className="size-3">
+      <rect x="2" y="2" width="12" height="12" fill="#f97316" stroke="#0f172a" strokeWidth="1.6" />
+      <path d="M5 5 H11 L9 10 H7 Z" fill="#0f172a" />
+    </svg>
+  ),
+  telepad: (
+    <svg viewBox="0 0 16 16" className="size-3.5">
+      <circle cx="8" cy="8" r="6.5" fill="#0f172a" stroke="#22d3ee" strokeWidth="1.8" />
+      <circle cx="8" cy="8" r="2.5" fill="#22d3ee" />
     </svg>
   ),
   me: (a) => (
@@ -103,6 +116,10 @@ export default function Minimap({ snap }) {
           const state = !found ? 'hidden' : (snap.bosses ?? []).includes(c.boss) ? 'done' : 'found'
           const title = state === 'hidden' ? 'Cueva oculta: barre aquí para encontrar la boca' : state === 'done' ? 'Cueva (jefe derrotado)' : 'Cueva descubierta: entra con una nave con luz'
           return mark('c' + i, pos(c.zone, c.fx, c.fy), icons.cave(state), title)
+        })}
+        {(snap.builds ?? []).filter((b) => b.k === 'hopper' || b.k === 'telepad').map((b) => {
+          const x = b.gx * GRID + GRID / 2, y = b.gy * GRID + GRID / 2
+          return mark(`s${b.gx},${b.gy}`, pos(zoneAt(x, y), (x % ZW) / ZW, (y % ZH) / ZH), icons[b.k], b.k === 'hopper' ? 'Buzón de polvo' : 'Telepuerto')
         })}
         {mark('base', pos(START_ZONE), icons.base, 'Base lunar')}
         {mark('me', pos(snap.sector, (snap.px % ZW) / ZW || 0, (snap.py % ZH) / ZH || 0), icons.me(snap.facing ?? -Math.PI / 2), 'Tú')}

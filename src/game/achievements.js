@@ -29,5 +29,8 @@ export const ACHIEVEMENTS = [
   { id: 'boss1', icon: '⚔️', name: 'Matagigantes', desc: 'Derrota a un jefe de cueva', reward: 100000, test: (s) => (s.bosses || []).length >= 1 },
   { id: 'boss4', icon: '👑', name: 'Leyenda lunar', desc: 'Derrota a los 4 jefes', reward: 1e6, test: (s) => (s.bosses || []).length >= 4 },
   { id: 'super', icon: '🌟', name: 'De vuelta a casa', desc: 'Construye la Supernave estelar', reward: 2e6, test: (s) => s.superShip },
+  { id: 'build1', icon: '🛠️', name: 'Ingeniero lunar', desc: 'Construye tu primera estructura (tecla B)', reward: 40, test: (s) => st(s, 'built') >= 1 },
+  { id: 'belt50', icon: '➡️', name: 'Red de cintas', desc: 'Ten 50 cintas transportadoras', reward: 4000, test: (s) => (s.builds || []).filter((b) => b.k === 'belt').length >= 50 },
+  { id: 'beltSold', icon: '📦', name: 'Entrega automática', desc: 'Vende 1.000 kg de polvo con las cintas', reward: 8000, test: (s) => st(s, 'beltSold') >= 1000 },
   { id: 'death', icon: '🪦', name: 'Gajes del oficio', desc: 'Que te derroten una vez', reward: 50, test: (s) => st(s, 'deaths') >= 1 },
 ]

@@ -21,6 +21,8 @@ import Admin from './components/Admin'
 import { CAVES } from './game/cave'
 import { SPAWN } from './game/engine'
 import Pause from './components/Pause'
+import BuildBar from './components/BuildBar'
+import { BUILDS } from './game/builds'
 import { mapKeyOf, saveKeyOf } from './saves'
 
 const MAP_V = 4 // versión del mapa: si cambia, el mapa empieza de nuevo (se conservan dinero y mejoras)
@@ -73,6 +75,8 @@ export default function Game({ slot, onExit }) {
       event: e?.event ? { ...e.event } : null,
       buffs: { ...(e?.buffs ?? {}) },
       cap: e?.capacity() ?? 0,
+      build: e ? { ...e.build } : null,
+      builds: [...(store.current.builds ?? [])],
       parts: [...(store.current.parts ?? [])],
       facing: e?.pl.a,
       caves: [...(store.current.caves ?? [])],
@@ -167,6 +171,17 @@ export default function Game({ slot, onExit }) {
         return
       }
       if (cur === 'admin') { if (k === 'escape') setShop(null); return }
+      // modo construcción: B entra/sale, 1-6 elige, R gira, Esc sale
+      const eng = engineRef.current
+      if (!cur && eng) {
+        if (k === 'b' && !e.repeat) { eng.toggleBuild(); refresh(); return }
+        if (eng.build.on) {
+          const n = Number(k)
+          if (n >= 1 && n <= BUILDS.length) { eng.selectBuild(BUILDS[n - 1].id); refresh(); return }
+          if (k === 'r' && !e.repeat) { eng.rotateBuild(); refresh(); return }
+          if (k === 'escape') { eng.toggleBuild(); refresh(); return }
+        }
+      }
       if (k === 'l' && !e.repeat) setShop((v) => (v === 'achievements' ? null : v === null ? 'achievements' : v))
       else if (cur && (k === 'escape' || (MOVE_KEYS.has(k) && !e.repeat))) setShop(null)
       else if (!cur && k === 'escape') setShop('pause')
@@ -295,7 +310,10 @@ export default function Game({ slot, onExit }) {
       {shop === null && (
         <>
           <Hud snap={snap} />
-          {snap.scene === 'moon' && <Minimap snap={snap} />}
+          {snap.scene === 'moon' && !snap.build?.on && <Minimap snap={snap} />}
+          {snap.scene === 'moon' && snap.build?.on && (
+            <BuildBar snap={snap} onSelect={(id) => { engineRef.current?.selectBuild(id); refresh() }} onClose={() => { engineRef.current?.toggleBuild(); refresh() }} />
+          )}
         </>
       )}
       {toast && (
