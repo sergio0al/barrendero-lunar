@@ -262,8 +262,6 @@ export function renderInterior() {
   for (let y = 1186; y < 1380; y += 36) { poly(g, [[1240, y], [1270, y - 18], [1270, y], [1240, y + 18]]); g.fill(); poly(g, [[1460, y], [1430, y - 18], [1430, y], [1460, y + 18]]); g.fill() }
   for (const r of ROOMS) for (const [i, p] of r.pts.entries()) if (i % 2 === 0) beacon(g, p[0], p[1])
   for (const r of ROOMS) sign(g, r.sign, r)
-  g.font = '700 16px "Chakra Petch", system-ui'; g.textAlign = 'center'; g.fillStyle = '#4ade80'
-  g.fillText('▼ SALIDA A LA LUNA ▼', 1350, 1450)
   return c
 }
 

@@ -1,5 +1,7 @@
 // Jefes de las cuevas: uno distinto en cada cueva, en una arena grande al fondo.
 // Al derrotarlo te da una pieza de la Supernave. Por debajo de la mitad de vida se enfadan (fase 2).
+// El Ojo Abisal (hard) es MUY difícil: mucha más vida (y más en cada luna), 3 fases con escudo
+// y refuerzos al cambiar, más balas, más daño, un ataque nuevo en la fase 3 y no te curas solo.
 //
 // El motor les pasa un `ctx` con:
 //   px, py: dónde estás · arena: { x, y, r }
@@ -10,16 +12,24 @@
 export const BOSSES = [
   { id: 'larva', name: 'Reina Larva', hp: 40, r: 46, v: 75, color: '#84cc16', part: 'engine' },
   { id: 'golem', name: 'Golem de Cristal', hp: 60, r: 56, v: 42, color: '#22d3ee', part: 'wings' },
-  { id: 'eye', name: 'Ojo Abisal', hp: 75, r: 44, v: 60, color: '#f43f5e', part: 'cockpit' },
+  { id: 'eye', name: 'Ojo Abisal', hp: 780, r: 44, v: 80, color: '#f43f5e', part: 'cockpit', hard: true, contact: 60, dmgK: 1.3 },
   { id: 'king', name: 'Rey Alien', hp: 100, r: 60, v: 70, color: '#a855f7', part: 'core' },
 ]
 export const CONTACT_DMG = 45
 export const BOSS_DMG = 1.6 // multiplicador del daño de los ataques de los jefes
 
-export function makeBoss(i, x, y) {
+export const PHASE_SHIELD = 3 // s invulnerable al cambiar de fase (jefes difíciles)
+
+// moonLv: en cada luna nueva los jefes difíciles tienen más vida
+export function makeBoss(i, x, y, moonLv = 0) {
   const B = BOSSES[i]
-  return { i, id: B.id, x, y, a: 0, hp: B.hp, max: B.hp, hit: 0, t: 0, next: 2, state: 'walk', dash: null, spin: 0, trail: [], fade: 1 }
+  const hp = B.hard ? Math.round(B.hp * (1 + moonLv * 0.6)) : B.hp
+  return { i, id: B.id, x, y, a: 0, hp, max: hp, hit: 0, t: 0, next: B.hard ? 1.5 : 2, state: 'walk', dash: null, spin: 0, trail: [], fade: 1, phase: 0, shield: 0 }
 }
+
+// Fase de un jefe difícil según la vida que le queda: 0 (>66 %), 1 (>33 %), 2 (resto)
+export const phaseOf = (b) => (b.hp > b.max * 0.66 ? 0 : b.hp > b.max * 0.33 ? 1 : 2)
+export const PHASE_NAMES = ['', ' · ¡FURIOSO!', ' · ¡FRENESÍ!']
 
 const aimAt = (b, ctx) => Math.atan2(ctx.py - b.y, ctx.px - b.x)
 const fan = (ctx, b, a0, n, spread, speed, r, dmg, color) => {
@@ -30,13 +40,48 @@ const ringShots = (ctx, b, n, off, speed, r, dmg, color) => {
 }
 
 // Elige y ejecuta los ataques. Devuelve nada; mueve al jefe y llama a ctx.
-export function updateBoss(b, dt, ctx) {
+export function updateBoss(b, dt, ctx0) {
   const B = BOSSES[b.i]
-  const rage = b.hp < b.max / 2
-  const k = rage ? 1.5 : 1 // en fase 2 todo va más rápido
+  // los jefes difíciles hacen más daño con todos sus ataques
+  const K = B.dmgK || 1
+  const ctx = K === 1 ? ctx0 : {
+    ...ctx0,
+    shoot: (x, y, a, speed, r, dmg, color) => ctx0.shoot(x, y, a, speed, r, dmg * K, color),
+    ring: (x, y, max, speed, dmg, color) => ctx0.ring(x, y, max, speed, dmg * K, color),
+    mark: (x, y, r, delay, dmg, color) => ctx0.mark(x, y, r, delay, dmg * K, color),
+  }
+  const ph = B.hard ? phaseOf(b) : b.hp < b.max / 2 ? 1 : 0
+  const rage = ph >= 1
+  const frenzy = ph >= 2
+  const k = B.hard ? [1.15, 1.5, 1.9][ph] : rage ? 1.5 : 1 // cada fase todo va más rápido
   b.t += dt
   b.hit = Math.max(0, b.hit - dt)
   b.a = aimAt(b, ctx)
+  // jefe difícil: al cambiar de fase, escudo, onda expansiva y refuerzos
+  if (B.hard && ph > b.phase) {
+    b.phase = ph
+    b.shield = PHASE_SHIELD
+    b.spin = 0
+    b.burst = 0
+    ctx.ring(b.x, b.y, ctx.arena.r * 1.6, 340, 30, B.color)
+    ringShots(ctx, b, 24, Math.random(), 260, 10, 15, B.color)
+    const adds = ph === 2 ? ['spitter', 'spitter', 'bomber', 'bomber'] : ['spitter', 'spitter', 'bomber']
+    for (const type of adds) {
+      const a = Math.random() * Math.PI * 2
+      ctx.spawn(type, b.x + Math.cos(a) * (B.r + 60), b.y + Math.sin(a) * (B.r + 60))
+    }
+  }
+  if (b.shield > 0) {
+    // invulnerable: gira en el sitio disparando en espiral
+    b.shield -= dt
+    b.spinCd = (b.spinCd || 0) - dt
+    if (b.spinCd <= 0) {
+      b.spinCd = 0.16
+      b.spinA = (b.spinA || 0) + 0.45
+      for (let a = 0; a < 4; a++) ctx.shoot(b.x, b.y, b.spinA + (a / 4) * Math.PI * 2, 230, 8, 10, B.color)
+    }
+    return
+  }
   const keepIn = () => {
     const dx = b.x - ctx.arena.x, dy = b.y - ctx.arena.y, d = Math.hypot(dx, dy), m = ctx.arena.r - B.r - 10
     if (d > m) { b.x = ctx.arena.x + (dx / d) * m; b.y = ctx.arena.y + (dy / d) * m }
@@ -55,9 +100,10 @@ export function updateBoss(b, dt, ctx) {
   if (b.burst > 0) {
     b.burstCd -= dt
     if (b.burstCd <= 0) {
-      b.burstCd = 0.18
+      b.burstCd = B.hard ? (frenzy ? 0.1 : 0.14) : 0.18
       b.burst--
-      fan(ctx, b, aimAt(b, ctx), rage ? 3 : 1, 0.3, 380, 8, 15, '#fb7185')
+      if (B.hard) fan(ctx, b, aimAt(b, ctx), frenzy ? 5 : rage ? 3 : 2, 0.4, 420, 8, 15, '#fb7185')
+      else fan(ctx, b, aimAt(b, ctx), rage ? 3 : 1, 0.3, 380, 8, 15, '#fb7185')
     }
   }
   // giro de espiral en curso
@@ -65,10 +111,10 @@ export function updateBoss(b, dt, ctx) {
     b.spin -= dt
     b.spinCd = (b.spinCd || 0) - dt
     if (b.spinCd <= 0) {
-      b.spinCd = 0.12 / k
-      b.spinA = (b.spinA || 0) + 0.35
-      const arms = rage ? 3 : 2
-      for (let a = 0; a < arms; a++) ctx.shoot(b.x, b.y, b.spinA + (a / arms) * Math.PI * 2, 210, 8, 8, B.color)
+      b.spinCd = (B.hard ? 0.11 : 0.12) / k
+      b.spinA = (b.spinA || 0) + (b.spinDir || 1) * (B.hard ? 0.33 : 0.35)
+      const arms = B.hard ? (frenzy ? 5 : rage ? 4 : 3) : rage ? 3 : 2
+      for (let a = 0; a < arms; a++) ctx.shoot(b.x, b.y, b.spinA + (a / arms) * Math.PI * 2, B.hard ? 240 : 210, 8, B.hard ? 10 : 8, B.color)
     }
     return
   }
@@ -94,13 +140,20 @@ export function updateBoss(b, dt, ctx) {
     else for (let s = 0; s < (rage ? 8 : 5); s++) ctx.mark(ctx.px + (Math.random() - 0.5) * 300, ctx.py + (Math.random() - 0.5) * 300, 46, 1.1, 22, '#22d3ee')
     b.next = 2.3 / k
   } else if (b.id === 'eye') {
-    const a = pick(3)
-    if (a === 0) { b.burst = 3; b.burstCd = 0 } // ráfaga de 3 disparos
-    else if (a === 1) { // teletransporte
+    const aim = aimAt(b, ctx)
+    const a = pick(frenzy ? 4 : 3)
+    if (a === 0) { b.burst = frenzy ? 8 : rage ? 6 : 4; b.burstCd = 0 } // ráfagas
+    else if (a === 1) { // teletransporte y, al aparecer, una corona de balas
       const ang = Math.random() * Math.PI * 2, rr = Math.random() * (ctx.arena.r - 120)
       b.x = ctx.arena.x + Math.cos(ang) * rr; b.y = ctx.arena.y + Math.sin(ang) * rr; b.fade = 0
-    } else b.spin = 2.2
-    b.next = (a === 2 ? 2.8 : 1.6) / k
+      if (rage) ringShots(ctx, b, frenzy ? 20 : 14, Math.random(), 230, 9, 15, '#fb7185')
+    } else if (a === 2) { b.spin = 2.4; b.spinDir = Math.random() < 0.5 ? 1 : -1 }
+    else { // fase 3: mirada en abanico doble muy rápida y una marca donde estás
+      fan(ctx, b, aim, 15, 2.2, 360, 8, 15, '#f43f5e')
+      fan(ctx, b, aim + 0.08, 15, 2.2, 250, 8, 15, '#fda4af')
+      ctx.mark(ctx.px, ctx.py, 60, 0.8, 26, '#f43f5e')
+    }
+    b.next = (a === 2 ? 2.6 : 1.2) / k
   } else {
     const a = pick(4)
     if (a === 0) b.dash = { a: aimAt(b, ctx), t: 1.4, run: 0.7 }
@@ -137,6 +190,15 @@ export function drawBoss(g, b, x, y, t, toScreen) {
   g.fillStyle = 'rgba(0,0,0,0.3)'
   g.beginPath(); g.ellipse(6, 10, r * 1.1, r * 0.9, 0, 0, Math.PI * 2); g.fill()
   if (warn) { g.fillStyle = 'rgba(239,68,68,0.35)'; circle(g, 0, 0, r * 1.5); g.fill() }
+  // escudo de cambio de fase (invulnerable)
+  if (b.shield > 0) {
+    const p = 0.5 + 0.5 * Math.sin(t * 12)
+    g.fillStyle = `rgba(255,255,255,${0.12 + p * 0.1})`
+    circle(g, 0, 0, r * 1.45); g.fill()
+    g.strokeStyle = B.color; g.lineWidth = 4; g.setLineDash([14, 8]); g.lineDashOffset = -t * 60
+    circle(g, 0, 0, r * 1.45); g.stroke()
+    g.setLineDash([])
+  }
   g.rotate(b.a)
   const hit = b.hit > 0
   if (b.id === 'larva') {

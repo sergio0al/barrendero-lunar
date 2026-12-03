@@ -1,4 +1,4 @@
-// Enemigos (3 tipos) y armas para defenderte. Las balas son ilimitadas pero se disparan
+// Enemigos (5 tipos) y armas para defenderte. Las balas son ilimitadas pero se disparan
 // despacio: cada bala cuenta.
 
 // Armas (ranura de arma). dmg = daño por bala, rate = disparos/s, shots = balas por disparo, spread = apertura (rad)
@@ -20,13 +20,30 @@ export const ENEMIES = {
   runner: { name: 'Saltarín', hp: 1, dmg: 17, hitCd: 0.45, v: 230, r: 9, coins: 8 },
   brute: { name: 'Bruto', hp: 3, dmg: 34, hitCd: 0.9, v: 95, r: 17, coins: 14 },
   titan: { name: 'Titán', hp: 10, dmg: 50, hitCd: 1.0, v: 45, r: 30, coins: 90 },
+  // dispara bolas de ácido desde lejos y se aparta si te acercas
+  spitter: { name: 'Escupidor', hp: 2, dmg: 10, hitCd: 0.8, v: 120, r: 13, coins: 16, ranged: true },
+  // corre hacia ti y explota: dispárale antes de que llegue
+  bomber: { name: 'Chispa', hp: 1, dmg: 0, hitCd: 9, v: 270, r: 11, coins: 12, bomb: true },
 }
 
 // Crea un enemigo del tipo dado (más vida en lunas avanzadas)
 export function makeEnemy(type, x, y, moonLv = 0) {
   const T = ENEMIES[type]
   const hp = T.hp * (1 + moonLv * 0.5)
-  return { type, x, y, a: 0, hp, max: hp, hit: 0, cd: 0, t: Math.random() * 10 }
+  return { type, x, y, a: 0, hp, max: hp, hit: 0, cd: T.ranged ? 1.5 : 0, t: Math.random() * 10 }
+}
+
+// Explosión (solo se ve): k = 0 (empieza) → 1 (se apaga)
+export function drawBlast(g, x, y, r, k, color = '#fb923c') {
+  g.save()
+  g.globalAlpha = 1 - k
+  g.fillStyle = color
+  g.beginPath(); g.arc(x, y, r * (0.4 + k * 0.6), 0, Math.PI * 2); g.fill()
+  g.globalAlpha = (1 - k) * 0.8
+  g.strokeStyle = '#fff7ed'
+  g.lineWidth = 4
+  g.beginPath(); g.arc(x, y, r * (0.5 + k * 0.7), 0, Math.PI * 2); g.stroke()
+  g.restore()
 }
 
 const circle = (g, x, y, r) => { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2) }
@@ -103,6 +120,29 @@ const designs = {
   },
 }
 
+// Escupidor: babosa verde con un saco de ácido; la boca se hincha antes de disparar
+designs.spitter = (g, r, t, hit, e) => {
+  const charge = e && e.cd < 0.5 ? 1 - Math.max(0, e.cd) / 0.5 : 0
+  g.fillStyle = hit ? '#fecaca' : '#065f46'
+  for (let i = 0; i < 4; i++) { const w = Math.sin(t * 6 + i) * 2; circle(g, -r * 0.9 - i * 4, w, r * (0.55 - i * 0.1)); g.fill() }
+  const body = g.createRadialGradient(-2, -3, 1, 0, 0, r)
+  body.addColorStop(0, hit ? '#fee2e2' : '#6ee7b7'); body.addColorStop(1, hit ? '#dc2626' : '#047857')
+  g.fillStyle = body; circle(g, 0, 0, r); g.fill()
+  g.fillStyle = `rgba(190,242,100,${0.6 + charge * 0.4})`; circle(g, -3, 0, r * 0.45 + charge * 3); g.fill()
+  g.fillStyle = '#022c22'; g.beginPath(); g.ellipse(r * 0.8, 0, 3 + charge * 3, 4 + charge * 2, 0, 0, Math.PI * 2); g.fill()
+  for (const s of [-1, 1]) { g.fillStyle = '#fff'; circle(g, r * 0.35, s * 5, 2.6); g.fill(); g.fillStyle = '#000'; circle(g, r * 0.45, s * 5, 1.2); g.fill() }
+}
+// Chispa: bola de metal con mecha encendida; parpadea cuando va a explotar
+designs.bomber = (g, r, t, hit, e) => {
+  const blink = e && e.fuse != null && Math.sin(t * 40) > 0
+  g.strokeStyle = '#1f2937'; g.lineWidth = 2
+  for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2 + t * 8; g.beginPath(); g.moveTo(Math.cos(a) * r * 0.6, Math.sin(a) * r * 0.6); g.lineTo(Math.cos(a) * r * 1.3, Math.sin(a) * r * 1.3); g.stroke() }
+  g.fillStyle = blink || hit ? '#fecaca' : '#374151'; circle(g, 0, 0, r); g.fill()
+  g.fillStyle = blink ? '#ef4444' : '#6b7280'; circle(g, -r * 0.3, -r * 0.3, r * 0.35); g.fill()
+  g.fillStyle = '#facc15'; circle(g, r * 0.9, 0, 3 + Math.sin(t * 30) * 1.2); g.fill()
+  g.fillStyle = '#fff7ed'; circle(g, r * 0.9, 0, 1.5); g.fill()
+}
+
 export function drawEnemy(g, e, x, y, t) {
   const T = ENEMIES[e.type]
   g.save()
@@ -110,7 +150,7 @@ export function drawEnemy(g, e, x, y, t) {
   g.fillStyle = 'rgba(0,0,0,0.25)'
   g.beginPath(); g.ellipse(3, 5, T.r * 1.1, T.r * 0.85, 0, 0, Math.PI * 2); g.fill()
   g.rotate(e.a)
-  designs[e.type](g, T.r, t + e.t, e.hit > 0)
+  designs[e.type](g, T.r, t + e.t, e.hit > 0, e)
   g.restore()
   if (e.hp < e.max) {
     const w = Math.max(24, T.r * 2)

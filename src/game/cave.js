@@ -54,9 +54,10 @@ export function generateCave(seed) {
     if (i % 3 === 0) {
       const room = { x: q.x, y: q.y, r: 130 + R() * 110 }
       rooms.push(room)
-      // enemigos en las salas: casi siempre saltarines y brutos
+      // enemigos en las salas: saltarines, brutos y algún escupidor (misma tirada que antes: la cueva no cambia)
       const n = 2 + Math.floor(R() * 3)
-      for (let k = 0; k < n; k++) spawns.push({ x: q.x + (R() - 0.5) * room.r, y: q.y + (R() - 0.5) * room.r, type: R() < 0.55 ? 'runner' : 'brute' })
+      const kind = (r) => (r < 0.45 ? 'runner' : r < 0.6 ? 'spitter' : 'brute')
+      for (let k = 0; k < n; k++) spawns.push({ x: q.x + (R() - 0.5) * room.r, y: q.y + (R() - 0.5) * room.r, type: kind(R()) })
       if (R() < 0.4) chests.push({ x: q.x + (R() - 0.5) * room.r * 0.8, y: q.y + (R() - 0.5) * room.r * 0.8 })
     } else if (R() < 0.5) spawns.push({ x: q.x, y: q.y, type: 'runner' })
   }

@@ -7,8 +7,8 @@ import { renderRock } from './surface'
 import { drawBase } from './station'
 import { SUPER, brushOffset, drawVehicle, vehicle } from './vehicles'
 import { ENTRY, IH, ROOMS, canWalk, drawInteriorDynamic, isExit, padAt, renderInterior } from './interior'
-import { ENEMIES, MAX_HP, drawBullet, drawChest, drawCrystal, drawEnemy, drawOrb, drawWeapon, makeEnemy, weapon } from './aliens'
-import { BOSSES, BOSS_DMG, CONTACT_DMG, drawBoss, makeBoss, updateBoss } from './bosses'
+import { ENEMIES, MAX_HP, drawBlast, drawBullet, drawChest, drawCrystal, drawEnemy, drawOrb, drawWeapon, makeEnemy, weapon } from './aliens'
+import { BOSSES, BOSS_DMG, CONTACT_DMG, PHASE_NAMES, drawBoss, makeBoss, phaseOf, updateBoss } from './bosses'
 import { drawPart } from './parts'
 import { PARTS } from './parts'
 import { CAVES, MOUTH_R, TILE, caveWalk, drawCaveMouth, generateCave, renderCaveTile } from './cave'
@@ -18,6 +18,7 @@ import { EVENT_GAP, EVENT_TTL, FIRST_EVENT, drawGift, kindById, pickKind } from 
 
 const COLS = ZW / CELL
 const ROWS = ZH / CELL
+const TRANS_T = 0.55 // s que dura cada mitad de la animación de entrar/salir de la base
 const RETURN_T = 6 // s que tarda un robot lleno en ir a la base a vaciarse
 // puntos (en radios) donde mira un robot para saber cuánto polvo hay
 const PROBE = [[0, 0], [0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5], [0.35, 0.35], [-0.35, 0.35], [0.35, -0.35], [-0.35, -0.35]]
@@ -67,6 +68,7 @@ export class Engine {
     this.orbs = [] // disparos de los jefes
     this.rings = [] // ondas expansivas
     this.marks = [] // zonas marcadas que van a explotar
+    this.blasts = [] // explosiones (solo se ven): { x, y, r, t, cave, color }
     this.boss = null
     this.crystals = []
     this.firing = false // botón del ratón pulsado
@@ -376,6 +378,7 @@ export class Engine {
   }
 
   walk(dt) {
+    if (this.trans) return this.walkTrans(dt)
     if (this.s.scene === 'base') return this.walkInterior(dt)
     if (this.s.scene === 'cave') return this.walkCave(dt)
     const K = this.keys
@@ -401,7 +404,7 @@ export class Engine {
     this.sweepPlayer()
     // ¿has entrado en la base?
     const d = Math.hypot(wrapD(this.s.px - BASE.x, WORLD_W), wrapD(this.s.py - BASE.y, WORLD_H))
-    if (d < BASE.r * 0.8) this.enterBase()
+    if (d < BASE.r * 0.8) this.startTrans('enter')
   }
 
   // ---------- minerales ----------
@@ -441,6 +444,78 @@ export class Engine {
       p.t += dt
     }
     this.shards = this.shards.filter((p) => p.t < p.life)
+  }
+
+  // ---------- animación de entrar / salir de la base ----------
+  // Primera mitad: el barrendero sigue andando solo hacia la puerta y la pantalla se cierra
+  // en un círculo sobre él. Se cambia de escena y la segunda mitad abre el círculo.
+  startTrans(kind) {
+    this.trans = { kind, t: 0, phase: 'close' }
+    this.keys.clear()
+    this.tip = this.brush = null
+  }
+
+  walkTrans(dt) {
+    const tr = this.trans
+    const p = this.pl
+    const s = this.s
+    tr.t += dt
+    // andar solo: hacia el centro de la base al entrar, pasillo abajo al salir
+    if (tr.phase === 'close') {
+      p.moving = true
+      p.walk += dt * 10
+      if (tr.kind === 'enter') {
+        const dx = wrapD(BASE.x - s.px, WORLD_W), dy = wrapD(BASE.y - s.py, WORLD_H)
+        const d = Math.hypot(dx, dy) || 1
+        p.a = Math.atan2(dy, dx)
+        const v = Math.min(d, 120 * dt)
+        s.px = mod(s.px + (dx / d) * v, WORLD_W)
+        s.py = mod(s.py + (dy / d) * v, WORLD_H)
+      } else {
+        p.a = Math.PI / 2
+        s.iy += 160 * dt
+      }
+    } else {
+      // al aparecer da unos pasos hacia dentro / hacia la Luna
+      p.moving = tr.t < TRANS_T * 0.8
+      if (p.moving) {
+        p.walk += dt * 10
+        if (tr.kind === 'enter') { p.a = -Math.PI / 2; s.iy -= 120 * dt * (1 - tr.t / TRANS_T) }
+        else { p.a = Math.PI / 2; s.py = mod(s.py + 120 * dt * (1 - tr.t / TRANS_T), WORLD_H) }
+      }
+    }
+    if (tr.t < TRANS_T) return
+    if (tr.phase === 'close') {
+      if (tr.kind === 'enter') this.enterBase()
+      else this.exitBase()
+      tr.phase = 'open'
+      tr.t = 0
+    } else this.trans = null
+  }
+
+  // Cortinilla en círculo centrada en el barrendero, con un cartel
+  drawTrans(g) {
+    const tr = this.trans
+    if (!tr) return
+    const k = Math.min(1, tr.t / TRANS_T)
+    const e = k * k * (3 - 2 * k) // suavizado
+    const shut = tr.phase === 'close' ? e : 1 - e // 0 = abierto, 1 = cerrado
+    const [hx, hy] = this.heroScreen || [this.W / 2, this.H / 2]
+    const maxR = Math.hypot(Math.max(hx, this.W - hx), Math.max(hy, this.H - hy))
+    const r = Math.max(0, maxR * (1 - shut))
+    g.save()
+    g.beginPath()
+    g.rect(0, 0, this.W, this.H)
+    g.arc(hx, hy, r, 0, Math.PI * 2, true)
+    g.fillStyle = '#020617'
+    g.fill('evenodd')
+    // aro de luz en el borde del círculo
+    if (r > 2) {
+      g.strokeStyle = `rgba(56,189,248,${0.5 * (1 - shut)})`
+      g.lineWidth = 4
+      g.beginPath(); g.arc(hx, hy, r, 0, Math.PI * 2); g.stroke()
+    }
+    g.restore()
   }
 
   // ---------- dentro de la base ----------
@@ -484,7 +559,7 @@ export class Engine {
       if (canWalk(nx, ny)) { s.ix = nx; s.iy = ny }
       else if (canWalk(nx, s.iy)) s.ix = nx
       else if (canWalk(s.ix, ny)) s.iy = ny
-      if (isExit(s.ix, s.iy)) return this.exitBase()
+      if (isExit(s.ix, s.iy)) return this.startTrans('exit')
     }
     const pad = padAt(s.ix, s.iy)
     if (pad && pad !== this.pad) this.padEntered = pad
@@ -573,7 +648,9 @@ export class Engine {
   spawnMoonEnemy() {
     const s = this.s
     const r = Math.random()
-    const type = r < 0.07 ? 'titan' : r < 0.45 ? 'brute' : 'runner'
+    // los escupidores y las chispas salen cuando ya tienes arma (si no, sería imposible)
+    const armed = (s.lv.gun || 0) >= 1
+    const type = r < 0.07 ? 'titan' : armed && r < 0.2 ? 'spitter' : armed && r < 0.32 ? 'bomber' : r < 0.6 ? 'brute' : 'runner'
     const a = Math.random() * Math.PI * 2, d = 650 + Math.random() * 300
     const x = mod(s.px + Math.cos(a) * d, WORLD_W), y = mod(s.py + Math.sin(a) * d, WORLD_H)
     if (Math.hypot(wrapD(x - BASE.x, WORLD_W), wrapD(y - BASE.y, WORLD_H)) > 900) this.enemies.push(makeEnemy(type, x, y, s.moon))
@@ -585,7 +662,21 @@ export class Engine {
     this.s.coins += coins
     this.stat('kills')
     this.stat('kill_' + e.type)
-    this.floats.push({ cave: this.s.scene === 'cave', x: e.x, y: e.y - 20, t: 0, text: `+${coins}` })
+    const cave = this.s.scene === 'cave'
+    this.floats.push({ cave, x: e.x, y: e.y - 20, t: 0, text: `+${coins}` })
+    // una chispa derribada explota y daña a los enemigos de alrededor (a ti no)
+    if (T.bomb) {
+      this.blasts.push({ x: e.x, y: e.y, r: 90, t: 0, cave, color: '#facc15' })
+      const sp = this.space()
+      for (const o of this.enemies) {
+        if (o === e || o.hp <= 0.001) continue
+        const [dx, dy] = sp.d(e.x, e.y, o.x, o.y)
+        if (Math.hypot(dx, dy) > 90 + ENEMIES[o.type].r) continue
+        o.hp -= 3
+        o.hit = 0.15
+        if (o.hp <= 0.001) this.killEnemy(o)
+      }
+    }
   }
 
   killBoss() {
@@ -627,22 +718,49 @@ export class Engine {
     // enemigos: van a por ti y te pegan al tocarte
     for (const e of this.enemies) {
       const T = ENEMIES[e.type]
+      if (e.hp <= 0.001) continue
       const [dx, dy] = sp.d(e.x, e.y, sp.px, sp.py)
       const d = Math.hypot(dx, dy)
       e.a = Math.atan2(dy, dx)
       e.hit = Math.max(0, e.hit - dt)
       e.cd -= dt
-      if (d < 1600 && d > T.r + BODY_R - 4) {
+      // chispa: al llegar a tu lado se para, parpadea y explota
+      if (T.bomb) {
+        if (e.fuse != null) {
+          e.fuse -= dt
+          if (e.fuse <= 0) {
+            e.hp = 0 // explota sola: no da monedas
+            this.blasts.push({ x: e.x, y: e.y, r: 90, t: 0, cave: s.scene === 'cave', color: '#f97316' })
+            if (d < 90 + BODY_R) this.hurt(30)
+          }
+          continue
+        }
+        if (d < 55) { e.fuse = 0.6; continue }
+      }
+      // escupidor: se queda a media distancia, rodeándote, y dispara bolas de ácido
+      let dir = 0
+      if (T.ranged) {
+        e.side ||= Math.random() < 0.5 ? 1 : -1
+        dir = d > 400 ? 0 : d < 250 ? Math.PI : (Math.PI / 2) * e.side
+        if (d < 560 && e.cd <= 0) {
+          e.cd = 2.2
+          const a = e.a + (Math.random() - 0.5) * 0.12
+          this.orbs.push({ x: e.x + Math.cos(a) * T.r, y: e.y + Math.sin(a) * T.r, vx: Math.cos(a) * 320, vy: Math.sin(a) * 320, r: 7, dmg: T.dmg, color: '#a3e635', life: 2.5 })
+        }
+      }
+      if (d < 1600 && (d > T.r + BODY_R - 4 || T.ranged)) {
         const v = T.v * dt
-        const [nx, ny] = sp.fix(e.x + Math.cos(e.a) * v, e.y + Math.sin(e.a) * v)
+        const ma = e.a + dir
+        const [nx, ny] = sp.fix(e.x + Math.cos(ma) * v, e.y + Math.sin(ma) * v)
         if (sp.free(nx, ny, T.r)) { e.x = nx; e.y = ny }
         else {
           // rodea el obstáculo
-          const [ax, ay] = sp.fix(e.x + Math.cos(e.a + 1.2) * v, e.y + Math.sin(e.a + 1.2) * v)
+          const [ax, ay] = sp.fix(e.x + Math.cos(ma + 1.2) * v, e.y + Math.sin(ma + 1.2) * v)
           if (sp.free(ax, ay, T.r)) { e.x = ax; e.y = ay }
+          else if (T.ranged) e.side = -e.side
         }
       }
-      if (d < T.r + BODY_R + 2 && e.cd <= 0) {
+      if (!T.bomb && d < T.r + BODY_R + 2 && e.cd <= 0) {
         e.cd = T.hitCd
         this.hurt(T.dmg)
       }
@@ -659,14 +777,16 @@ export class Engine {
         spawn: (type, x, y) => { if (this.enemies.length < 12 && caveWalk(this.cave, x, y, 12)) this.enemies.push(makeEnemy(type, x, y, s.moon)) },
       })
       b.cd = (b.cd || 0) - dt
-      if (Math.hypot(b.x - sp.px, b.y - sp.py) < BOSSES[b.i].r + BODY_R && b.cd <= 0) { b.cd = 1; this.hurt(CONTACT_DMG) }
+      if (Math.hypot(b.x - sp.px, b.y - sp.py) < BOSSES[b.i].r + BODY_R && b.cd <= 0) { b.cd = 1; this.hurt(BOSSES[b.i].contact ?? CONTACT_DMG) }
     }
+    // disparos enemigos (jefes en la cueva; escupidores en la Luna y en la cueva)
     for (const o of this.orbs) {
-      o.x += o.vx * dt
-      o.y += o.vy * dt
+      ;[o.x, o.y] = sp.fix(o.x + o.vx * dt, o.y + o.vy * dt)
       o.life -= dt
-      if (!caveWalk(this.cave, o.x, o.y, 0)) o.life = 0
-      else if (Math.hypot(o.x - sp.px, o.y - sp.py) < o.r + BODY_R - 2) { o.life = 0; this.hurt(o.dmg) }
+      const blocked = s.scene === 'cave' ? !caveWalk(this.cave, o.x, o.y, 0) : hitsBoulder(o.x, o.y, 2)
+      const [odx, ody] = sp.d(o.x, o.y, sp.px, sp.py)
+      if (blocked) o.life = 0
+      else if (Math.hypot(odx, ody) < o.r + BODY_R - 2) { o.life = 0; this.hurt(o.dmg) }
     }
     this.orbs = this.orbs.filter((o) => o.life > 0)
     for (const w of this.rings) {
@@ -681,7 +801,7 @@ export class Engine {
     this.marks = this.marks.filter((m) => m.t > 0)
     // vida: se recupera sola si llevas un rato sin recibir daño
     this.regenWait -= dt
-    if (this.regenWait <= 0) s.hp = Math.min(MAX_HP, s.hp + 4 * dt)
+    if (this.regenWait <= 0 && !(this.boss && BOSSES[this.boss.i].hard)) s.hp = Math.min(MAX_HP, s.hp + 4 * dt)
     this.hurtFlash = Math.max(0, this.hurtFlash - dt * 2)
     if (s.hp <= 0) {
       s.hp = MAX_HP
@@ -737,7 +857,7 @@ export class Engine {
       }
       const boss = this.boss
       if (b.life > 0 && boss && !b.hits.has(boss) && Math.hypot(boss.x - b.x, boss.y - b.y) < BOSSES[boss.i].r + 4) {
-        boss.hp -= b.dmg
+        if (!(boss.shield > 0)) boss.hp -= b.dmg // con el escudo de fase no le haces nada
         boss.hit = 0.15
         b.hits.add(boss)
         if (!b.pierce) b.life = 0
@@ -777,6 +897,7 @@ export class Engine {
     this.marks = []
     this.boss = null
     this.dropAt = null
+    this.blasts = []
   }
 
   // ---------- cuevas ----------
@@ -894,7 +1015,7 @@ export class Engine {
     const bi = CAVES[s.cave].boss
     if (!this.boss && !(s.bosses || []).includes(bi) && Math.hypot(s.cx - A.x, s.cy - A.y) < A.r - 90) {
       const a = Math.atan2(s.cy - A.y, s.cx - A.x) + Math.PI
-      this.boss = makeBoss(bi, A.x + Math.cos(a) * A.r * 0.4, A.y + Math.sin(a) * A.r * 0.4)
+      this.boss = makeBoss(bi, A.x + Math.cos(a) * A.r * 0.4, A.y + Math.sin(a) * A.r * 0.4, s.moon)
       this.enemies = []
       this.notices.push(`¡JEFE: ${BOSSES[bi].name}!`)
     }
@@ -912,7 +1033,7 @@ export class Engine {
   }
 
   adminKillAll() {
-    for (const e of this.enemies) this.killEnemy(e)
+    for (const e of this.enemies) if (e.hp > 0.001) { e.hp = 0; this.killEnemy(e) }
     this.enemies = []
     if (this.boss) this.killBoss()
   }
@@ -1169,6 +1290,8 @@ export class Engine {
   update(dt) {
     const s = this.s
     this.stat('time', dt) // tiempo jugado (estadísticas)
+    for (const b of this.blasts) b.t += dt * 2.5
+    this.blasts = this.blasts.filter((b) => b.t < 1)
     this.walk(dt)
     this.updateShards(dt)
     if (s.scene === 'moon') this.checkCaves()
@@ -1407,6 +1530,7 @@ export class Engine {
     }
     g.restore()
     this.drawHero(g, t, true, true)
+    for (const b of this.blasts) if (b.cave) drawBlast(g, this.W / 2 + b.x - s.cx, this.H / 2 + b.y - s.cy, b.r, b.t, b.color)
     // oscuridad con un agujero de luz
     const A = cv.arena
     const inArena = Math.hypot(s.cx - A.x, s.cy - A.y) < A.r
@@ -1451,7 +1575,7 @@ export class Engine {
       const w = Math.min(560, this.W - 80), x = this.W / 2 - w / 2, y = 96
       g.fillStyle = 'rgba(15,23,42,0.9)'; g.beginPath(); g.roundRect(x - 6, y - 26, w + 12, 50, 12); g.fill()
       g.font = '700 16px Fredoka, system-ui'; g.textAlign = 'center'; g.fillStyle = '#fff'
-      g.fillText(B.name + (this.boss.hp < this.boss.max / 2 ? ' · ¡FURIOSO!' : ''), this.W / 2, y - 6)
+      g.fillText(B.hard ? B.name + (this.boss.shield > 0 ? ' · ESCUDO' : PHASE_NAMES[phaseOf(this.boss)]) + '  ' + Math.ceil(this.boss.hp) + ' / ' + this.boss.max : B.name + (this.boss.hp < this.boss.max / 2 ? ' · ¡FURIOSO!' : ''), this.W / 2, y - 6)
       g.fillStyle = '#334155'; g.beginPath(); g.roundRect(x, y + 2, w, 12, 6); g.fill()
       g.fillStyle = B.color; g.beginPath(); g.roundRect(x, y + 2, w * Math.max(0, this.boss.hp / this.boss.max), 12, 6); g.fill()
     }
@@ -1536,9 +1660,16 @@ export class Engine {
     this.drawCanister(g)
     this.drawFloats(g, true)
     g.restore()
+    this.heroScreen = [this.W / 2, this.H / 2 + heroDy]
   }
 
   draw() {
+    this.heroScreen = [this.W / 2, this.H / 2]
+    this.drawScene()
+    this.drawTrans(this.c.ov.getContext('2d'))
+  }
+
+  drawScene() {
     const g = this.c.ov.getContext('2d')
     const P = moon(this.s.moon)
     const t = performance.now() / 1000
@@ -1596,6 +1727,15 @@ export class Engine {
     for (const b of this.bullets) {
       const [sx, sy] = this.toScreen(b.x, b.y)
       drawBullet(g, sx, sy, b.a, b.color)
+    }
+    for (const o of this.orbs) {
+      const [sx, sy] = this.toScreen(o.x, o.y)
+      if (this.onScreen(sx, sy)) drawOrb(g, sx, sy, o.r, o.color)
+    }
+    for (const b of this.blasts) {
+      if (b.cave) continue
+      const [sx, sy] = this.toScreen(b.x, b.y)
+      drawBlast(g, sx, sy, b.r, b.t, b.color)
     }
     const cx = this.W / 2, cy = this.H / 2
     const p = this.pl

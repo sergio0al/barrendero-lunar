@@ -92,6 +92,8 @@ export default function Admin({ snap, flags, act, onClose }) {
             <B onClick={() => act('spawn', 'runner')}>Saltarín</B>
             <B onClick={() => act('spawn', 'brute')}>Bruto</B>
             <B onClick={() => act('spawn', 'titan')}>Titán</B>
+            <B onClick={() => act('spawn', 'spitter')}>Escupidor</B>
+            <B onClick={() => act('spawn', 'bomber')}>Chispa</B>
             <B onClick={() => act('killAll')}>Matar a todos (y al jefe)</B>
             <B onClick={() => act('resetBosses')}>Revivir jefes</B>
           </Sec>
