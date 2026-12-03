@@ -1,22 +1,56 @@
 // Pedruscos: rocas grandes repartidas por el mapa que no se pueden atravesar.
 // Salen siempre igual en cada mini-zona (generadas con semilla), así que no hace falta guardarlas.
+// Algunas llevan minerales: cuanto más raro, más paga. Se pican empujando contra ellas.
 import { BASE, MAP_H, MAP_W, START_ZONE, ZH, ZW, mod } from './map'
 import { CAVES, MOUTH_R } from './cave'
 
-const hash = (i, j) => {
-  const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453
-  return s - Math.floor(s)
+// Rarezas: chance = % de las rocas grandes que salen de este tipo (suman 100).
+// reward = monedas al picarla (× capacidad del bidón × precio del polvo); hp = segundos picando
+export const MINERALS = [
+  { id: 'stone', name: 'Roca', rarity: 'Normal', chance: 70, color: null },
+  { id: 'iron', name: 'Hierro', rarity: 'Común', chance: 15, color: '#c2410c', light: '#fb923c', reward: 0.5, hp: 1.2 },
+  { id: 'quartz', name: 'Cuarzo', rarity: 'Poco común', chance: 8, color: '#d946ef', light: '#f5d0fe', reward: 1.2, hp: 1.8 },
+  { id: 'gold', name: 'Oro', rarity: 'Raro', chance: 4.5, color: '#eab308', light: '#fef08a', reward: 3, hp: 2.5 },
+  { id: 'emerald', name: 'Esmeralda', rarity: 'Muy raro', chance: 2, color: '#10b981', light: '#a7f3d0', reward: 8, hp: 3.5 },
+  { id: 'diamond', name: 'Diamante lunar', rarity: 'Legendario', chance: 0.5, color: '#22d3ee', light: '#ecfeff', reward: 25, hp: 5 },
+]
+export const mineralById = (id) => MINERALS.find((m) => m.id === id)
+
+function rollMineral(roll) {
+  let acc = 0
+  for (const m of MINERALS) {
+    acc += m.chance
+    if (roll * 100 < acc) return m.id
+  }
+  return 'stone'
+}
+
+// Generador con semilla (mulberry32): reparte bien, así los % de rareza se cumplen
+function rng(seed) {
+  let a = seed >>> 0
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0
+    let t = a
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
 }
 
 const cache = new Map()
+// Rocas ya picadas en esta luna ("zona:índice"); el motor la mantiene al día
+const gone = new Set()
+export function setMined(list) {
+  gone.clear()
+  for (const id of list) gone.add(id)
+}
 
-// Rocas de la mini-zona i, en coordenadas locales: [{ x, y, r, pts, tone }]
+// Rocas de la mini-zona i, en coordenadas locales: [{ id, x, y, r, pts, tone, big, mineral, gems }]
 export function boulders(i) {
   if (cache.has(i)) return cache.get(i)
-  let n = 0
-  const R = () => hash(n++, i * 7.31 + 101)
+  const R = rng(i * 9973 + 101)
   const out = []
-  const count = 5 + Math.floor(R() * 5) // 5–9 rocas principales por mini-zona
+  const count = 2 + Math.floor(R() * 3) // 2–4 rocas principales por mini-zona
   const avoid = []
   if (i === START_ZONE) avoid.push([ZW / 2, ZH / 2, BASE.r * 3.4]) // base y la puerta de salida
   for (const c of CAVES) if (c.zone === i) avoid.push([c.fx * ZW, c.fy * ZH, MOUTH_R + 70])
@@ -24,34 +58,41 @@ export function boulders(i) {
     x > r + 10 && y > r + 10 && x < ZW - r - 10 && y < ZH - r - 10 &&
     !avoid.some(([ax, ay, ar]) => Math.hypot(x - ax, y - ay) < ar + r) &&
     !out.some((o) => Math.hypot(x - o.x, y - o.y) < o.r + r + gap)
-  const add = (x, y, r, big) => {
+  const add = (x, y, r, big, mineral = 'stone') => {
     const sides = 7 + Math.floor(R() * 4)
     const pts = Array.from({ length: sides }, (_, k) => {
       const a = (k / sides) * Math.PI * 2 + (R() - 0.5) * 0.4
       return [Math.cos(a) * r * (0.86 + R() * 0.22), Math.sin(a) * r * (0.82 + R() * 0.2)]
     })
-    out.push({ x, y, r, pts, tone: 0.9 + R() * 0.2, big })
+    // vetas de mineral: cristales repartidos por la roca
+    const gems = mineral === 'stone' ? [] : Array.from({ length: 3 + Math.floor(R() * 3) }, () => {
+      const a = R() * Math.PI * 2, d = R() * r * 0.55
+      return { x: Math.cos(a) * d, y: Math.sin(a) * d, s: r * (0.13 + R() * 0.1), a: R() * Math.PI }
+    })
+    out.push({ id: `${i}:${out.length}`, x, y, r, pts, tone: 0.9 + R() * 0.2, big, mineral, gems })
   }
   let main = 0
-  for (let tries = 0; main < count && tries < 80; tries++) {
+  for (let tries = 0; main < count && tries < 60; tries++) {
     const big = R() < 0.3
-    const r = big ? 60 + R() * 30 : 24 + R() * 30
+    const r = big ? 60 + R() * 30 : 28 + R() * 26
     const x = r + 20 + R() * (ZW - 2 * r - 40)
     const y = r + 20 + R() * (ZH - 2 * r - 40)
-    if (!free(x, y, r, 70)) continue // hueco para pasar entre rocas
-    add(x, y, r, big)
+    if (!free(x, y, r, 90)) continue // hueco para pasar entre rocas
+    add(x, y, r, big, rollMineral(R()))
     main++
-    // junto a las grandes, 1–3 piedras pequeñas pegadas (un montón de rocas)
-    if (big)
-      for (let k = 1 + Math.floor(R() * 3); k > 0; k--) {
-        const a = R() * Math.PI * 2, sr = 12 + R() * 12
-        const sx = x + Math.cos(a) * (r + sr + 4), sy = y + Math.sin(a) * (r + sr + 4)
-        if (free(sx, sy, sr, 2)) add(sx, sy, sr, false)
-      }
+    // a veces, junto a las grandes, una piedra pequeña pegada
+    if (big && R() < 0.5) {
+      const a = R() * Math.PI * 2, sr = 12 + R() * 10
+      const sx = x + Math.cos(a) * (r + sr + 4), sy = y + Math.sin(a) * (r + sr + 4)
+      if (free(sx, sy, sr, 2)) add(sx, sy, sr, false)
+    }
   }
   cache.set(i, out)
   return out
 }
+
+// Las que siguen en pie (sin picar)
+export const liveBoulders = (i) => boulders(i).filter((b) => !gone.has(b.id))
 
 // Rocas cerca del punto (x, y) del mundo, con su centro en coordenadas del mundo
 // (sin dar la vuelta: se colocan junto al punto aunque estén al otro lado del borde)
@@ -62,7 +103,7 @@ function nearby(x, y) {
     for (let dx = -1; dx <= 1; dx++) {
       const cx = zx + dx, cy = zy + dy
       const i = mod(cy, MAP_H) * MAP_W + mod(cx, MAP_W)
-      for (const b of boulders(i)) out.push({ b, wx: cx * ZW + b.x, wy: cy * ZH + b.y })
+      for (const b of liveBoulders(i)) out.push({ b, wx: cx * ZW + b.x, wy: cy * ZH + b.y })
     }
   return out
 }
@@ -76,15 +117,16 @@ export function hitsBoulder(x, y, r = 0) {
   return false
 }
 
-// Empuja el círculo fuera de las rocas. Devuelve [x, y, choque]
+// Empuja el círculo fuera de las rocas. Devuelve [x, y, roca con la que choca o null]
 export function pushOut(x, y, r) {
-  let hit = false
-  for (const { b, wx, wy } of nearby(x, y)) {
+  let hit = null
+  for (const o of nearby(x, y)) {
+    const { b, wx, wy } = o
     const dx = x - wx, dy = y - wy
     const d = Math.hypot(dx, dy)
     const min = solid(b) + r
     if (d >= min) continue
-    hit = true
+    hit = o
     const k = d > 0.001 ? min / d : 1
     x = wx + (d > 0.001 ? dx : min) * k
     y = wy + (d > 0.001 ? dy : 0) * k
@@ -94,8 +136,6 @@ export function pushOut(x, y, r) {
 
 // Mini-zona (para comprobar rocas con coordenadas locales de una mini-zona)
 export const localHit = (zone, lx, ly, r = 0) => hitsBoulder((zone % MAP_W) * ZW + lx, Math.floor(zone / MAP_W) * ZH + ly, r)
-
-
 const shade = ([r, g, b], k) => `rgb(${Math.min(255, r * k) | 0},${Math.min(255, g * k) | 0},${Math.min(255, b * k) | 0})`
 
 function poly(g, pts, ox, oy, s = 1) {
@@ -105,7 +145,7 @@ function poly(g, pts, ox, oy, s = 1) {
 }
 
 // Roca facetada vista desde arriba (luz de arriba a la izquierda), con los colores de la luna
-export function drawBoulder(g, sx, sy, b, P) {
+export function drawBoulder(g, sx, sy, b, P, t = 0, progress = 0) {
   const base = P.floorRgb.map((v, k) => v * 0.55 + P.dust[k] * 0.45)
   // sombra proyectada hacia abajo a la derecha
   g.fillStyle = 'rgba(0,0,0,0.28)'
@@ -140,7 +180,7 @@ export function drawBoulder(g, sx, sy, b, P) {
   g.fillStyle = 'rgba(255,255,255,0.25)'
   poly(g, b.pts, sx + top[0] * 1.4, sy + top[1] * 1.4, 0.28)
   g.fill()
-  if (b.big) {
+  if (b.big && b.mineral === 'stone') {
     g.strokeStyle = shade(base, 0.4)
     g.lineWidth = 2
     g.beginPath()
@@ -148,5 +188,86 @@ export function drawBoulder(g, sx, sy, b, P) {
     g.lineTo(sx + b.r * 0.35, sy + b.r * 0.15)
     g.lineTo(sx + b.r * 0.3, sy + b.r * 0.45)
     g.stroke()
+  }
+  if (b.mineral !== 'stone') drawGems(g, sx, sy, b, t, progress)
+}
+
+// Cristales de mineral encima de la roca. Los raros brillan y los legendarios tienen aura.
+function drawGems(g, sx, sy, b, t, progress) {
+  const m = mineralById(b.mineral)
+  const tier = MINERALS.indexOf(m) // 1 = común … 5 = legendario
+  if (tier >= 4) {
+    const glow = g.createRadialGradient(sx, sy, b.r * 0.3, sx, sy, b.r * 1.6)
+    glow.addColorStop(0, m.color + '55')
+    glow.addColorStop(1, m.color + '00')
+    g.fillStyle = glow
+    g.beginPath(); g.arc(sx, sy, b.r * 1.6, 0, Math.PI * 2); g.fill()
+  }
+  for (const c of b.gems) {
+    g.save()
+    g.translate(sx + c.x, sy + c.y)
+    g.rotate(c.a)
+    // cristal en forma de rombo con una cara clara
+    g.fillStyle = m.color
+    g.beginPath(); g.moveTo(0, -c.s); g.lineTo(c.s * 0.6, 0); g.lineTo(0, c.s); g.lineTo(-c.s * 0.6, 0); g.closePath(); g.fill()
+    g.strokeStyle = 'rgba(15,23,42,0.55)'; g.lineWidth = 1.2; g.stroke()
+    g.fillStyle = m.light
+    g.beginPath(); g.moveTo(0, -c.s); g.lineTo(c.s * 0.6, 0); g.lineTo(0, -c.s * 0.1); g.closePath(); g.fill()
+    g.restore()
+  }
+  // destellos que parpadean en los raros
+  if (tier >= 3) {
+    for (let k = 0; k < b.gems.length; k++) {
+      const c = b.gems[k]
+      const a = Math.max(0, Math.sin(t * 3 + k * 1.7))
+      if (a < 0.2) continue
+      const s = c.s * 0.9 * a
+      g.strokeStyle = `rgba(255,255,255,${a})`
+      g.lineWidth = 1.5
+      g.beginPath()
+      g.moveTo(sx + c.x - s, sy + c.y); g.lineTo(sx + c.x + s, sy + c.y)
+      g.moveTo(sx + c.x, sy + c.y - s); g.lineTo(sx + c.x, sy + c.y + s)
+      g.stroke()
+    }
+  }
+  // grietas que crecen mientras la picas
+  if (progress > 0) {
+    g.strokeStyle = 'rgba(15,23,42,0.8)'
+    g.lineWidth = 2
+    const n = Math.ceil(progress * 5)
+    for (let k = 0; k < n; k++) {
+      const a = k * 2.4 + 0.5
+      g.beginPath()
+      g.moveTo(sx, sy)
+      g.lineTo(sx + Math.cos(a) * b.r * 0.45, sy + Math.sin(a) * b.r * 0.45)
+      g.lineTo(sx + Math.cos(a + 0.4) * b.r * 0.8, sy + Math.sin(a + 0.4) * b.r * 0.8)
+      g.stroke()
+    }
+  }
+}
+
+// Cartel encima de una roca con mineral: nombre, rareza y % de aparición (+ barra al picarla)
+export function drawMineralTag(g, sx, sy, b, progress) {
+  const m = mineralById(b.mineral)
+  const text = `${m.name.toUpperCase()} · ${m.rarity.toUpperCase()} · ${m.chance}%`
+  g.font = '700 12px "Chakra Petch", system-ui'
+  g.textAlign = 'center'
+  const w = g.measureText(text).width + 18
+  const y = sy - b.r - 30
+  g.fillStyle = 'rgba(15,23,42,0.9)'
+  g.beginPath(); g.roundRect(sx - w / 2, y, w, 20, 4); g.fill()
+  g.fillStyle = m.color
+  g.fillRect(sx - w / 2, y + 4, 3, 12)
+  g.fillStyle = m.light
+  g.fillText(text, sx, y + 14)
+  if (progress > 0) {
+    g.fillStyle = 'rgba(15,23,42,0.9)'
+    g.fillRect(sx - w / 2, y + 22, w, 6)
+    g.fillStyle = m.color
+    g.fillRect(sx - w / 2 + 1, y + 23, (w - 2) * Math.min(1, progress), 4)
+  } else {
+    g.font = '600 11px "Chakra Petch", system-ui'
+    g.fillStyle = 'rgba(255,255,255,0.75)'
+    g.fillText('Empuja contra ella para picarla', sx, y + 34)
   }
 }

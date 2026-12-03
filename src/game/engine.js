@@ -13,7 +13,7 @@ import { drawPart } from './parts'
 import { PARTS } from './parts'
 import { CAVES, MOUTH_R, TILE, caveWalk, drawCaveMouth, generateCave, renderCaveTile } from './cave'
 import { BODY_R, drawPlayer } from './player'
-import { boulders, drawBoulder, hitsBoulder, localHit, pushOut } from './boulders'
+import { boulders, drawBoulder, drawMineralTag, hitsBoulder, liveBoulders, localHit, mineralById, pushOut, setMined } from './boulders'
 import { EVENT_GAP, EVENT_TTL, FIRST_EVENT, drawGift, kindById, pickKind } from './events'
 
 const COLS = ZW / CELL
@@ -101,6 +101,10 @@ export class Engine {
     if (!this.s.scene) this.s.scene = 'moon'
     if (!this.s.caves) this.s.caves = [] // cuevas descubiertas
     if (!this.s.caveLoot) this.s.caveLoot = [] // cristales de cueva ya recogidos
+    if (!this.s.mined) this.s.mined = [] // rocas con mineral ya picadas en esta luna
+    setMined(this.s.mined)
+    this.mineProg = new Map() // roca → segundos picando
+    this.shards = [] // trozos de roca al romperse
     if (this.s.scene === 'cave') this.loadCave(this.s.cave)
     this.resize()
   }
@@ -222,10 +226,16 @@ export class Engine {
     this.s.scene = 'moon'
     this.clearFight()
     this.crystals = []
+    this.s.mined = []
+    setMined([])
+    this.mineProg.clear()
   }
 
   // Luna nueva: todo el polvo vuelve, con los colores de la siguiente luna
   newMoon() {
+    this.s.mined = [] // en la luna nueva vuelven a salir todos los minerales
+    setMined([])
+    this.mineProg.clear()
     this.zones.clear()
     this.packed = {}
     this.zoneClean = new Array(ZONES).fill(0)
@@ -382,7 +392,8 @@ export class Engine {
       p.walk += dt * 12
       // el mundo da la vuelta: no hay bordes
       const pr = BODY_R + 2 + this.vehicle().w * 0.4
-      const [nx, ny] = pushOut(this.s.px + (dx / len) * v, this.s.py + (dy / len) * v, pr)
+      const [nx, ny, rock] = pushOut(this.s.px + (dx / len) * v, this.s.py + (dy / len) * v, pr)
+      if (rock && rock.b.mineral !== 'stone') this.mine(rock, dt)
       this.s.px = mod(nx, WORLD_W)
       this.s.py = mod(ny, WORLD_H)
       this.s.sector = zoneAt(this.s.px, this.s.py)
@@ -391,6 +402,45 @@ export class Engine {
     // ¿has entrado en la base?
     const d = Math.hypot(wrapD(this.s.px - BASE.x, WORLD_W), wrapD(this.s.py - BASE.y, WORLD_H))
     if (d < BASE.r * 0.8) this.enterBase()
+  }
+
+  // ---------- minerales ----------
+  // Empujando contra una roca con mineral la vas picando; al romperse paga según su rareza
+  mine(rock, dt) {
+    const { b, wx, wy } = rock
+    const m = mineralById(b.mineral)
+    const speed = 1 + this.s.lv.power * 0.15 // con mejor herramienta se pica antes
+    const t = (this.mineProg.get(b.id) || 0) + dt * speed
+    this.mineProg.set(b.id, t)
+    if (Math.random() < dt * 12) this.shards.push(this.shard(wx, wy, b.r * 0.6, m.color, 0.5))
+    if (t < m.hp) return
+    // ¡roto!
+    this.mineProg.delete(b.id)
+    this.s.mined.push(b.id)
+    setMined(this.s.mined)
+    const coins = Math.max(15, Math.round(this.capacity() * this.price() * m.reward))
+    this.s.coins += coins
+    this.stat('minerals')
+    this.stat('mineral_' + m.id)
+    this.floats.push({ x: wx, y: wy - b.r, t: 0, text: `+${coins}` })
+    this.notices.push(`¡${m.name} (${m.rarity.toLowerCase()})! +${coins} monedas`)
+    for (let k = 0; k < 24; k++) this.shards.push(this.shard(wx, wy, b.r, k % 3 ? m.color : '#94a3b8', 0.9))
+  }
+
+  shard(x, y, r, color, life) {
+    const a = Math.random() * Math.PI * 2, v = 80 + Math.random() * 160
+    return { x: x + Math.cos(a) * r * 0.5, y: y + Math.sin(a) * r * 0.5, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0, life, color, s: 2 + Math.random() * 3 }
+  }
+
+  updateShards(dt) {
+    for (const p of this.shards) {
+      p.x += p.vx * dt
+      p.y += p.vy * dt
+      p.vx *= 1 - dt * 3
+      p.vy *= 1 - dt * 3
+      p.t += dt
+    }
+    this.shards = this.shards.filter((p) => p.t < p.life)
   }
 
   // ---------- dentro de la base ----------
@@ -1119,6 +1169,7 @@ export class Engine {
   update(dt) {
     const s = this.s
     this.walk(dt)
+    this.updateShards(dt)
     if (s.scene === 'moon') this.checkCaves()
     else if (s.scene === 'base') this.prompt = null
     if (this.ePressed) {
@@ -1489,11 +1540,24 @@ export class Engine {
     g.fillRect(0, 0, this.W, this.H)
     const tiles = this.visibleTiles()
     for (const tile of tiles) this.drawTile(g, tile, P)
+    const tags = []
     for (const tile of tiles)
-      for (const b of boulders(tile.i)) {
+      for (const b of liveBoulders(tile.i)) {
         const sx = tile.sx + b.x, sy = tile.sy + b.y
-        if (this.onScreen(sx, sy, b.r * 1.5)) drawBoulder(g, sx, sy, b, P)
+        if (!this.onScreen(sx, sy, b.r * 1.5)) continue
+        const m = b.mineral !== 'stone' && mineralById(b.mineral)
+        const prog = m ? (this.mineProg.get(b.id) || 0) / m.hp : 0
+        drawBoulder(g, sx, sy, b, P, t, prog)
+        // cartel si estás cerca
+        if (m && Math.hypot(sx - this.W / 2, sy - this.H / 2) < b.r + 170) tags.push([sx, sy, b, prog])
       }
+    for (const p of this.shards) {
+      const [sx, sy] = this.toScreen(p.x, p.y)
+      g.globalAlpha = 1 - p.t / p.life
+      g.fillStyle = p.color
+      g.fillRect(sx - p.s / 2, sy - p.s / 2, p.s, p.s)
+    }
+    g.globalAlpha = 1
     // base
     const [bx, by] = this.toScreen(BASE.x, BASE.y)
     if (this.onScreen(bx, by, BASE.r * 3)) drawBase(g, bx, by, BASE.r, t, this.inBase)
@@ -1537,6 +1601,7 @@ export class Engine {
       g.arc(x0 + (bpx - x0) * k + Math.sin(q.t * Math.PI) * q.arc * 0.3, y0 + (bpy - y0) * k - Math.sin(q.t * Math.PI) * 14, q.s * (1 - q.t * 0.6), 0, 7)
       g.fill()
     }
+    for (const [sx, sy, b, prog] of tags) drawMineralTag(g, sx, sy, b, prog)
     this.drawCanister(g)
     this.drawCompass(g)
     this.drawCaveRadar(g)
