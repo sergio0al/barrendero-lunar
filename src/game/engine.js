@@ -14,6 +14,11 @@ import { PARTS } from './parts'
 import { CAVES, MOUTH_R, TILE, caveWalk, drawCaveMouth, generateCave, renderCaveTile } from './cave'
 import { BODY_R, drawPlayer } from './player'
 import { suitById } from './suits'
+
+// Críticos: cada impacto tiene esta probabilidad de hacer CRIT_MULT veces el daño
+const CRIT_CHANCE = 0.15
+const CRIT_MULT = 2
+const fmtDmg = (d) => String(Math.round(d * 10) / 10)
 import { boulders, drawBoulder, drawMineralTag, hitsBoulder, liveBoulders, localHit, mineralById, pushOut, setMined } from './boulders'
 import { EVENT_GAP, EVENT_TTL, FIRST_EVENT, drawGift, kindById, pickKind } from './events'
 
@@ -849,7 +854,10 @@ export class Engine {
         if (e.hp <= 0 || b.hits.has(e)) continue
         const [dx, dy] = sp.d(b.x, b.y, e.x, e.y)
         if (Math.hypot(dx, dy) < ENEMIES[e.type].r + 4) {
-          e.hp -= b.dmg
+          const crit = Math.random() < CRIT_CHANCE
+          const dmg = b.dmg * (crit ? CRIT_MULT : 1)
+          e.hp -= dmg
+          this.dmgFloat(e.x, e.y - ENEMIES[e.type].r, dmg, crit)
           e.hit = 0.15
           b.hits.add(e)
           if (e.hp <= 0.001) this.killEnemy(e)
@@ -858,7 +866,12 @@ export class Engine {
       }
       const boss = this.boss
       if (b.life > 0 && boss && !b.hits.has(boss) && Math.hypot(boss.x - b.x, boss.y - b.y) < BOSSES[boss.i].r + 4) {
-        if (!(boss.shield > 0)) boss.hp -= b.dmg // con el escudo de fase no le haces nada
+        if (!(boss.shield > 0)) { // con el escudo de fase no le haces nada
+          const crit = Math.random() < CRIT_CHANCE
+          const dmg = b.dmg * (crit ? CRIT_MULT : 1)
+          boss.hp -= dmg
+          this.dmgFloat(boss.x, boss.y - BOSSES[boss.i].r, dmg, crit)
+        } else this.dmgFloat(boss.x, boss.y - BOSSES[boss.i].r, 0, false, 'ESCUDO')
         boss.hit = 0.15
         b.hits.add(boss)
         if (!b.pierce) b.life = 0
@@ -1343,7 +1356,7 @@ export class Engine {
     for (const p of this.particles) p.t += dt / p.d
     this.particles = this.particles.filter((p) => p.t < 1)
     for (const f of this.floats) f.t += dt
-    this.floats = this.floats.filter((f) => f.t < 1.4)
+    this.floats = this.floats.filter((f) => f.t < (f.life ?? 1.4))
   }
 
   // ---------- dibujo ----------
@@ -1595,6 +1608,7 @@ export class Engine {
       if (fw !== where) continue
       const [fx, fy] = where === 'cave' ? [this.W / 2 + f.x - this.s.cx, this.H / 2 + f.y - this.s.cy]
         : where ? [this.W / 2 + f.x - this.s.ix, this.H / 2 + f.y - this.s.iy] : this.toScreen(f.x, f.y)
+      if (f.dmg) { this.drawDmg(g, f, fx, fy); continue }
       g.font = '700 22px Fredoka, system-ui'
       g.textAlign = 'center'
       g.lineWidth = 4
@@ -1603,6 +1617,51 @@ export class Engine {
       g.strokeText(f.text, fx, fy - f.t * 40)
       g.fillText(f.text, fx, fy - f.t * 40)
     }
+  }
+
+  // Número de daño que salta del enemigo: blanco normal; crítico más grande, amarillo/rojo y con un golpe de escala
+  dmgFloat(x, y, dmg, crit, text) {
+    this.floats.push({
+      dmg: true, crit, cave: this.s.scene === 'cave', life: crit ? 1.1 : 0.8, t: 0,
+      x: x + (Math.random() - 0.5) * 24, y, vx: (Math.random() - 0.5) * 50,
+      text: text ?? (crit ? fmtDmg(dmg) + '!' : fmtDmg(dmg)),
+    })
+  }
+
+  drawDmg(g, f, fx, fy) {
+    const k = f.t / f.life
+    const a = k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4
+    // salta hacia arriba y cae un poco (como un arco)
+    const x = fx + f.vx * f.t
+    const y = fy - 46 * f.t + 30 * f.t * f.t
+    const pop = f.crit ? 1 + 0.9 * Math.max(0, 1 - f.t / 0.15) : 1 + 0.4 * Math.max(0, 1 - f.t / 0.1)
+    const size = (f.crit ? 30 : 17) * pop
+    g.save()
+    g.globalAlpha = Math.max(0, a)
+    g.textAlign = 'center'
+    g.font = `700 ${size}px Fredoka, system-ui`
+    g.lineJoin = 'round'
+    g.lineWidth = f.crit ? 6 : 4
+    g.strokeStyle = 'rgba(15,23,42,0.9)'
+    if (f.crit) {
+      g.shadowColor = '#f97316'; g.shadowBlur = 14
+      g.strokeText(f.text, x, y)
+      g.shadowBlur = 0
+      const grd = g.createLinearGradient(0, y - size * 0.8, 0, y)
+      grd.addColorStop(0, '#fef08a'); grd.addColorStop(1, '#f97316')
+      g.fillStyle = grd
+      g.fillText(f.text, x, y)
+      g.font = `700 ${Math.round(size * 0.38)}px "Chakra Petch", system-ui`
+      g.lineWidth = 3
+      g.strokeText('CRÍTICO', x, y - size * 0.85)
+      g.fillStyle = '#fca5a5'
+      g.fillText('CRÍTICO', x, y - size * 0.85)
+    } else {
+      g.strokeText(f.text, x, y)
+      g.fillStyle = f.text === 'ESCUDO' ? '#94a3b8' : '#ffffff'
+      g.fillText(f.text, x, y)
+    }
+    g.restore()
   }
 
   // Barrendero en el centro de la pantalla (vehículo solo fuera de la base)
