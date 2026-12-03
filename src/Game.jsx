@@ -21,6 +21,7 @@ import { moon } from './game/moons'
 import { TOOLS, UPGRADES, cost, fmt, goal, newState } from './game/config'
 import Admin from './components/Admin'
 import { CAVES } from './game/cave'
+import { setWorldSeed } from './game/boulders'
 import { SPAWN } from './game/engine'
 import Pause from './components/Pause'
 import { mapKeyOf, saveKeyOf } from './saves'
@@ -35,6 +36,7 @@ function load(key) {
     if (saved) {
       const base = fresh()
       const st = { ...base, ...saved, lv: { ...base.lv, ...saved.lv } }
+      if (saved.seed === undefined) st.seed = 0 // partida de antes: conserva el mapa clásico
       for (const u of UPGRADES) if (u.max !== undefined) st.lv[u.id] = Math.min(st.lv[u.id], u.max)
       if (st.mapV !== MAP_V) {
         Object.assign(st, { mapV: MAP_V, sector: START_ZONE, done: [], px: SPAWN.x, py: SPAWN.y })
@@ -57,6 +59,7 @@ export default function Game({ slot, onExit }) {
   // React solo toma una "foto" unas 10 veces por segundo para pintar la UI.
   const store = useRef(null)
   if (store.current === null) store.current = load(SAVE_KEY)
+  setWorldSeed(store.current.seed)
   const engineRef = useRef(null)
   const [snap, setSnap] = useState(() => ({ ...store.current, clean: 0, zoneClean: [], event: null, buffs: {}, cap: 0 }))
   // null = jugando · 'upgrades' | 'tools' | 'robots' | 'vehicles' | 'weapons' | 'super' = tienda de una sala de la base

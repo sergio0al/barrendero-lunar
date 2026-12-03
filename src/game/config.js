@@ -98,6 +98,7 @@ export function fmt(n) {
 }
 
 export const newState = () => ({
+  seed: 1 + Math.floor(Math.random() * 2147483646), // semilla del mapa: rocas y cuevas de esta partida
   coins: 0,
   bucket: 0,
   total: 0,

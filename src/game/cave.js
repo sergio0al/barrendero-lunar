@@ -2,13 +2,38 @@
 // Por dentro son largas: túneles estrechos y anchos, salas, ramales con cofres, enemigos
 // y al fondo una arena grande con el jefe de la cueva. Cada cueva sale siempre igual.
 
+import { START_ZONE, ZONES, zoneDist } from './map'
+
 // zone = mini-zona; fx, fy = posición de la boca dentro de ella (0..1); boss = jefe (bosses.js)
-export const CAVES = [
+// Estas son las del mapa clásico (partidas guardadas antes de que el mapa fuera aleatorio).
+const CLASSIC = [
   { zone: 18, fx: 0.35, fy: 0.55, seed: 11, boss: 0 },
   { zone: 56, fx: 0.7, fy: 0.3, seed: 27, boss: 1 },
   { zone: 170, fx: 0.25, fy: 0.7, seed: 43, boss: 2 },
   { zone: 206, fx: 0.6, fy: 0.45, seed: 59, boss: 3 },
 ]
+// Las cuevas de la partida actual (se cambian en su sitio con placeCaves)
+export const CAVES = CLASSIC.map((c) => ({ ...c }))
+
+// Reparte las cuevas según la semilla de la partida: cada partida nueva las tiene en otro sitio.
+// Ni muy cerca ni muy lejos de la base, separadas entre sí; el jefe más fácil, en la más cercana.
+// seed = 0 → mapa clásico.
+export function placeCaves(seed) {
+  if (!seed) { CLASSIC.forEach((c, i) => Object.assign(CAVES[i], c)); return }
+  const R = rng(seed * 31 + 7)
+  const picked = []
+  for (let tries = 0; picked.length < CLASSIC.length && tries < 5000; tries++) {
+    const z = Math.floor(R() * ZONES)
+    const d = zoneDist(z, START_ZONE)
+    const minGap = tries < 3000 ? 5 : 3 // si no hay sitio, se acercan un poco
+    if (d < 5 || d > 10 || picked.some((p) => zoneDist(p, z) < minGap)) continue
+    picked.push(z)
+  }
+  picked.sort((a, b) => zoneDist(a, START_ZONE) - zoneDist(b, START_ZONE))
+  picked.forEach((z, i) => Object.assign(CAVES[i], {
+    zone: z, fx: 0.25 + R() * 0.5, fy: 0.25 + R() * 0.5, seed: 1 + Math.floor(R() * 1e6), boss: i,
+  }))
+}
 export const MOUTH_R = 46
 export const ARENA_R = 520
 const BODY = 16 // radio para chocar con las paredes

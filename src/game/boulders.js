@@ -1,8 +1,9 @@
 // Pedruscos: rocas grandes repartidas por el mapa que no se pueden atravesar.
-// Salen siempre igual en cada mini-zona (generadas con semilla), así que no hace falta guardarlas.
+// Salen siempre igual en cada mini-zona (generadas con la semilla de la partida), así que no hace falta
+// guardarlas; cada partida nueva tiene su propia semilla y las rocas salen en otros sitios.
 // Algunas llevan minerales: cuanto más raro, más paga. Se pican empujando contra ellas.
 import { BASE, MAP_H, MAP_W, START_ZONE, ZH, ZW, mod } from './map'
-import { CAVES, MOUTH_R } from './cave'
+import { CAVES, MOUTH_R, placeCaves } from './cave'
 
 // Rarezas: chance = % de las rocas grandes que salen de este tipo (suman 100).
 // reward = monedas al picarla (× capacidad del bidón × precio del polvo); hp = segundos picando
@@ -38,6 +39,16 @@ function rng(seed) {
 }
 
 const cache = new Map()
+let worldSeed = 0 // 0 = mapa clásico (partidas antiguas)
+
+// Semilla del mapa de la partida: recoloca cuevas y rocas. Llamarla antes de dibujar nada.
+export function setWorldSeed(seed) {
+  seed = seed >>> 0
+  if (seed === worldSeed && cache.size) return
+  worldSeed = seed
+  placeCaves(seed)
+  cache.clear()
+}
 // Rocas ya picadas en esta luna ("zona:índice"); el motor la mantiene al día
 const gone = new Set()
 export function setMined(list) {
@@ -48,7 +59,7 @@ export function setMined(list) {
 // Rocas de la mini-zona i, en coordenadas locales: [{ id, x, y, r, pts, tone, big, mineral, gems }]
 export function boulders(i) {
   if (cache.has(i)) return cache.get(i)
-  const R = rng(i * 9973 + 101)
+  const R = rng(worldSeed ? Math.imul(worldSeed ^ 0x9e3779b9, 2654435761) + i * 9973 : i * 9973 + 101)
   const out = []
   const count = 2 + Math.floor(R() * 3) // 2–4 rocas principales por mini-zona
   const avoid = []

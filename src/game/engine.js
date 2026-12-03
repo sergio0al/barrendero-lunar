@@ -19,7 +19,7 @@ import { suitById } from './suits'
 const CRIT_CHANCE = 0.15
 const CRIT_MULT = 2
 const fmtDmg = (d) => String(Math.round(d * 10) / 10)
-import { boulders, drawBoulder, drawMineralTag, hitsBoulder, liveBoulders, localHit, mineralById, pushOut, setMined } from './boulders'
+import { setWorldSeed, boulders, drawBoulder, drawMineralTag, hitsBoulder, liveBoulders, localHit, mineralById, pushOut, setMined } from './boulders'
 import { EVENT_GAP, EVENT_TTL, FIRST_EVENT, drawGift, kindById, pickKind } from './events'
 
 const COLS = ZW / CELL
@@ -101,6 +101,7 @@ export class Engine {
     this.cleanTimer = 0
     this.manageTimer = 0
     this.last = performance.now()
+    setWorldSeed(this.s.seed ?? 0) // rocas y cuevas de esta partida
     this.loadMap()
     if (this.s.px === undefined) { this.s.px = SPAWN.x; this.s.py = SPAWN.y }
     this.s.sector = zoneAt(this.s.px, this.s.py)
