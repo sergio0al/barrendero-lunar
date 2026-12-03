@@ -111,6 +111,7 @@ export class Engine {
     if (!this.s.caves) this.s.caves = [] // cuevas descubiertas
     if (!this.s.caveLoot) this.s.caveLoot = [] // cristales de cueva ya recogidos
     if (!this.s.mined) this.s.mined = [] // rocas con mineral ya picadas en esta luna
+    if (!this.s.ores) this.s.ores = {} // inventario de minerales: { iron: 3, gold: 1, … }
     setMined(this.s.mined)
     this.mineProg = new Map() // roca → segundos picando
     this.shards = [] // trozos de roca al romperse
@@ -432,8 +433,12 @@ export class Engine {
     this.s.coins += coins
     this.stat('minerals')
     this.stat('mineral_' + m.id)
+    // y el mineral va al inventario (las rocas grandes dan 2)
+    const n = b.big ? 2 : 1
+    this.s.ores[m.id] = (this.s.ores[m.id] || 0) + n
     this.floats.push({ x: wx, y: wy - b.r, t: 0, text: `+${coins}` })
-    this.notices.push(`¡${m.name} (${m.rarity.toLowerCase()})! +${coins} monedas`)
+    this.floats.push({ x: wx, y: wy - b.r + 26, t: 0, text: `+${n} ${m.name}`, color: m.light })
+    this.notices.push(`¡${m.name} (${m.rarity.toLowerCase()})! +${coins} monedas · +${n} al inventario`)
     for (let k = 0; k < 24; k++) this.shards.push(this.shard(wx, wy, b.r, k % 3 ? m.color : '#94a3b8', 0.9))
   }
 
@@ -1614,9 +1619,11 @@ export class Engine {
       g.textAlign = 'center'
       g.lineWidth = 4
       g.strokeStyle = `rgba(15,23,42,${0.8 * (1 - f.t / 1.4)})`
-      g.fillStyle = `rgba(74,222,128,${1 - f.t / 1.4})`
+      g.fillStyle = f.color ?? '#4ade80'
+      g.globalAlpha = 1 - f.t / 1.4
       g.strokeText(f.text, fx, fy - f.t * 40)
       g.fillText(f.text, fx, fy - f.t * 40)
+      g.globalAlpha = 1
     }
   }
 

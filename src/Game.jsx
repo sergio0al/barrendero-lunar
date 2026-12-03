@@ -10,6 +10,7 @@ import Armory from './components/Armory'
 import SuperShip from './components/SuperShip'
 import Achievements from './components/Achievements'
 import Wardrobe from './components/Wardrobe'
+import Inventory from './components/Inventory'
 import { SUITS } from './game/suits'
 import { ACHIEVEMENTS } from './game/achievements'
 import { BUYABLE, SUPER } from './game/vehicles'
@@ -30,7 +31,14 @@ const MAP_V = 4 // versión del mapa: si cambia, el mapa empieza de nuevo (se co
 
 const fresh = () => ({ ...newState(), mapV: MAP_V, px: SPAWN.x, py: SPAWN.y })
 
+// Carga la partida y coloca sus rocas y cuevas (antes de pintar el minimapa)
 function load(key) {
+  const st = readSave(key)
+  setWorldSeed(st.seed)
+  return st
+}
+
+function readSave(key) {
   try {
     const saved = JSON.parse(localStorage.getItem(key))
     if (saved) {
@@ -59,7 +67,6 @@ export default function Game({ slot, onExit }) {
   // React solo toma una "foto" unas 10 veces por segundo para pintar la UI.
   const store = useRef(null)
   if (store.current === null) store.current = load(SAVE_KEY)
-  setWorldSeed(store.current.seed)
   const engineRef = useRef(null)
   const [snap, setSnap] = useState(() => ({ ...store.current, clean: 0, zoneClean: [], event: null, buffs: {}, cap: 0 }))
   // null = jugando · 'upgrades' | 'tools' | 'robots' | 'vehicles' | 'weapons' | 'super' = tienda de una sala de la base
@@ -83,6 +90,7 @@ export default function Game({ slot, onExit }) {
       caves: [...(store.current.caves ?? [])],
       ach: [...(store.current.ach ?? [])],
       suits: [...(store.current.suits ?? ['white'])],
+      ores: { ...(store.current.ores ?? {}) },
       bosses: [...(store.current.bosses ?? [])],
       stats: { ...(store.current.stats ?? {}) },
     })
@@ -176,6 +184,7 @@ export default function Game({ slot, onExit }) {
       }
       if (cur === 'admin') { if (k === 'escape') setShop(null); return }
       if (k === 'l' && !e.repeat) setShop((v) => (v === 'achievements' ? null : v === null ? 'achievements' : v))
+      else if (k === 'i' && !e.repeat) setShop((v) => (v === 'inventory' ? null : v === null ? 'inventory' : v))
       else if (cur && (k === 'escape' || (MOVE_KEYS.has(k) && !e.repeat))) setShop(null)
       else if (!cur && k === 'escape') setShop('pause')
     }
@@ -342,6 +351,7 @@ export default function Game({ slot, onExit }) {
       {shop === 'suits' && <Wardrobe snap={snap} onBuy={buySuit} onWear={wearSuit} onClose={close} />}
       {shop === 'super' && <SuperShip snap={snap} onBuild={buildSuper} onClose={close} />}
       {shop === 'achievements' && <Achievements snap={snap} onClose={close} />}
+      {shop === 'inventory' && <Inventory snap={snap} onClose={close} />}
       {shop === 'pause' && <Pause slot={slot} onResume={close} onExit={saveAndExit} />}
       {shop === 'admin' && <Admin snap={snap} flags={flags} act={act} onClose={close} />}
 

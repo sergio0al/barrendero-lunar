@@ -114,6 +114,7 @@ export const newState = () => ({
   parts: [], // piezas de la supernave encontradas
   suit: 'white', // traje puesto (suits.js)
   suits: ['white'], // trajes comprados
+  ores: {}, // inventario de minerales
   superShip: false,
   scene: 'moon', // 'moon' = en la Luna · 'base' = dentro de la base
 })
