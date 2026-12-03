@@ -1,61 +1,85 @@
 // El barrendero: un astronauta visto desde arriba. Mira hacia `a` (rad).
 // walk = fase de la animación de andar; riding = va sentado en un vehículo.
 // hands = punto (en coordenadas del mundo) donde agarra la herramienta.
-const circle = (g, x, y, r) => { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2) }
 
 export const BODY_R = 13
 
-export function drawPlayer(g, x, y, a, walk, riding, hands, fill) {
+// moving = está andando; t = tiempo (para respirar cuando está quieto)
+export function drawPlayer(g, x, y, a, walk, riding, hands, fill, moving = false, t = 0) {
+  const step = moving && !riding
+  const sw = step ? Math.sin(walk) : 0 // vaivén del paso (-1..1)
+  const bob = step ? Math.abs(Math.sin(walk)) : 0 // rebote (0..1)
+  const breathe = step ? 0 : Math.sin(t * 2.2) * 0.5
   g.save()
   g.translate(x, y)
-  // sombra
+  // sombra (se encoge un poco en cada rebote)
   g.fillStyle = 'rgba(0,0,0,0.25)'
-  g.beginPath(); g.ellipse(4, 5, BODY_R + 2, BODY_R, 0, 0, Math.PI * 2); g.fill()
+  g.beginPath(); g.ellipse(4, 5, BODY_R + 2 - bob, BODY_R - bob * 0.5, 0, 0, Math.PI * 2); g.fill()
   g.rotate(a)
 
-  // pies (se alternan al andar)
+  // botas: zancada marcada, la que va delante se levanta (más grande)
   if (!riding) {
-    const s = Math.sin(walk) * 7
-    g.fillStyle = '#475569'
-    for (const [side, k] of [[-1, 1], [1, -1]]) {
-      g.beginPath(); g.ellipse(s * k + 2, side * 6, 5.5, 3.5, 0, 0, Math.PI * 2); g.fill()
+    const stride = step ? 12 : 0
+    for (const side of [-1, 1]) {
+      const k = sw * side // >0: este pie va delante
+      const fx = k * stride + 1, lift = step ? Math.max(0, k) * 1.2 : 0
+      g.fillStyle = '#334155'
+      g.beginPath(); g.roundRect(fx - 6 - lift / 2, side * 8 - 3.5 - lift / 2, 12 + lift, 7 + lift, 3); g.fill()
+      g.fillStyle = '#f97316'; g.fillRect(fx + 3, side * 8 - 2, 2.5, 4) // puntera naranja
     }
   }
 
-  // mochila = bidón (se llena de gris)
+  // el torso gira un poco con cada paso (hombros que se balancean)
+  g.save()
+  g.rotate(sw * 0.2)
+  g.translate(bob * 0.8, 0)
+
+  // mochila = bidón (rebota y se llena de gris)
+  const bx = -BODY_R - 6 - bob * 1.2
   g.fillStyle = '#334155'
-  g.beginPath(); g.roundRect(-BODY_R - 6, -8, 11, 16, 4); g.fill()
+  g.beginPath(); g.roundRect(bx, -8, 11, 16, 3); g.fill()
   g.fillStyle = fill >= 1 ? '#ef4444' : '#94a3b8'
   const fh = 12 * Math.min(1, fill)
-  g.beginPath(); g.roundRect(-BODY_R - 4, -6 + (12 - fh), 7, fh, 2); g.fill()
+  g.beginPath(); g.roundRect(bx + 2, -6 + (12 - fh), 7, fh, 2); g.fill()
+  g.fillStyle = '#f97316'; g.fillRect(bx + 3, -10, 5, 3) // tapón
 
-  // brazos hacia las manos
-  const hx = Math.cos(-a) * (hands.x - x) - Math.sin(-a) * (hands.y - y)
-  const hy = Math.sin(-a) * (hands.x - x) + Math.cos(-a) * (hands.y - y)
-  g.strokeStyle = '#e2e8f0'; g.lineWidth = 6; g.lineCap = 'round'
-  for (const side of [-1, 1]) {
-    g.beginPath(); g.moveTo(2, side * 10); g.lineTo(hx, hy + side * 3); g.stroke()
-  }
+  // brazos desde los hombros hasta las manos (que agarran la herramienta)
+  const cs = Math.cos(-a - sw * 0.2), sn = Math.sin(-a - sw * 0.2)
+  const hx = cs * (hands.x - x) - sn * (hands.y - y) - bob * 0.8
+  const hy = sn * (hands.x - x) + cs * (hands.y - y)
+  g.strokeStyle = '#cbd5e1'; g.lineWidth = 7; g.lineCap = 'round'
+  for (const side of [-1, 1]) { g.beginPath(); g.moveTo(1, side * 10); g.quadraticCurveTo((1 + hx) / 2 - 2, side * 11 + hy / 2, hx, hy + side * 3); g.stroke() }
+  g.strokeStyle = '#f8fafc'; g.lineWidth = 4.5
+  for (const side of [-1, 1]) { g.beginPath(); g.moveTo(1, side * 10); g.quadraticCurveTo((1 + hx) / 2 - 2, side * 11 + hy / 2, hx, hy + side * 3); g.stroke() }
   g.lineCap = 'butt'
   g.fillStyle = '#f97316'
-  for (const side of [-1, 1]) { circle(g, hx, hy + side * 3, 3.5); g.fill() }
+  for (const side of [-1, 1]) { g.beginPath(); g.roundRect(hx - 3.5, hy + side * 3 - 3.5, 7, 7, 2); g.fill() }
 
-  // cuerpo (hombros del traje)
-  const suit = g.createRadialGradient(-3, -3, 2, 0, 0, BODY_R + 2)
+  // cuerpo (hombros del traje) que respira
+  const sc = 1 + breathe * 0.03
+  const suit = g.createLinearGradient(-BODY_R, -BODY_R, BODY_R, BODY_R)
   suit.addColorStop(0, '#ffffff'); suit.addColorStop(1, '#cbd5e1')
   g.fillStyle = suit
-  g.beginPath(); g.ellipse(0, 0, BODY_R * 0.8, BODY_R + 1, 0, 0, Math.PI * 2); g.fill()
+  g.beginPath(); g.roundRect(-BODY_R * 0.8 * sc, -(BODY_R + 1) * sc, BODY_R * 1.6 * sc, (BODY_R + 1) * 2 * sc, 7); g.fill()
   g.strokeStyle = '#64748b'; g.lineWidth = 1.5; g.stroke()
+  g.fillStyle = '#f97316'; g.fillRect(-2, -BODY_R, 3, (BODY_R) * 2) // franja del traje
+  g.fillStyle = '#64748b'; g.fillRect(-6, BODY_R - 4, 4, 3) // insignia
+  g.restore()
 
-  // casco con visor mirando hacia delante
+  // casco: se mece hacia delante con el paso y contrarresta el giro del torso
+  g.save()
+  g.translate(2 + bob * 1.4 + breathe * 0.4, sw * 0.8)
+  g.rotate(-sw * 0.06)
   g.fillStyle = '#f8fafc'
-  circle(g, 2, 0, 8.5); g.fill()
+  g.beginPath(); g.arc(0, 0, 8.5, 0, Math.PI * 2); g.fill()
   g.strokeStyle = '#64748b'; g.lineWidth = 1.5; g.stroke()
-  const visor = g.createLinearGradient(4, -6, 10, 6)
+  const visor = g.createLinearGradient(2, -6, 8, 6)
   visor.addColorStop(0, '#38bdf8'); visor.addColorStop(1, '#1e3a8a')
   g.fillStyle = visor
-  g.beginPath(); g.ellipse(5.5, 0, 4.5, 6.5, 0, 0, Math.PI * 2); g.fill()
+  g.beginPath(); g.ellipse(3.5, 0, 4.5, 6.5, 0, 0, Math.PI * 2); g.fill()
   g.fillStyle = 'rgba(255,255,255,0.7)'
-  circle(g, 6, -3, 1.5); g.fill()
+  g.fillRect(3, -4, 2.5, 2.5)
+  g.fillStyle = '#94a3b8'; g.fillRect(-7, -1, 3, 2) // antena del casco
+  g.restore()
   g.restore()
 }

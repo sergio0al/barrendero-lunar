@@ -369,7 +369,7 @@ export class Engine {
     if (p.moving) {
       let d = Math.atan2(dy, dx) - p.a
       d = Math.atan2(Math.sin(d), Math.cos(d))
-      p.a += Math.max(-14 * dt, Math.min(14 * dt, d))
+      p.a += d * Math.min(1, dt * 11) // giro suave
       const len = Math.hypot(dx, dy)
       const v = this.vehicle().v * (this.buffs.turbo ? 1.5 : 1) * this.speedMul * dt
       p.walk += dt * 12
@@ -416,7 +416,7 @@ export class Engine {
     if (p.moving) {
       let d = Math.atan2(dy, dx) - p.a
       d = Math.atan2(Math.sin(d), Math.cos(d))
-      p.a += Math.max(-14 * dt, Math.min(14 * dt, d))
+      p.a += d * Math.min(1, dt * 11) // giro suave
       const len = Math.hypot(dx, dy)
       p.walk += dt * 12
       const v = 280 * this.speedMul * dt
@@ -802,7 +802,7 @@ export class Engine {
     if (p.moving) {
       let d = Math.atan2(dy, dx) - p.a
       d = Math.atan2(Math.sin(d), Math.cos(d))
-      p.a += Math.max(-10 * dt, Math.min(10 * dt, d))
+      p.a += d * Math.min(1, dt * 9) // giro suave
       const len = Math.hypot(dx, dy)
       const v = Math.min(360, this.vehicle().v * 0.5) * this.speedMul * dt
       const nx = s.cx + (dx / len) * v, ny = s.cy + (dy / len) * v
@@ -1417,12 +1417,13 @@ export class Engine {
     if (onVehicle && this.tip && !inCave) [tx, ty] = this.toScreen(this.tip.x, this.tip.y)
     else {
       const reach = BODY_R + 6 + r
-      tx = cx + Math.cos(p.a) * reach
-      ty = cy + Math.sin(p.a) * reach
+      const sway = p.moving && !(onVehicle && veh.w) ? Math.sin(p.walk * 0.5) * Math.max(4, r * 0.7) : 0
+      tx = cx + Math.cos(p.a) * reach - Math.sin(p.a) * sway
+      ty = cy + Math.sin(p.a) * reach + Math.cos(p.a) * sway
     }
     drawTool(g, tool(this.s.lv.size).id, tx, ty, r, Math.atan2(cy - ty, cx - tx) - HANDLE, this.room() <= 0, t)
     const k = (BODY_R + 5) / Math.max(1, Math.hypot(tx - cx, ty - cy))
-    drawPlayer(g, cx, cy, p.a, p.walk, !!veh.w && onVehicle, { x: cx + (tx - cx) * k, y: cy + (ty - cy) * k }, this.s.bucket / this.capacity())
+    drawPlayer(g, cx, cy, p.a, p.walk, !!veh.w && onVehicle, { x: cx + (tx - cx) * k, y: cy + (ty - cy) * k }, this.s.bucket / this.capacity(), p.moving, t)
     // arma en la otra mano, apuntando
     const gun = weapon(this.s.lv.gun)
     if (gun.dmg > 0) {
