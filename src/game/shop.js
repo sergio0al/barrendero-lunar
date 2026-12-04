@@ -1,7 +1,10 @@
 // Compras de las tiendas de la base. Cambian `s` (la partida, o la ficha de un invitado online)
 // y devuelven el aviso que hay que enseñar ('' si no hay), o null si no se puede comprar.
 import { UPGRADES, cost } from './config'
-import { BUYABLE } from './vehicles'
+import { BUYABLE, SUPER } from './vehicles'
+import { ROBOTS, robotCost } from './robots'
+import { PARTS } from './parts'
+import { ROOM_COST, setUnlocked } from './interior'
 import { WEAPONS } from './aliens'
 import { SUITS } from './suits'
 
@@ -44,6 +47,41 @@ export function buySuit(s, id) {
 export function wearSuit(s, id) {
   if (!(s.suits ?? ['white']).includes(id)) return null
   s.suit = id
+  return ''
+}
+
+// Hangar: aporta todo lo que puedas al siguiente robot de la bahía i.
+// world = la partida (los robots son de ella); p = quien paga (tú, o un invitado online con su ficha)
+export function payBay(world, i, p = world) {
+  const bay = world.bays[i]
+  const next = bay ? bay.model + 1 : ROBOTS.length
+  if (next >= ROBOTS.length) return null
+  const price = robotCost(i, next)
+  const amount = Math.min(Math.floor(p.coins), price - bay.paid)
+  if (amount <= 0) return null
+  p.coins -= amount
+  bay.paid += amount
+  if (bay.paid < price) return ''
+  bay.model = next
+  bay.paid = 0
+  return `Bahía ${i + 1}: ¡${ROBOTS[next].name}!`
+}
+
+// Supernave: con las piezas de la nave (las de la partida) se construye y pasa a ser tu vehículo
+export function buildSuper(p, parts) {
+  if (p.superShip || (parts?.length ?? 0) < PARTS.length) return null
+  p.superShip = true
+  p.lv.veh = SUPER
+  return '¡Supernave estelar construida!'
+}
+
+// Abrir una sala cerrada de la base (queda abierta en la partida para todos)
+export function buyRoom(world, id, p = world) {
+  const c = ROOM_COST[id]
+  if (c == null || world.rooms.includes(id) || p.coins < c) return null
+  p.coins -= c
+  world.rooms.push(id)
+  setUnlocked(world.rooms)
   return ''
 }
 

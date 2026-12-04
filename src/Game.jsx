@@ -24,7 +24,7 @@ import { ACHIEVEMENTS } from './game/achievements'
 import { BUYABLE, SUPER } from './game/vehicles'
 import { WEAPONS } from './game/aliens'
 import { PARTS } from './game/parts'
-import { ROBOTS, robotCost } from './game/robots'
+import { ROBOTS } from './game/robots'
 import { DONE_AT, START_ZONE, ZONES, setMapSize, zoneReward } from './game/map'
 import { moon } from './game/moons'
 import { TOOLS, UPGRADES, fmt, goal, newState } from './game/config'
@@ -38,7 +38,7 @@ import Pause from './components/Pause'
 import { mapKeyOf, saveKeyOf } from './saves'
 import { HostLink, MAX_GUESTS } from './game/online'
 import { netError } from './game/net'
-import { buySuit as buySuitIn, buyUpgrade, buyVehicle as buyVehicleIn, buyWeapon as buyWeaponIn, wearSuit as wearSuitIn } from './game/shop'
+import { buildSuper as buildSuperIn, payBay as payBayIn, buySuit as buySuitIn, buyUpgrade, buyVehicle as buyVehicleIn, buyWeapon as buyWeaponIn, wearSuit as wearSuitIn } from './game/shop'
 
 const MAP_V = 4 // versión del mapa: si cambia, el mapa empieza de nuevo (se conservan dinero y mejoras)
 
@@ -317,33 +317,10 @@ export default function Game({ slot, onExit }) {
   const wearSuit = (id) => shopDo(wearSuitIn(store.current, id))
 
   // Supernave: con las 8 piezas se construye y pasa a ser tu vehículo
-  const buildSuper = () => {
-    const s = store.current
-    if (s.superShip || (s.parts?.length ?? 0) < PARTS.length) return
-    s.superShip = true
-    s.lv.veh = SUPER
-    say('¡Supernave estelar construida!')
-    refresh()
-  }
+  const buildSuper = () => shopDo(buildSuperIn(store.current, store.current.parts))
 
   // Hangar: aporta todo lo que puedas al siguiente robot de la bahía i
-  const payBay = (i) => {
-    const s = store.current
-    const bay = s.bays[i]
-    const next = bay.model + 1
-    if (next >= ROBOTS.length) return
-    const price = robotCost(i, next)
-    const amount = Math.min(Math.floor(s.coins), price - bay.paid)
-    if (amount <= 0) return
-    s.coins -= amount
-    bay.paid += amount
-    if (bay.paid >= price) {
-      bay.model = next
-      bay.paid = 0
-      say(`Bahía ${i + 1}: ¡${ROBOTS[next].name}!`)
-    }
-    refresh()
-  }
+  const payBay = (i) => shopDo(payBayIn(store.current, i))
 
   const reset = () => {
     if (!confirm('¿Borrar toda la partida?')) return

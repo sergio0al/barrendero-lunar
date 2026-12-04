@@ -8,13 +8,13 @@
 import { Engine, FIGHT, SPAWN } from './engine'
 import { CAVES, MOUTH_R, caveWalk } from './cave'
 import { doorXY } from './sites'
-import { ENTRY, padAt, setUnlocked } from './interior'
+import { ENTRY, ROOMS, ROOM_COST, lockedDoorNear, nearDesk, padAt, setUnlocked } from './interior'
 import { makeCrew, updateCrew } from './crew'
 import { visitorById } from './visitors'
 import { hostRoom, joinRoom } from './net'
 import { freeId, makeMate, nearestAim, playerSuit } from './coop'
-import { CELL, goal, newState } from './config'
-import { GUEST_BUYS } from './shop'
+import { CELL, fmt, goal, newState } from './config'
+import { GUEST_BUYS, buildSuper, buyRoom, payBay } from './shop'
 import { BASE, WORLD_H, WORLD_W, ZH, ZONES, ZW, decode, encode, mod, wrapD, zoneAt, zoneDist } from './map'
 import { pushOut, setMined } from './boulders'
 import { BODY_R } from './player'
@@ -29,7 +29,7 @@ const INPUT_EVERY = 1 / 20 // s entre mensajes del invitado
 // datos de la partida que son de cada uno (no se copian del anfitrión)
 const OWN = ['px', 'py', 'ix', 'iy', 'scene', 'sector', 'cave', 'cx', 'cy', 'tut', 'tips', 'savedAt']
 // la ficha de cada jugador: lo que es suyo aunque juegue en la Luna de otro
-export const WALLET = ['bucket', 'coins', 'hp', 'total', 'lv', 'suit', 'suits', 'goal']
+export const WALLET = ['bucket', 'coins', 'hp', 'total', 'lv', 'suit', 'suits', 'superShip', 'goal']
 export function walletOf(s) {
   const base = newState()
   const w = {}
@@ -104,8 +104,22 @@ export class HostLink {
     } else if (d.t === 'heal') {
       p.hp = 100 // placa de curar de la base
     } else if (d.t === 'buy') {
+      // lo de la partida (robots, salas, piezas de la nave) lo paga él, pero se queda en la partida
+      const world = {
+        bay: () => payBay(e.s, d.id, p),
+        super: () => buildSuper(p, e.s.parts),
+        room: () => {
+          const r = buyRoom(e.s, d.id, p)
+          if (r !== null) {
+            const name = ROOMS.find((x) => x.id === d.id)?.name ?? d.id
+            e.notices.push(`El jugador ${g.id} ha abierto ${name}`)
+            e.tell(p, `¡Has abierto ${name} para todos! (-${fmt(ROOM_COST[d.id])})`)
+          }
+          return r
+        },
+      }[d.kind]
       const fn = GUEST_BUYS[d.kind]
-      const msg = fn ? fn(p, d.id) : null
+      const msg = world ? world() : fn ? fn(p, d.id) : null
       if (msg) e.tell(p, msg)
       g.mate.suit = this.suitOf(g.mate) // por si se ha cambiado de traje
     }
@@ -343,7 +357,7 @@ export class HostLink {
         dust: rects.filter((r) => g.sent.has(r.i) && !fresh.has(r.i)),
         clears: clears.filter((i) => g.sent.has(i) && !fresh.has(i)),
         zones,
-        you: { ...plain({ bucket: p.bucket, coins: p.coins, hp: p.hp, total: p.total, lv: p.lv, goal: p.goal, suit: p.suit, suits: p.suits }), deaths: m.deaths ?? 0, notes: (p.notes ?? []).splice(0) },
+        you: { ...plain({ bucket: p.bucket, coins: p.coins, hp: p.hp, total: p.total, lv: p.lv, goal: p.goal, suit: p.suit, suits: p.suits, superShip: p.superShip }), deaths: m.deaths ?? 0, notes: (p.notes ?? []).splice(0) },
         mySuit: m.suit,
       }
       if (full) { msg.s = this.state(); msg.zoneClean = [...e.zoneClean] }
@@ -425,7 +439,7 @@ export class GuestEngine extends Engine {
     // tu ficha (la lleva el anfitrión)
     const you = d.you
     if (you.hp < s.hp - 0.5) { this.hurtFlash = 1; this.shake = 1 }
-    Object.assign(s, { bucket: you.bucket, coins: you.coins, hp: you.hp, total: you.total, lv: you.lv, goal: you.goal, suit: you.suit, suits: you.suits })
+    Object.assign(s, { bucket: you.bucket, coins: you.coins, hp: you.hp, total: you.total, lv: you.lv, goal: you.goal, suit: you.suit, suits: you.suits, superShip: you.superShip })
     this.mySuit = d.mySuit
     for (const n of you.notes) this.notices.push(n)
     // te han derrotado: vuelves a la puerta de la base
@@ -513,9 +527,12 @@ export class GuestEngine extends Engine {
       if (pr.cave != null) this.startTrans('site', () => this.enterCave(pr.cave))
       else if (pr.site) this.startTrans('site', () => { this.enterCave('station'); s.cy = this.cave.start.y; this.pl.a = -Math.PI / 2 })
       else if (pr.exit) this.startTrans('site', () => this.exitCave())
+      else if (pr.unlock) this.link.send({ t: 'buy', kind: 'room', id: pr.unlock })
+      else if (pr.diary) this.openDiary = true
+      else if (pr.note != null) this.readNote = pr.note
       this.prompt = null
     }
-    if (this.trans || s.scene === 'base') this.prompt = null
+    if (this.trans) this.prompt = null
     if (!this.pl.moving || this.trans) this.staminaMul(dt, false)
     // apuntar: con el ratón o al enemigo más cercano (como el jugador 1)
     if (this.firing && this.aim) this.aimA = Math.atan2(this.aim[1] - this.H / 2, this.aim[0] - this.W / 2)
@@ -559,6 +576,11 @@ export class GuestEngine extends Engine {
   walkBase(dt) {
     this.walkInterior(dt)
     updateCrew(this.crew, dt, new Set(), this.s.ix, this.s.iy) // los astronautas de la base van a lo suyo
+    // puertas cerradas (las abres para todos, con tu dinero) y el diario de la mesa
+    const s = this.s
+    const door = lockedDoorNear(s.ix, s.iy)
+    if (door) this.prompt = s.coins >= door.cost ? { text: `Pulsa E: abrir ${door.name} para todos por ${fmt(door.cost)}`, ok: true, unlock: door.id } : { text: `Te faltan ${fmt(Math.ceil(door.cost - s.coins))} monedas`, ok: false }
+    else this.prompt = nearDesk(s.ix, s.iy) ? { text: 'Pulsa E: leer el diario', ok: true, diary: true } : null
     const pad = padAt(this.s.ix, this.s.iy)
     if (pad === 'tolva' && this.s.bucket > 0 && pad !== this.lastPad) this.link.send({ t: 'sell' })
     if (pad === 'heal' && this.s.hp < 100) { this.healT = (this.healT ?? 0) - dt; if (this.healT <= 0) { this.healT = 0.5; this.link.send({ t: 'heal' }) } }
@@ -636,6 +658,8 @@ export class GuestEngine extends Engine {
     }
     const near = Math.hypot(s.cx - cv.start.x, s.cy - cv.start.y) < (cv.kind ? 70 : 80)
     this.prompt = near ? { text: cv.kind ? 'Pulsa E para salir de la estación' : 'Pulsa E para salir de la cueva', ok: true, exit: true } : null
+    // terminales de la estación: se pueden leer
+    if (!this.prompt && cv.kind) for (const tm of cv.terminals) if (Math.hypot(s.cx - tm.x, s.cy - tm.y) < 62) this.prompt = { text: 'Pulsa E: leer el terminal', ok: true, note: tm.note }
   }
 
   // Los encargos de los astronautas son de la partida del anfitrión: al invitado no le salen

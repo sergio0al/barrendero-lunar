@@ -8,6 +8,10 @@ import ToolShop from './components/ToolShop'
 import Armory from './components/Armory'
 import Vehicles from './components/Vehicles'
 import Wardrobe from './components/Wardrobe'
+import Garage from './components/Garage'
+import SuperShip from './components/SuperShip'
+import Diary from './components/Diary'
+import StationNote from './components/StationNote'
 import { useTouch, useUiScale } from './ui'
 import { setMapSize } from './game/map'
 import { GuestEngine, WALLET, guestState, joinGame, walletOf } from './game/online'
@@ -18,11 +22,8 @@ const WAIT_TEXT = {
   final: 'El anfitrión está luchando contra el jefe final…',
 }
 // salas de la base que puede usar un invitado (con su dinero); las demás son de la partida del anfitrión
-const GUEST_SHOPS = new Set(['upgrades', 'tools', 'weapons', 'vehicles', 'suits'])
-const HOST_ROOMS = {
-  robots: 'Los robots son de la partida del anfitrión',
-  super: 'La supernave se construye con las piezas de la partida del anfitrión',
-}
+// (todas: lo de la partida, como los robots, lo pagas tú pero se queda en la partida del anfitrión)
+const GUEST_SHOPS = new Set(['upgrades', 'tools', 'weapons', 'vehicles', 'suits', 'robots', 'super'])
 
 const readSlot = (slot) => {
   if (slot == null) return null
@@ -55,6 +56,7 @@ export default function GuestGame({ code, slot, onExit }) {
   const panelRef = useRef(null)
   useEffect(() => { panelRef.current = panelId }, [panelId])
   const [myId, setMyId] = useState(null)
+  const [note, setNote] = useState(null)
   const [toast, setToast] = useState(null)
   const toastQ = useRef([])
   const k = useUiScale()
@@ -104,9 +106,11 @@ export default function GuestGame({ code, slot, onExit }) {
         e.padEntered = null
         if (!paused && panelRef.current === null) {
           if (GUEST_SHOPS.has(id)) setPanel(id)
-          else if (id !== 'tolva' && id !== 'heal') toastQ.current.push(HOST_ROOMS[id] ?? 'Esa sala es de la partida del anfitrión')
         }
       }
+      // diario (mesa del Dormitorio) y terminales de la estación
+      if (e.openDiary) { e.openDiary = false; if (!paused && panelRef.current === null) setPanel('diary') }
+      if (e.readNote != null) { const id = e.readNote; e.readNote = null; if (!paused && panelRef.current === null) { setNote(id); setPanel('note') } }
       if (e.notices.length) toastQ.current.push(...e.notices.splice(0))
       if (!toastQ.current.length) setToast(null)
       setSnap({
@@ -202,6 +206,10 @@ export default function GuestGame({ code, slot, onExit }) {
           {panelId === 'tools' && <ToolShop snap={snap} onBuy={(id) => send({ t: 'buy', kind: 'upgrade', id })} onClose={close} />}
           {panelId === 'weapons' && <Armory snap={snap} onBuy={() => send({ t: 'buy', kind: 'weapon' })} onClose={close} />}
           {panelId === 'vehicles' && <Vehicles snap={snap} onBuy={() => send({ t: 'buy', kind: 'vehicle' })} onClose={close} />}
+          {panelId === 'robots' && <Garage snap={snap} onPay={(i) => send({ t: 'buy', kind: 'bay', id: i })} onClose={close} />}
+          {panelId === 'super' && <SuperShip snap={snap} onBuild={() => send({ t: 'buy', kind: 'super' })} onClose={close} />}
+          {panelId === 'diary' && <Diary state={snap} onClose={close} />}
+          {panelId === 'note' && <StationNote snap={snap} note={note} onClose={close} />}
           {panelId === 'suits' && <Wardrobe snap={snap} onBuy={(id) => send({ t: 'buy', kind: 'suit', id })} onWear={(id) => send({ t: 'buy', kind: 'wear', id })} onClose={close} />}
         </div>
       )}
