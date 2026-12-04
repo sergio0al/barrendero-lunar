@@ -75,6 +75,7 @@ export class HostLink {
     this.stateT = 0
     this.seq = 0
     this.moon = eng.s.moon
+    this.away = new Map() // token → { mate, t }: los que se acaban de ir (si vuelven en 2 min, recuperan su ficha)
     this.caves = new Map() // 'cave:<id>' → cueva con invitados en la que no estás tú (FIGHT)
     eng.net = this
     eng.dustRects = new Map()
@@ -91,9 +92,11 @@ export class HostLink {
 
   data(conn, d) {
     const g = this.guests.get(conn)
-    if (!g) { if (d?.t === 'hello') this.join(conn, d.p); return }
+    if (!g) { if (d?.t === 'hello') this.join(conn, d.p, d.token); return }
     const e = this.eng, p = g.mate.p
+    g.seen = performance.now()
     if (d.t === 'in') g.mate.input = d
+    else if (d.t === 'bye') { this.leave(conn); setTimeout(() => conn.close(), 100) } // se ha ido (cierra o recarga la página)
     else if (d.t === 'heal') {
       p.hp = 100 // placa de curar de la base
     } else if (d.t === 'buy') {
@@ -118,19 +121,34 @@ export class HostLink {
     }
   }
 
-  join(conn, wallet) {
+  // token: el mismo navegador aunque recargue la página. Si vuelve antes de que se note que se fue,
+  // recupera su sitio (su número, su dinero, su bidón…) en vez de quedar un fantasma y entrar como otro
+  join(conn, wallet, token) {
     const e = this.eng
-    if (this.guests.size >= MAX_GUESTS) { conn.send({ t: 'full' }); return }
-    const id = freeId(e.mates)
-    const mate = makeMate(id)
-    mate.remote = true
+    const old = token && [...this.guests.values()].find((g) => g.token === token)
+    if (old) {
+      this.guests.delete(old.conn)
+      try { old.conn.close() } catch { /* ya cerrada */ }
+    } else if (this.guests.size >= MAX_GUESTS) { conn.send({ t: 'full' }); return }
+    let mate = old?.mate
+    const back = !old && token && this.away.get(token)
+    if (back && performance.now() - back.t < 120000 && !e.mates.some((m) => m.id === back.mate.id)) {
+      mate = back.mate // vuelve con su ficha y su número
+      e.mates.push(mate)
+    }
+    if (token) this.away.delete(token)
+    if (!mate) {
+      mate = makeMate(freeId(e.mates))
+      mate.remote = true
+      mate.p = walletOf(wallet)
+      mate.suit = this.suitOf(mate)
+      e.mates.push(mate)
+    }
     mate.input = null
-    mate.p = walletOf(wallet)
-    mate.suit = this.suitOf(mate)
-    e.mates.push(mate)
-    this.guests.set(conn, { conn, id, mate, sent: new Set() })
-    conn.send({ t: 'welcome', id, s: this.state(), mapSize: e.s.mapSize, seed: e.s.seed ?? 0, at: [e.s.px, e.s.py], zoneClean: [...e.zoneClean] })
-    e.notices.push(`¡Se ha unido el jugador ${id}!`)
+    const id = mate.id
+    this.guests.set(conn, { conn, id, mate, token, sent: new Set(), seen: performance.now() })
+    conn.send({ t: 'welcome', id, deaths: mate.deaths ?? 0, s: this.state(), mapSize: e.s.mapSize, seed: e.s.seed ?? 0, at: [e.s.px, e.s.py], zoneClean: [...e.zoneClean] })
+    e.notices.push(old || back ? `El jugador ${id} ha vuelto` : `¡Se ha unido el jugador ${id}!`)
     this.onChange(this.guests.size)
   }
 
@@ -153,6 +171,7 @@ export class HostLink {
     if (!g) return
     this.guests.delete(conn)
     this.eng.mates = this.eng.mates.filter((m) => m !== g.mate)
+    if (g.token) this.away.set(g.token, { mate: g.mate, t: performance.now() })
     this.eng.notices.push(`El jugador ${g.id} se ha ido`)
     this.onChange(this.guests.size)
   }
@@ -294,6 +313,8 @@ export class HostLink {
   tick(dt) {
     const e = this.eng, s = e.s
     if (!this.guests.size) { e.dustRects.clear(); e.dustClears.clear(); return }
+    const now = performance.now()
+    for (const g of [...this.guests.values()]) if (now - g.seen > 15000) { this.leave(g.conn); try { g.conn.close() } catch { /* ya cerrada */ } }
     this.sellGuests(dt)
     // luna nueva: todo el polvo ha vuelto, se manda otra vez entero
     if (s.moon !== this.moon) { this.moon = s.moon; for (const g of this.guests.values()) g.sent.clear() }
@@ -385,7 +406,7 @@ export function joinGame(code, wallet, { onWelcome, onEnd }) {
   const queue = []
   let engine = null
   const link = joinRoom(code, {
-    onOpen: () => link.send({ t: 'hello', p: walletOf(wallet) }), // te presentas con tu ficha
+    onOpen: () => link.send({ t: 'hello', p: walletOf(wallet), token: guestToken() }), // te presentas con tu ficha
     onData: (d) => {
       if (d?.t === 'welcome') return onWelcome(d)
       if (d?.t === 'full') return onEnd('La sala está llena')
@@ -396,11 +417,21 @@ export function joinGame(code, wallet, { onWelcome, onEnd }) {
     onClose: () => onEnd('Se ha cortado la conexión con el anfitrión'),
     onError: (err) => onEnd(err),
   })
+  // al cerrar o recargar la página, avisa al anfitrión para que no se quede tu jugador fantasma
+  const bye = () => link.send({ t: 'bye' })
+  window.addEventListener('pagehide', bye)
   return {
     send: link.send,
-    close: link.close,
+    close: () => { window.removeEventListener('pagehide', bye); bye(); link.close() },
     attach(e) { engine = e; for (const d of queue.splice(0)) e.receive(d) },
   }
+}
+
+// Lo que te identifica en esta pestaña aunque recargues (para recuperar tu sitio en la sala)
+function guestToken() {
+  let t = sessionStorage.getItem('barrendero_guest')
+  if (!t) { t = Math.random().toString(36).slice(2) + Date.now().toString(36); sessionStorage.setItem('barrendero_guest', t) }
+  return t
 }
 
 // El estado inicial del invitado: la partida del anfitrión, con él en la Luna al lado del anfitrión
@@ -422,7 +453,7 @@ export class GuestEngine extends Engine {
     this.link = link
     this.myId = welcome.id
     this.mySuit = null // lo decide el anfitrión (si coincide con el suyo, te pone otro)
-    this.deaths = 0
+    this.deaths = welcome.deaths ?? 0 // si vuelves (recargando), las que ya llevabas
     this.zoneClean = welcome.zoneClean
     this.wait = null // el anfitrión está en la base / cueva / jefe final
     this.host = null // posición del anfitrión
