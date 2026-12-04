@@ -339,6 +339,7 @@ export class HostLink {
       crystals: e.crystals.map((c) => ({ x: c.x, y: c.y })),
       robots: e.robots.map((rb) => ({ bay: rb.bay, zone: rb.zone, x: rb.x, y: rb.y, a: rb.a })),
       event: e.event ? { ...e.event } : null,
+      rooms: s.rooms,
       lost: s.lost ? { id: s.lost.id, x: s.lost.x, y: s.lost.y, a: s.lost.a, walk: s.lost.walk, moving: s.lost.moving } : null,
     }
     for (const g of this.guests.values()) {
@@ -443,7 +444,6 @@ export class GuestEngine extends Engine {
       Object.assign(s, d.s, own)
       if (s.lost && lost?.id === s.lost.id) Object.assign(s.lost, { x: lost.x, y: lost.y })
       setMined(s.mined)
-      setUnlocked(s.rooms) // salas de la base que ha abierto el anfitrión
       // astronautas rescatados que trabajan en la base (si el anfitrión rescata a otro, aparece)
       const crewKey = s.rescued.join(',')
       if (crewKey !== (this.crewKey ??= crewKey)) { this.crewKey = crewKey; this.crew = makeCrew(s.rescued.map(visitorById).filter(Boolean)) }
@@ -509,6 +509,7 @@ export class GuestEngine extends Engine {
       if (c.tx == null) { c.x = x; c.y = y; c.a = a }
       Object.assign(c, { tx: x, ty: y, ta: a, job })
     })
+    this.applyRooms(d.rooms)
     this.crystals = d.crystals
     this.robots = d.robots
     this.event = d.event
@@ -550,7 +551,13 @@ export class GuestEngine extends Engine {
       if (pr.cave != null) this.startTrans('site', () => this.enterCave(pr.cave))
       else if (pr.site) this.startTrans('site', () => { this.enterCave('station'); s.cy = this.cave.start.y; this.pl.a = -Math.PI / 2 })
       else if (pr.exit) this.startTrans('site', () => this.exitCave())
-      else if (pr.unlock) this.link.send({ t: 'buy', kind: 'room', id: pr.unlock })
+      else if (pr.unlock) {
+        this.link.send({ t: 'buy', kind: 'room', id: pr.unlock })
+        // se abre ya en tu pantalla (el anfitrión lo confirma en un momento)
+        ;(this.pendRooms ??= new Map()).set(pr.unlock, performance.now())
+        s.coins -= ROOM_COST[pr.unlock]
+        this.applyRooms((s.rooms ?? []).filter((id) => id !== pr.unlock))
+      }
       else if (pr.diary) this.openDiary = true
       else if (pr.note != null) this.readNote = pr.note
       this.prompt = null
@@ -699,6 +706,17 @@ export class GuestEngine extends Engine {
     this.prompt = near ? { text: cv.kind ? 'Pulsa E para salir de la estación' : 'Pulsa E para salir de la cueva', ok: true, exit: true } : null
     // terminales de la estación: se pueden leer
     if (!this.prompt && cv.kind) for (const tm of cv.terminals) if (Math.hypot(s.cx - tm.x, s.cy - tm.y) < 62) this.prompt = { text: 'Pulsa E: leer el terminal', ok: true, note: tm.note }
+  }
+
+  // Salas de la base abiertas: las del anfitrión y las que acabas de abrir tú (hasta que él lo confirme)
+  applyRooms(list) {
+    const now = performance.now()
+    this.pendRooms ??= new Map()
+    for (const [id, t] of this.pendRooms) if (list.includes(id) || now - t > 3000) this.pendRooms.delete(id)
+    const rooms = [...list, ...this.pendRooms.keys()]
+    if (rooms.join() === (this.s.rooms ?? []).join()) return
+    this.s.rooms = rooms
+    setUnlocked(rooms)
   }
 
   // Online siempre: aunque tu ventana quede detrás, sigues en la partida
