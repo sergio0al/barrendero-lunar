@@ -6,7 +6,7 @@ import { moon } from './moons'
 import { renderRock } from './surface'
 import { drawBase } from './station'
 import { SUPER, brushOffset, drawVehicle, vehicle } from './vehicles'
-import { ENTRY, IH, ROOMS, canWalk, drawInteriorDynamic, isExit, isLocked, lockedDoorNear, padAt, renderInterior, setUnlocked } from './interior'
+import { ENTRY, IH, ROOMS, canWalk, drawInteriorDynamic, isExit, isLocked, lockedDoorNear, nearDesk, padAt, renderInterior, setUnlocked } from './interior'
 import { ENEMIES, MAX_HP, drawBlast, drawBullet, drawChest, drawCrystal, drawEnemy, drawOrb, drawWeapon, makeEnemy, weapon } from './aliens'
 import { BOSSES, BOSS_DMG, CONTACT_DMG, PHASE_NAMES, drawBoss, makeBoss, phaseOf, updateBoss } from './bosses'
 import { drawPart } from './parts'
@@ -128,6 +128,8 @@ export class Engine {
     if (!this.s.mined) this.s.mined = [] // rocas con mineral ya picadas en esta luna
     if (!this.s.notes) this.s.notes = [] // notas de la estación abandonada ya leídas
     this.readNote = null // terminal que acabas de leer (lo recoge Game.jsx)
+    this.openDiary = false // has pulsado E en la mesa del diario (lo recoge Game.jsx)
+    this.diaryNew = 0 // entradas del diario sin leer (Game.jsx lo mantiene al día): la mesa parpadea
     setMined(this.s.mined)
     this.mineProg = new Map() // roca → segundos picando
     this.shards = [] // trozos de roca al romperse
@@ -673,6 +675,10 @@ export class Engine {
         : { text: `Te faltan ${fmt(Math.ceil(d.cost - s.coins))} monedas`, ok: false }
       : null
     if (this.prompt) return
+    if (nearDesk(s.ix, s.iy)) {
+      this.prompt = { text: this.diaryNew ? `Pulsa E: leer tu diario (${this.diaryNew} nuevo${this.diaryNew > 1 ? 's' : ''})` : 'Pulsa E: leer tu diario', ok: true, diary: true }
+      return
+    }
     const marks = this.questMarks()
     const m = this.crew.find((c) => marks[c.name] && !isLocked(c.room) && Math.hypot(c.x - s.ix, c.y - s.iy) < 75)
     if (m) this.prompt = { text: `Pulsa E para hablar con ${m.name}`, ok: true, talk: m.name }
@@ -746,6 +752,7 @@ export class Engine {
     const L = this.s.lost
     if (!L) return
     L.follow = true
+    if (!(this.s.met ||= []).includes(L.id)) this.s.met.push(L.id) // para el diario
     this.notices.push(`${visitorById(L.id).name} te sigue: llévalo a la base`)
   }
 
@@ -1319,6 +1326,7 @@ export class Engine {
       this.boss = makeBoss(bi, A.x + Math.cos(a) * A.r * 0.4, A.y + Math.sin(a) * A.r * 0.4, s.moon)
       this.enemies = []
       this.notices.push(`¡JEFE: ${BOSSES[bi].name}!`)
+      if (!(s.seenBoss ||= []).includes(bi)) s.seenBoss.push(bi) // para el diario
     }
     this.prompt = Math.hypot(s.cx - cv.start.x, s.cy - cv.start.y) < 80 ? { text: 'Pulsa E para salir de la cueva', ok: true } : null
   }
@@ -1604,6 +1612,7 @@ export class Engine {
       this.ePressed = false
       if (!this.paused && this.prompt?.ok) {
         if (this.prompt.talk) this.talkTo = this.prompt.talk
+        else if (this.prompt.diary) this.openDiary = true
         else if (this.prompt.unlock) this.buyRoom(this.prompt.unlock)
         else if (this.prompt.site) this.enterSite()
         else if (this.prompt.teleport) this.startTrans('site', () => this.enterBase())
@@ -2081,7 +2090,7 @@ export class Engine {
     g.drawImage(this.interior, ox, oy)
     g.save()
     g.translate(ox, oy)
-    drawInteriorDynamic(g, this.s, t, this.pad)
+    drawInteriorDynamic(g, this.s, t, this.pad, this.diaryNew)
     drawCrew(g, this.crew, t, this.s.ix, this.s.iy, this.questMarks())
     g.restore()
     g.save()

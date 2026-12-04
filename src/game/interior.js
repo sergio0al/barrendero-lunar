@@ -5,12 +5,14 @@
 // Las salas se diseñan en sus propias coordenadas ("diseño") y se colocan con un
 // desplazamiento `off`: así su forma, su placa, su cartel y sus muebles se mueven juntos.
 
-import { fmt } from './config'
 
 export const IW = 2600
 export const IH = 1720
 export const ENTRY = { x: 1350, y: 1560 } // donde apareces al entrar (pasillo de la esclusa)
 export const PAD_R = 44
+// Mesa del diario, pegada a la pared izquierda del Dormitorio (debajo de la puerta del Vestuario)
+export const DESK = { x: 672, y: 950, w: 56, h: 62 }
+export const nearDesk = (x, y) => Math.hypot(x - DESK.x, y - DESK.y) < 78
 const BODY = 14 // radio del barrendero para chocar con las paredes
 
 // rectángulo con esquinas cortadas → polígono
@@ -149,6 +151,7 @@ export function canWalk(x, y) {
     const across = o === 'h' ? Math.abs(x - dx) : Math.abs(y - dy)
     if (along < BODY + 6 && across < DOOR_W / 2 + BODY) return false
   }
+  if (Math.abs(x - DESK.x) < DESK.w / 2 + BODY && Math.abs(y - DESK.y) < DESK.h / 2 + BODY) return false
   return HALLS.some((h) => inRect(h, x, y)) || SHAPES.some((p) => inPoly(p, x, y) && edgeDist(p, x, y) >= BODY)
 }
 // Sitio al azar dentro de una sala para la tripulación (lejos de paredes y de la placa)
@@ -331,16 +334,17 @@ export function renderInterior() {
   g.fillStyle = 'rgba(250,204,21,0.3)'
   for (let y = 1186; y < 1380; y += 36) { poly(g, [[1240, y], [1270, y - 18], [1270, y], [1240, y + 18]]); g.fill(); poly(g, [[1460, y], [1430, y - 18], [1430, y], [1460, y + 18]]); g.fill() }
   for (const r of ROOMS) for (const [i, p] of r.pts.entries()) if (i % 2 === 0) beacon(g, p[0], p[1])
-  for (const r of ROOMS) sign(g, r.sign, r)
   return c
 }
 
 // ---------------------------------------------------------------- parte que cambia
 
 // Placas que brillan (la del sala que pisas se enciende)
-export function drawInteriorDynamic(g, s, t, pad) {
+export function drawInteriorDynamic(g, s, t, pad, diaryNew = 0) {
   for (const r of ROOMS) if (!isLocked(r.id)) drawPad(g, r, t, pad === r.id)
-  for (const r of ROOMS) if (isLocked(r.id)) lockedRoom(g, r, t)
+  for (const r of ROOMS) if (isLocked(r.id)) lockedRoom(g, r)
+  else sign(g, r.sign, r) // las salas sin comprar no llevan cartel: solo se ven apagadas
+  drawDesk(g, t, diaryNew > 0)
   // puertas automáticas: se abren deprisa al acercarte y se cierran despacio al irte
   const dt = doorT === null ? 0 : Math.min(0.1, Math.max(0, t - doorT))
   doorT = t
@@ -355,22 +359,54 @@ export function drawInteriorDynamic(g, s, t, pad) {
   })
 }
 
-// Sala sin comprar: a oscuras, con un candado y su precio
-function lockedRoom(g, r, t) {
+// Sala sin comprar: apagada, sin carteles ni precios (el precio sale al acercarte a su puerta)
+function lockedRoom(g, r) {
   g.save()
   poly(g, r.pts)
-  g.fillStyle = 'rgba(2,6,23,0.78)'; g.fill()
-  g.strokeStyle = 'rgba(248,113,113,0.5)'; g.lineWidth = 3; g.setLineDash([18, 12]); g.lineDashOffset = -t * 20; g.stroke(); g.setLineDash([])
-  const { x, y, w, h } = bbox(r.pts)
-  const cx = x + w / 2, cy = y + h / 2
-  padlock(g, cx, cy - 30, t, 1.8)
-  g.textAlign = 'center'
-  g.font = '700 26px "Chakra Petch", system-ui'; g.fillStyle = '#fff'
-  g.fillText(r.name.toUpperCase(), cx, cy + 34)
-  g.font = '600 15px "Chakra Petch", system-ui'; g.fillStyle = '#94a3b8'
-  g.fillText(r.sub + ' · bloqueada', cx, cy + 56)
-  g.font = '700 22px "Chakra Petch", system-ui'; g.fillStyle = '#fcd34d'
-  g.fillText(fmt(ROOM_COST[r.id]) + ' monedas', cx, cy + 86)
+  g.fillStyle = 'rgba(2,6,23,0.72)'; g.fill()
+  g.strokeStyle = 'rgba(148,163,184,0.18)'; g.lineWidth = 2; g.stroke()
+  g.restore()
+}
+
+// Mesa del diario: un cuaderno abierto, un flexo y, si hay algo nuevo que leer, una luz que parpadea
+function drawDesk(g, t, fresh) {
+  const { x, y, w, h } = DESK
+  g.save()
+  g.translate(x, y)
+  if (fresh) {
+    const p = 0.5 + 0.5 * Math.sin(t * 5)
+    const glow = g.createRadialGradient(0, 0, 10, 0, 0, 70)
+    glow.addColorStop(0, `rgba(251,191,36,${0.18 + p * 0.22})`); glow.addColorStop(1, 'rgba(251,191,36,0)')
+    g.fillStyle = glow; g.beginPath(); g.arc(0, 0, 70, 0, Math.PI * 2); g.fill()
+  }
+  // mesa
+  g.fillStyle = 'rgba(15,23,42,0.28)'; g.fillRect(-w / 2 + 4, -h / 2 + 6, w, h)
+  g.fillStyle = '#475569'; g.beginPath(); g.roundRect(-w / 2, -h / 2, w, h, 4); g.fill()
+  g.strokeStyle = '#1e293b'; g.lineWidth = 2; g.stroke()
+  g.fillStyle = '#64748b'; g.fillRect(-w / 2 + 4, -h / 2 + 4, w - 8, 5)
+  // cuaderno abierto
+  g.save()
+  g.rotate(-0.1)
+  g.fillStyle = '#7c2d12'; g.beginPath(); g.roundRect(-19, -12, 38, 28, 2); g.fill()
+  g.fillStyle = '#fef3c7'; g.fillRect(-17, -10, 16, 24); g.fillRect(1, -10, 16, 24)
+  g.strokeStyle = '#a8a29e'; g.lineWidth = 1
+  for (let k = 0; k < 5; k++) {
+    g.beginPath(); g.moveTo(-15, -6 + k * 4); g.lineTo(-3 - (k % 2) * 3, -6 + k * 4); g.stroke()
+    if (k < 3) { g.beginPath(); g.moveTo(3, -6 + k * 4); g.lineTo(15 - (k % 2) * 4, -6 + k * 4); g.stroke() }
+  }
+  g.strokeStyle = '#78350f'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(0, -10); g.lineTo(0, 14); g.stroke()
+  g.restore()
+  // flexo
+  g.fillStyle = '#334155'; g.beginPath(); g.arc(17, -21, 5, 0, Math.PI * 2); g.fill()
+  g.fillStyle = '#fde68a'; g.beginPath(); g.arc(17, -21, 2.5, 0, Math.PI * 2); g.fill()
+  // aviso de novedades
+  if (fresh) {
+    const bob = Math.sin(t * 4) * 3
+    g.fillStyle = '#fbbf24'; g.strokeStyle = '#78350f'; g.lineWidth = 2
+    g.beginPath(); g.arc(0, -h / 2 - 20 + bob, 11, 0, Math.PI * 2); g.fill(); g.stroke()
+    g.fillStyle = '#78350f'; g.font = '700 16px "Chakra Petch", system-ui'; g.textAlign = 'center'
+    g.fillText('!', 0, -h / 2 - 14 + bob)
+  }
   g.restore()
 }
 

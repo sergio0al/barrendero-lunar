@@ -12,6 +12,10 @@ import Achievements from './components/Achievements'
 import Wardrobe from './components/Wardrobe'
 import Tutorial from './components/Tutorial'
 import QuestDialog from './components/QuestDialog'
+import Diary from './components/Diary'
+import TipCard from './components/TipCard'
+import { TIPS } from './game/tips'
+import { diaryFound, diaryUnread } from './game/diary'
 import { QUESTS } from './game/quests'
 import { STEPS } from './game/tutorial'
 import { SUITS } from './game/suits'
@@ -89,6 +93,17 @@ export default function Game({ slot, onExit }) {
   const [note, setNote] = useState(null) // nota de la estación abandonada que estás leyendo
   const tutCtx = useRef({}) // datos del paso del tutorial (desde dónde empezaste a andar…)
   const [toast, setToast] = useState(null)
+  // Avisos en cola: salen de uno en uno y no se tapan; si se repite el mismo, no se pone dos veces
+  const toastQ = useRef([])
+  const toastNow = useRef(null)
+  const say = (text) => {
+    const q = toastQ.current
+    if (toastNow.current?.text === text || q.some((x) => x.text === text)) return
+    q.push({ text, id: Date.now() + Math.random() })
+    if (q.length > 5) q.splice(0, q.length - 5) // si se juntan muchos, los más viejos se descartan
+  }
+  const [tip, setTip] = useState(null) // consejo de la primera vez que se está enseñando
+  const tipRef = useRef(null)
 
   const refresh = () => {
     const e = engineRef.current
@@ -154,7 +169,7 @@ export default function Game({ slot, onExit }) {
       if (s.total >= g.target) {
         s.coins += g.reward
         s.goal++
-        setToast({ text: `¡Objetivo cumplido! +${fmt(g.reward)} monedas`, id: Date.now() })
+        say(`¡Objetivo cumplido! +${fmt(g.reward)} monedas`)
       }
       // mini-zonas terminadas (por ti o por tus robots)
       const zc = e?.zoneClean ?? []
@@ -164,14 +179,14 @@ export default function Game({ slot, onExit }) {
         s.done.push(fin)
         s.coins += reward
         ;(s.stats ||= {}).zones = (s.stats.zones || 0) + 1
-        setToast({ text: `${fin === s.sector ? '¡Mini-zona limpia!' : '¡Tus robots han limpiado una mini-zona!'} +${fmt(reward)} monedas`, id: Date.now() })
+        say(`${fin === s.sector ? '¡Mini-zona limpia!' : '¡Tus robots han limpiado una mini-zona!'} +${fmt(reward)} monedas`)
         // ¿luna entera limpia? → siguiente luna, de otro color y con polvo más valioso
         if (s.done.length >= ZONES) {
           s.moon++
           s.done = []
           e?.newMoon()
           const m = moon(s.moon)
-          setToast({ text: `¡Luna completada! Ahora: ${m.name} · polvo ×${fmt(m.mult)}`, id: Date.now() })
+          say(`¡Luna completada! Ahora: ${m.name} · polvo ×${fmt(m.mult)}`)
         }
       }
       // logros (uno por vez, para que se vea cada aviso)
@@ -180,10 +195,29 @@ export default function Game({ slot, onExit }) {
       if (ach) {
         got.push(ach.id)
         s.coins += ach.reward
-        setToast({ text: `🏆 Logro: ${ach.name} (+${fmt(ach.reward)})`, id: Date.now() })
+        say(`🏆 Logro: ${ach.name} (+${fmt(ach.reward)})`)
       }
       const n = e?.notices
-      if (n?.length) setToast({ text: n.splice(0).pop(), id: Date.now() })
+      if (n?.length) for (const text of n.splice(0)) say(text)
+      // siguiente aviso de la cola
+      if (!toastNow.current && toastQ.current.length) {
+        toastNow.current = toastQ.current.shift()
+        setToast(toastNow.current)
+      }
+      // consejos de la primera vez (después del tutorial y sin ventanas abiertas)
+      if (e && (s.tut ?? -1) < 0 && shopRef.current === null && !tipRef.current) {
+        const done = (s.tips ||= [])
+        const t = TIPS.find((x) => !done.includes(x.id) && x.test(s, e))
+        if (t) { done.push(t.id); tipRef.current = t; setTip(t) }
+      }
+      // diario: la mesa del Dormitorio parpadea si hay algo nuevo; con E se abre
+      if (e) {
+        e.diaryNew = diaryUnread(s).length
+        if (e.openDiary) {
+          e.openDiary = false
+          if (shopRef.current === null) setShop('diary')
+        }
+      }
       refresh()
     }, 100)
     const saveState = () => { store.current.savedAt = Date.now(); localStorage.setItem(SAVE_KEY, JSON.stringify(store.current)) }
@@ -204,9 +238,28 @@ export default function Game({ slot, onExit }) {
 
   useEffect(() => {
     if (!toast) return
-    const t = setTimeout(() => setToast(null), 2500)
+    // con más avisos esperando, cada uno dura menos
+    const t = setTimeout(() => { toastNow.current = null; setToast(null) }, toastQ.current.length ? 1700 : 2600)
     return () => clearTimeout(t)
   }, [toast])
+
+  // el consejo se quita solo tras un rato (o con el botón)
+  const closeTip = () => { tipRef.current = null; setTip(null) }
+  useEffect(() => {
+    if (!tip) return
+    const t = setTimeout(closeTip, 9000)
+    return () => clearTimeout(t)
+  }, [tip])
+
+  // al cerrar el diario, lo que había nuevo pasa a leído
+  const prevShop = useRef(null)
+  useEffect(() => {
+    if (prevShop.current === 'diary' && shop !== 'diary') {
+      const s = store.current
+      s.diaryRead = diaryFound(s).map((d) => d.key)
+    }
+    prevShop.current = shop
+  }, [shop])
 
   useEffect(() => {
     const onKey = (e) => {
@@ -244,7 +297,7 @@ export default function Game({ slot, onExit }) {
     if (next >= BUYABLE.length || s.coins < BUYABLE[next].cost) return
     s.coins -= BUYABLE[next].cost
     s.lv.veh = next
-    setToast({ text: `¡Ahora vas en ${BUYABLE[next].name}!`, id: Date.now() })
+    say(`¡Ahora vas en ${BUYABLE[next].name}!`)
     refresh()
   }
 
@@ -254,7 +307,7 @@ export default function Game({ slot, onExit }) {
     if (next >= WEAPONS.length || s.coins < WEAPONS[next].cost) return
     s.coins -= WEAPONS[next].cost
     s.lv.gun = next
-    setToast({ text: `¡Equipada: ${WEAPONS[next].name}!`, id: Date.now() })
+    say(`¡Equipada: ${WEAPONS[next].name}!`)
     refresh()
   }
 
@@ -267,7 +320,7 @@ export default function Game({ slot, onExit }) {
     s.coins -= suit.cost
     s.suits.push(id)
     s.suit = id
-    setToast({ text: `¡Estrenas el traje ${suit.name}!`, id: Date.now() })
+    say(`¡Estrenas el traje ${suit.name}!`)
     refresh()
   }
   const wearSuit = (id) => {
@@ -283,7 +336,7 @@ export default function Game({ slot, onExit }) {
     if (s.superShip || (s.parts?.length ?? 0) < PARTS.length) return
     s.superShip = true
     s.lv.veh = SUPER
-    setToast({ text: '¡Supernave estelar construida!', id: Date.now() })
+    say('¡Supernave estelar construida!')
     refresh()
   }
 
@@ -301,7 +354,7 @@ export default function Game({ slot, onExit }) {
     if (bay.paid >= price) {
       bay.model = next
       bay.paid = 0
-      setToast({ text: `Bahía ${i + 1}: ¡${ROBOTS[next].name}!`, id: Date.now() })
+      say(`Bahía ${i + 1}: ¡${ROBOTS[next].name}!`)
     }
     refresh()
   }
@@ -323,7 +376,7 @@ export default function Game({ slot, onExit }) {
     if (!o) return
     s.quest = { ...o, start: QUESTS[o.type].value(s) }
     s.questOffer = null
-    setToast({ text: `Misión aceptada: ${QUESTS[o.type].short(fmt(o.target))}`, id: Date.now() })
+    say(`Misión aceptada: ${QUESTS[o.type].short(fmt(o.target))}`)
     close()
     refresh()
   }
@@ -337,7 +390,7 @@ export default function Game({ slot, onExit }) {
     if (!s.quest) return
     s.coins += s.quest.reward
     s.stats = { ...(s.stats || {}), quests: (s.stats?.quests || 0) + 1 }
-    setToast({ text: `¡Misión cumplida! +${fmt(s.quest.reward)} monedas`, id: Date.now() })
+    say(`¡Misión cumplida! +${fmt(s.quest.reward)} monedas`)
     s.quest = null
     close()
     refresh()
@@ -402,7 +455,7 @@ export default function Game({ slot, onExit }) {
       case 'achReset': s.ach = []; break
       case 'reset': setShop(null); reset(); return
     }
-    setToast({ text: `Admin: ${name}`, id: Date.now() })
+    say(`Admin: ${name}`)
     refresh()
   }
 
@@ -432,6 +485,8 @@ export default function Game({ slot, onExit }) {
       {shop === 'weapons' && <Armory snap={snap} onBuy={buyWeapon} onClose={close} />}
       {shop === 'quest' && <QuestDialog snap={snap} npc={talk} onAccept={acceptQuest} onDecline={declineQuest} onClaim={claimQuest} onAbandon={abandonQuest} onClose={close} />}
       {shop === 'note' && <StationNote snap={snap} note={note} onClose={close} />}
+      {shop === 'diary' && <Diary state={snap} onClose={close} />}
+      {tip && shop === null && <TipCard tip={tip} onClose={closeTip} />}
       {shop === 'suits' && <Wardrobe snap={snap} onBuy={buySuit} onWear={wearSuit} onClose={close} />}
       {shop === 'super' && <SuperShip snap={snap} onBuild={buildSuper} onClose={close} />}
       {shop === 'achievements' && <Achievements snap={snap} onClose={close} />}
