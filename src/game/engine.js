@@ -1,4 +1,4 @@
-import { CELL, UNIT, stats, tool } from './config'
+import { CELL, UNIT, fmt, stats, tool } from './config'
 import { HANDLE, drawTool } from './tools'
 import { BASE, DONE_AT, MAP_W, START_ZONE, WORLD_H, WORLD_W, ZH, ZONES, ZW, average, decode, encode, mod, resample, wrapD, zoneAt, zoneDist } from './map'
 import { ROBOTS, drawRobot } from './robots'
@@ -6,7 +6,7 @@ import { moon } from './moons'
 import { renderRock } from './surface'
 import { drawBase } from './station'
 import { SUPER, brushOffset, drawVehicle, vehicle } from './vehicles'
-import { ENTRY, IH, ROOMS, canWalk, drawInteriorDynamic, isExit, padAt, renderInterior } from './interior'
+import { ENTRY, IH, ROOMS, canWalk, drawInteriorDynamic, isExit, lockedDoorNear, padAt, renderInterior, setUnlocked } from './interior'
 import { ENEMIES, MAX_HP, drawBlast, drawBullet, drawChest, drawCrystal, drawEnemy, drawOrb, drawWeapon, makeEnemy, weapon } from './aliens'
 import { BOSSES, BOSS_DMG, CONTACT_DMG, PHASE_NAMES, drawBoss, makeBoss, phaseOf, updateBoss } from './bosses'
 import { drawPart } from './parts'
@@ -92,6 +92,7 @@ export class Engine {
     this.dark = null // lienzo de oscuridad (cuevas)
     this.prompt = null // aviso "pulsa E" que se muestra encima del barrendero
     this.ePressed = false
+    this.guide = null // flecha del tutorial: { scene, x, y } (Game.jsx la pone)
     this.god = false // admin: no recibes daño
     this.speedMul = 1 // admin: multiplicador de velocidad
     this.selling = false
@@ -110,8 +111,9 @@ export class Engine {
     if (!this.s.scene) this.s.scene = 'moon'
     if (!this.s.caves) this.s.caves = [] // cuevas descubiertas
     if (!this.s.caveLoot) this.s.caveLoot = [] // cristales de cueva ya recogidos
+    if (!this.s.rooms) this.s.rooms = [] // salas de la base compradas
+    setUnlocked(this.s.rooms)
     if (!this.s.mined) this.s.mined = [] // rocas con mineral ya picadas en esta luna
-    if (!this.s.ores) this.s.ores = {} // inventario de minerales: { iron: 3, gold: 1, … }
     setMined(this.s.mined)
     this.mineProg = new Map() // roca → segundos picando
     this.shards = [] // trozos de roca al romperse
@@ -433,12 +435,8 @@ export class Engine {
     this.s.coins += coins
     this.stat('minerals')
     this.stat('mineral_' + m.id)
-    // y el mineral va al inventario (las rocas grandes dan 2)
-    const n = b.big ? 2 : 1
-    this.s.ores[m.id] = (this.s.ores[m.id] || 0) + n
     this.floats.push({ x: wx, y: wy - b.r, t: 0, text: `+${coins}` })
-    this.floats.push({ x: wx, y: wy - b.r + 26, t: 0, text: `+${n} ${m.name}`, color: m.light })
-    this.notices.push(`¡${m.name} (${m.rarity.toLowerCase()})! +${coins} monedas · +${n} al inventario`)
+    this.notices.push(`¡${m.name} (${m.rarity.toLowerCase()})! +${coins} monedas`)
     for (let k = 0; k < 24; k++) this.shards.push(this.shard(wx, wy, b.r, k % 3 ? m.color : '#94a3b8', 0.9))
   }
 
@@ -528,6 +526,28 @@ export class Engine {
       g.beginPath(); g.arc(hx, hy, r, 0, Math.PI * 2); g.stroke()
     }
     g.restore()
+  }
+
+  // ---------- salas de la base que se compran ----------
+  // Junto a una puerta con candado: "Pulsa E para comprar…"
+  checkLocks() {
+    const s = this.s
+    const d = lockedDoorNear(s.ix, s.iy)
+    this.prompt = d
+      ? s.coins >= d.cost
+        ? { text: `Pulsa E: comprar por ${fmt(d.cost)}`, ok: true, unlock: d.id }
+        : { text: `Te faltan ${fmt(Math.ceil(d.cost - s.coins))} monedas`, ok: false }
+      : null
+  }
+
+  buyRoom(id) {
+    const s = this.s
+    const d = lockedDoorNear(s.ix, s.iy)
+    if (!d || d.id !== id || s.coins < d.cost) return
+    s.coins -= d.cost
+    s.rooms.push(id)
+    setUnlocked(s.rooms)
+    this.notices.push(`¡Has comprado ${d.name}!`)
   }
 
   // ---------- dentro de la base ----------
@@ -1315,11 +1335,12 @@ export class Engine {
     this.walk(dt)
     this.updateShards(dt)
     if (s.scene === 'moon') this.checkCaves()
-    else if (s.scene === 'base') this.prompt = null
+    else if (s.scene === 'base') this.checkLocks()
     if (this.ePressed) {
       this.ePressed = false
       if (!this.paused && this.prompt?.ok) {
-        if (s.scene === 'moon') this.enterCave(this.prompt.cave)
+        if (this.prompt.unlock) this.buyRoom(this.prompt.unlock)
+        else if (s.scene === 'moon') this.enterCave(this.prompt.cave)
         else if (s.scene === 'cave') this.exitCave()
         this.prompt = null
       }
@@ -1672,6 +1693,32 @@ export class Engine {
     g.restore()
   }
 
+  // Flecha del tutorial: anillo que late sobre el destino y, si está lejos, una flecha junto al barrendero
+  drawGuide(g, tx, ty, hx, hy, t) {
+    const d = Math.hypot(tx - hx, ty - hy)
+    const pulse = 0.5 + 0.5 * Math.sin(t * 5)
+    g.save()
+    if (this.onScreen(tx, ty, 0)) {
+      g.strokeStyle = `rgba(251,191,36,${0.5 + pulse * 0.5})`
+      g.lineWidth = 5
+      g.beginPath(); g.arc(tx, ty, 40 + pulse * 10, 0, Math.PI * 2); g.stroke()
+      // flecha que rebota encima del destino
+      const by = ty - 70 - pulse * 12
+      g.fillStyle = '#fbbf24'; g.strokeStyle = '#0f172a'; g.lineWidth = 3
+      g.beginPath(); g.moveTo(tx, by + 22); g.lineTo(tx - 16, by); g.lineTo(tx - 6, by); g.lineTo(tx - 6, by - 18); g.lineTo(tx + 6, by - 18); g.lineTo(tx + 6, by); g.lineTo(tx + 16, by); g.closePath()
+      g.stroke(); g.fill()
+    }
+    if (d > 140) {
+      const a = Math.atan2(ty - hy, tx - hx), R = 64 + pulse * 6
+      g.translate(hx + Math.cos(a) * R, hy + Math.sin(a) * R)
+      g.rotate(a)
+      g.fillStyle = '#fbbf24'; g.strokeStyle = '#0f172a'; g.lineWidth = 3
+      g.beginPath(); g.moveTo(16, 0); g.lineTo(-8, -13); g.lineTo(-3, 0); g.lineTo(-8, 13); g.closePath()
+      g.stroke(); g.fill()
+    }
+    g.restore()
+  }
+
   // Barrendero en el centro de la pantalla (vehículo solo fuera de la base)
   drawHero(g, t, onVehicle, inCave = false) {
     const cx = this.W / 2, cy = this.H / 2
@@ -1733,7 +1780,9 @@ export class Engine {
     this.drawHero(g, t, false)
     this.drawCanister(g)
     this.drawFloats(g, true)
+    this.drawPrompt(g)
     g.restore()
+    if (this.guide?.scene === 'base') this.drawGuide(g, this.guide.x + ox, this.guide.y + oy, this.W / 2, this.H / 2 + heroDy, t)
     this.heroScreen = [this.W / 2, this.H / 2 + heroDy]
   }
 
@@ -1829,6 +1878,7 @@ export class Engine {
     this.drawCaveRadar(g)
     this.drawPrompt(g)
     this.drawFloats(g, false)
+    if (this.guide?.scene === 'moon') { const [gx, gy] = this.toScreen(this.guide.x, this.guide.y); this.drawGuide(g, gx, gy, this.W / 2, this.H / 2, t) }
     if (this.hurtFlash > 0) {
       g.fillStyle = `rgba(220,38,38,${this.hurtFlash * 0.25})`
       g.fillRect(0, 0, this.W, this.H)

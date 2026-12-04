@@ -10,7 +10,8 @@ import Armory from './components/Armory'
 import SuperShip from './components/SuperShip'
 import Achievements from './components/Achievements'
 import Wardrobe from './components/Wardrobe'
-import Inventory from './components/Inventory'
+import Tutorial from './components/Tutorial'
+import { STEPS } from './game/tutorial'
 import { SUITS } from './game/suits'
 import { ACHIEVEMENTS } from './game/achievements'
 import { BUYABLE, SUPER } from './game/vehicles'
@@ -23,6 +24,7 @@ import { TOOLS, UPGRADES, cost, fmt, goal, newState } from './game/config'
 import Admin from './components/Admin'
 import { CAVES } from './game/cave'
 import { setWorldSeed } from './game/boulders'
+import { LOCKABLE } from './game/interior'
 import { SPAWN } from './game/engine'
 import Pause from './components/Pause'
 import { mapKeyOf, saveKeyOf } from './saves'
@@ -45,6 +47,8 @@ function readSave(key) {
       const base = fresh()
       const st = { ...base, ...saved, lv: { ...base.lv, ...saved.lv } }
       if (saved.seed === undefined) st.seed = 0 // partida de antes: conserva el mapa clásico
+      if (saved.rooms === undefined) st.rooms = [...LOCKABLE] // partida de antes: ya tenía todas las salas
+      if (saved.tut === undefined) st.tut = -1 // partida de antes: sin tutorial
       for (const u of UPGRADES) if (u.max !== undefined) st.lv[u.id] = Math.min(st.lv[u.id], u.max)
       if (st.mapV !== MAP_V) {
         Object.assign(st, { mapV: MAP_V, sector: START_ZONE, done: [], px: SPAWN.x, py: SPAWN.y })
@@ -72,6 +76,7 @@ export default function Game({ slot, onExit }) {
   // null = jugando · 'upgrades' | 'tools' | 'robots' | 'vehicles' | 'weapons' | 'super' = tienda de una sala de la base
   const [shop, setShop] = useState(null)
   const shopRef = useRef(null)
+  const tutCtx = useRef({}) // datos del paso del tutorial (desde dónde empezaste a andar…)
   const [toast, setToast] = useState(null)
 
   const refresh = () => {
@@ -90,7 +95,6 @@ export default function Game({ slot, onExit }) {
       caves: [...(store.current.caves ?? [])],
       ach: [...(store.current.ach ?? [])],
       suits: [...(store.current.suits ?? ['white'])],
-      ores: { ...(store.current.ores ?? {}) },
       bosses: [...(store.current.bosses ?? [])],
       stats: { ...(store.current.stats ?? {}) },
     })
@@ -99,13 +103,22 @@ export default function Game({ slot, onExit }) {
   // con una tienda abierta el barrendero no se mueve
   useEffect(() => {
     shopRef.current = shop
-    if (engineRef.current) engineRef.current.paused = shop !== null
+    if (engineRef.current) engineRef.current.paused = shop !== null || store.current.tut === 0
   }, [shop])
 
   useEffect(() => {
     const ui = setInterval(() => {
       const s = store.current
       const e = engineRef.current
+      // tutorial: comprobar si has hecho lo que pide el paso y mover la flecha guía
+      if (e) {
+        const st = s.tut >= 0 ? STEPS[s.tut] : null
+        if (st?.done?.(s, e, tutCtx.current)) { s.tut++; tutCtx.current = {} }
+        const now = s.tut >= 0 ? STEPS[s.tut] : null
+        if (s.tut >= STEPS.length) s.tut = -1
+        e.guide = now?.guide?.(s) ?? null
+        e.paused = shopRef.current !== null || s.tut === 0
+      }
       // al pisar la plataforma de una sala de la base se abre su tienda
       if (e?.padEntered) {
         const id = e.padEntered
@@ -184,7 +197,6 @@ export default function Game({ slot, onExit }) {
       }
       if (cur === 'admin') { if (k === 'escape') setShop(null); return }
       if (k === 'l' && !e.repeat) setShop((v) => (v === 'achievements' ? null : v === null ? 'achievements' : v))
-      else if (k === 'i' && !e.repeat) setShop((v) => (v === 'inventory' ? null : v === null ? 'inventory' : v))
       else if (cur && (k === 'escape' || (MOVE_KEYS.has(k) && !e.repeat))) setShop(null)
       else if (!cur && k === 'escape') setShop('pause')
     }
@@ -280,6 +292,19 @@ export default function Game({ slot, onExit }) {
 
   const close = () => setShop(null)
 
+  // Tutorial: siguiente paso (o terminar) y saltarlo entero
+  const tutNext = () => {
+    const s = store.current
+    s.tut = s.tut + 1 >= STEPS.length ? -1 : s.tut + 1
+    tutCtx.current = {}
+    refresh()
+  }
+  const tutSkip = () => {
+    store.current.tut = -1
+    if (engineRef.current) engineRef.current.guide = null
+    refresh()
+  }
+
   // Guardar y volver al menú de inicio
   const saveAndExit = () => {
     store.current.savedAt = Date.now()
@@ -332,6 +357,7 @@ export default function Game({ slot, onExit }) {
         <>
           <Hud snap={snap} />
           {snap.scene === 'moon' && <Minimap snap={snap} />}
+          {snap.tut >= 0 && <Tutorial snap={snap} step={snap.tut} onNext={tutNext} onSkip={tutSkip} />}
         </>
       )}
       {toast && (
@@ -351,7 +377,6 @@ export default function Game({ slot, onExit }) {
       {shop === 'suits' && <Wardrobe snap={snap} onBuy={buySuit} onWear={wearSuit} onClose={close} />}
       {shop === 'super' && <SuperShip snap={snap} onBuild={buildSuper} onClose={close} />}
       {shop === 'achievements' && <Achievements snap={snap} onClose={close} />}
-      {shop === 'inventory' && <Inventory snap={snap} onClose={close} />}
       {shop === 'pause' && <Pause slot={slot} onResume={close} onExit={saveAndExit} />}
       {shop === 'admin' && <Admin snap={snap} flags={flags} act={act} onClose={close} />}
 

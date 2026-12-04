@@ -5,6 +5,8 @@
 // Las salas se diseñan en sus propias coordenadas ("diseño") y se colocan con un
 // desplazamiento `off`: así su forma, su placa, su cartel y sus muebles se mueven juntos.
 
+import { fmt } from './config'
+
 export const IW = 2600
 export const IH = 1720
 export const ENTRY = { x: 1350, y: 1560 } // donde apareces al entrar (pasillo de la esclusa)
@@ -60,24 +62,55 @@ const HALLS = [
   { x: 1110, y: 1230, w: 150, h: 90 }, // garaje ↔ esclusa
   { x: 1440, y: 1230, w: 150, h: 90 }, // esclusa ↔ hangar de robots
 ]
-// Una puerta automática por pasillo, a medio camino entre las dos salas: [x, y, 'h' | 'v']
-// ('h' = la puerta cruza un pasillo vertical; 'v' = cruza uno horizontal). Se abren al acercarte.
+// Una puerta automática por pasillo, a medio camino entre las dos salas: [x, y, 'h' | 'v', sala, sala]
+// ('h' = la puerta cruza un pasillo vertical; 'v' = cruza uno horizontal). Se abren al acercarte,
+// salvo si una de las dos salas está bloqueada (sin comprar).
 const DOORS = [
-  [1350, 591, 'h'], // tolva ↔ taller
-  [1045, 860, 'v'], // tolva ↔ dormitorio
-  [600, 860, 'v'], // vestuario ↔ dormitorio
-  [1661, 860, 'v'], // tolva ↔ hangar secreto
-  [1350, 1129, 'h'], // tolva ↔ esclusa
-  [1350, 1394, 'h'], // esclusa ↔ salida a la Luna
-  [1034, 305, 'v'], // laboratorio ↔ taller
-  [745, 614, 'h'], // laboratorio ↔ dormitorio
-  [1678, 305, 'v'], // taller ↔ armería
-  [1925, 643, 'h'], // armería ↔ hangar secreto
-  [805, 1097, 'h'], // dormitorio ↔ garaje
-  [1925, 1077, 'h'], // hangar secreto ↔ hangar de robots
-  [1185, 1275, 'v'], // garaje ↔ esclusa
-  [1515, 1275, 'v'], // esclusa ↔ hangar de robots
+  [1350, 591, 'h', 'tolva', 'tools'],
+  [1045, 860, 'v', 'tolva', 'heal'],
+  [600, 860, 'v', 'suits', 'heal'],
+  [1661, 860, 'v', 'tolva', 'super'],
+  [1350, 1129, 'h', 'tolva', 'airlock'],
+  [1350, 1394, 'h', 'airlock', 'exit'],
+  [1034, 305, 'v', 'upgrades', 'tools'],
+  [745, 614, 'h', 'upgrades', 'heal'],
+  [1678, 305, 'v', 'tools', 'weapons'],
+  [1925, 643, 'h', 'weapons', 'super'],
+  [805, 1097, 'h', 'heal', 'vehicles'],
+  [1925, 1077, 'h', 'super', 'robots'],
+  [1185, 1275, 'v', 'vehicles', 'airlock'],
+  [1515, 1275, 'v', 'airlock', 'robots'],
 ]
+
+// Salas que hay que comprar (precio en monedas). Tolva, Dormitorio y esclusa son gratis.
+export const ROOM_COST = { upgrades: 40, tools: 80, vehicles: 250, weapons: 400, suits: 800, robots: 1500, super: 5000 }
+export const LOCKABLE = Object.keys(ROOM_COST)
+const unlocked = new Set(LOCKABLE)
+// Salas compradas de la partida (el motor la mantiene al día)
+export function setUnlocked(list) {
+  unlocked.clear()
+  for (const id of list) unlocked.add(id)
+}
+export const isLocked = (id) => id in ROOM_COST && !unlocked.has(id)
+const doorLocked = ([, , , a, b]) => isLocked(a) || isLocked(b)
+
+// Puerta cerrada con candado más cercana desde la que se puede comprar la sala del otro lado
+// (tú estás en el lado abierto). Devuelve { id, name, cost } o null.
+export function lockedDoorNear(x, y, maxD = 120) {
+  let best = null, bd = maxD
+  for (const d of DOORS) {
+    if (!doorLocked(d)) continue
+    const [dx, dy, , a, b] = d
+    const dist = Math.hypot(x - dx, y - dy)
+    if (dist >= bd) continue
+    const id = isLocked(a) && !isLocked(b) ? a : isLocked(b) && !isLocked(a) ? b : null
+    if (!id) continue
+    bd = dist
+    const r = ROOMS.find((q) => q.id === id)
+    best = { id, name: r.name, cost: ROOM_COST[id] }
+  }
+  return best
+}
 const DOOR_W = 90 // ancho del pasillo
 const DOOR_NEAR = 150 // a esta distancia se abre
 const doorOpen = DOORS.map(() => 0) // 0 = cerrada · 1 = abierta (animación)
@@ -108,6 +141,14 @@ const SHAPES = [...ROOMS.map((r) => r.pts), AIRLOCK]
 
 // ¿Se puede estar en (x, y)? (el cuerpo entero tiene que caber en una sala o un pasillo)
 export function canWalk(x, y) {
+  // una puerta con candado es una pared
+  for (const d of DOORS) {
+    if (!doorLocked(d)) continue
+    const [dx, dy, o] = d
+    const along = o === 'h' ? Math.abs(y - dy) : Math.abs(x - dx)
+    const across = o === 'h' ? Math.abs(x - dx) : Math.abs(y - dy)
+    if (along < BODY + 6 && across < DOOR_W / 2 + BODY) return false
+  }
   return HALLS.some((h) => inRect(h, x, y)) || SHAPES.some((p) => inPoly(p, x, y) && edgeDist(p, x, y) >= BODY)
 }
 export const isExit = (x, y) => y > EXIT_Y && x > 1305 && x < 1395
@@ -279,16 +320,53 @@ export function renderInterior() {
 
 // Placas que brillan (la del sala que pisas se enciende)
 export function drawInteriorDynamic(g, s, t, pad) {
-  for (const r of ROOMS) drawPad(g, r, t, pad === r.id)
+  for (const r of ROOMS) if (!isLocked(r.id)) drawPad(g, r, t, pad === r.id)
+  for (const r of ROOMS) if (isLocked(r.id)) lockedRoom(g, r, t)
   // puertas automáticas: se abren deprisa al acercarte y se cierran despacio al irte
   const dt = doorT === null ? 0 : Math.min(0.1, Math.max(0, t - doorT))
   doorT = t
-  DOORS.forEach(([x, y, o], i) => {
-    const near = Math.hypot((s.ix ?? 0) - x, (s.iy ?? 0) - y) < DOOR_NEAR
+  DOORS.forEach((d, i) => {
+    const [x, y, o] = d
+    const locked = doorLocked(d)
+    const near = !locked && Math.hypot((s.ix ?? 0) - x, (s.iy ?? 0) - y) < DOOR_NEAR
     doorOpen[i] = near ? Math.min(1, doorOpen[i] + dt * 6) : Math.max(0, doorOpen[i] - dt * 3)
     const e = doorOpen[i] * doorOpen[i] * (3 - 2 * doorOpen[i]) // suavizado
     slidingDoor(g, x, y, o, e)
+    if (locked) padlock(g, x, y, t)
   })
+}
+
+// Sala sin comprar: a oscuras, con un candado y su precio
+function lockedRoom(g, r, t) {
+  g.save()
+  poly(g, r.pts)
+  g.fillStyle = 'rgba(2,6,23,0.78)'; g.fill()
+  g.strokeStyle = 'rgba(248,113,113,0.5)'; g.lineWidth = 3; g.setLineDash([18, 12]); g.lineDashOffset = -t * 20; g.stroke(); g.setLineDash([])
+  const { x, y, w, h } = bbox(r.pts)
+  const cx = x + w / 2, cy = y + h / 2
+  padlock(g, cx, cy - 30, t, 1.8)
+  g.textAlign = 'center'
+  g.font = '700 26px "Chakra Petch", system-ui'; g.fillStyle = '#fff'
+  g.fillText(r.name.toUpperCase(), cx, cy + 34)
+  g.font = '600 15px "Chakra Petch", system-ui'; g.fillStyle = '#94a3b8'
+  g.fillText(r.sub + ' · bloqueada', cx, cy + 56)
+  g.font = '700 22px "Chakra Petch", system-ui'; g.fillStyle = '#fcd34d'
+  g.fillText(fmt(ROOM_COST[r.id]) + ' monedas', cx, cy + 86)
+  g.restore()
+}
+
+// Candado (sobre las puertas cerradas y en las salas bloqueadas)
+function padlock(g, x, y, t, k = 1) {
+  g.save()
+  g.translate(x, y); g.scale(k, k)
+  g.shadowColor = '#ef4444'; g.shadowBlur = 8 + Math.sin(t * 3) * 4
+  g.strokeStyle = '#e2e8f0'; g.lineWidth = 4
+  g.beginPath(); g.arc(0, -6, 8, Math.PI, 0); g.lineTo(8, 0); g.moveTo(-8, 0); g.lineTo(-8, -6); g.stroke()
+  g.fillStyle = '#f59e0b'; g.fillRect(-12, -1, 24, 18)
+  g.shadowBlur = 0
+  g.strokeStyle = '#78350f'; g.lineWidth = 2; g.strokeRect(-12, -1, 24, 18)
+  g.fillStyle = '#78350f'; g.beginPath(); g.arc(0, 6, 3, 0, Math.PI * 2); g.fill(); g.fillRect(-1.5, 6, 3, 6)
+  g.restore()
 }
 
 // Icono de cada sala (trazos simples, sin emojis)
