@@ -24,7 +24,8 @@ const WAIT_TEXT = {
 }
 // salas de la base que puede usar un invitado (con su dinero); las demás son de la partida del anfitrión
 // (todas: lo de la partida, como los robots, lo pagas tú pero se queda en la partida del anfitrión)
-const GUEST_SHOPS = new Set(['upgrades', 'tools', 'weapons', 'vehicles', 'suits', 'robots', 'super'])
+const MOVE_KEYS = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'])
+const GUEST_SHOPS =new Set(['upgrades', 'tools', 'weapons', 'vehicles', 'suits', 'robots', 'super'])
 
 const readSlot = (slot) => {
   if (slot == null) return null
@@ -159,9 +160,13 @@ export default function GuestGame({ code, slot, onExit }) {
   }, [toast])
 
   useEffect(() => {
+    // Esc o moverte (WASD / flechas) cierran la ventana abierta, como al anfitrión (para reabrir una tienda, vuelve a pisar su placa)
     const onKey = (e) => {
-      if (e.key !== 'Escape') return
+      const k = e.key.toLowerCase()
+      const move = MOVE_KEYS.has(k) && !e.repeat
+      if (k !== 'escape' && !move) return
       if (panelRef.current) setPanel(null)
+      else if (move) setPaused(false)
       else setPaused((p) => !p)
     }
     window.addEventListener('keydown', onKey)
