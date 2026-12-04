@@ -6,6 +6,7 @@
 // desplazamiento `off`: así su forma, su placa, su cartel y sus muebles se mueven juntos.
 
 import { fmt } from './config'
+import { drawFurniture, hitsFurniture } from './furniture'
 
 export const IW = 2600
 export const IH = 1720
@@ -149,6 +150,7 @@ export function canWalk(x, y) {
     const across = o === 'h' ? Math.abs(x - dx) : Math.abs(y - dy)
     if (along < BODY + 6 && across < DOOR_W / 2 + BODY) return false
   }
+  if (hitsFurniture(x, y, BODY)) return false // los muebles también chocan
   return HALLS.some((h) => inRect(h, x, y)) || SHAPES.some((p) => inPoly(p, x, y) && edgeDist(p, x, y) >= BODY)
 }
 // Sitio al azar dentro de una sala para la tripulación (lejos de paredes y de la placa)
@@ -157,16 +159,16 @@ export function roomSpot(id, rnd, margin = 46) {
   const b = bbox(r.pts)
   for (let i = 0; i < 80; i++) {
     const x = b.x + rnd() * b.w, y = b.y + rnd() * b.h
-    if (inPoly(r.pts, x, y) && edgeDist(r.pts, x, y) >= margin && Math.hypot(x - r.px, y - r.py) > PAD_R + 40) return [x, y]
+    if (inPoly(r.pts, x, y) && edgeDist(r.pts, x, y) >= margin && Math.hypot(x - r.px, y - r.py) > PAD_R + 40 && !hitsFurniture(x, y, 34)) return [x, y]
   }
   return [r.px, r.py - PAD_R - 50]
 }
 // ¿Se puede ir en línea recta de a a b sin salirse de la sala?
 export function roomPath(id, [ax, ay], [bx, by]) {
   const r = ROOMS.find((q) => q.id === id)
-  for (let k = 1; k < 12; k++) {
-    const x = ax + ((bx - ax) * k) / 12, y = ay + ((by - ay) * k) / 12
-    if (!inPoly(r.pts, x, y) || edgeDist(r.pts, x, y) < 24) return false
+  for (let k = 1; k < 20; k++) {
+    const x = ax + ((bx - ax) * k) / 20, y = ay + ((by - ay) * k) / 20
+    if (!inPoly(r.pts, x, y) || edgeDist(r.pts, x, y) < 24 || hitsFurniture(x, y, 20)) return false
   }
   return true
 }
@@ -326,7 +328,7 @@ export function renderInterior() {
   walls(g, AIRLOCK)
   g.save(); poly(g, AIRLOCK); g.clip(); g.fillStyle = '#cbd5e1'; g.fillRect(1220, 1164, 260, 230); g.restore()
   for (const h of HALLS) hallFloor(g, h)
-  // las salas están vacías a propósito: solo placas y carteles (los muebles vendrán después)
+  drawFurniture(g) // muebles (furniture.js), con su hitbox
   // esclusa: franjas, compuertas y taquillas de trajes
   g.fillStyle = 'rgba(250,204,21,0.3)'
   for (let y = 1186; y < 1380; y += 36) { poly(g, [[1240, y], [1270, y - 18], [1270, y], [1240, y + 18]]); g.fill(); poly(g, [[1460, y], [1430, y - 18], [1430, y], [1460, y + 18]]); g.fill() }
