@@ -18,8 +18,9 @@ export const VISITORS = [
 ]
 export const visitorById = (id) => VISITORS.find((v) => v.id === id)
 
-export const FIRST_LOST = 20 // segundos en la Luna hasta que aparece el primero
-export const LOST_GAP = [150, 270] // segundos entre uno y el siguiente (mín, máx)
+// Salen muy de vez en cuando: cada segundo en la Luna hay una probabilidad muy pequeña
+// (1 entre 1200), así que de media sale uno cada 20 minutos, pero puede ser antes o después.
+export const LOST_EVERY = 20 * 60 // segundos de media entre uno y otro
 export const LOST_TALK = 80 // distancia para hablarle
 export const LOST_LEAVE = 750 // si te alejas tanto mientras te sigue, se queda quieto
 

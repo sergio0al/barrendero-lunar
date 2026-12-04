@@ -15,7 +15,7 @@ import { CAVES, MOUTH_R, TILE, caveWalk, drawCaveMouth, generateCave, renderCave
 import { BODY_R, drawPlayer } from './player'
 import { suitById } from './suits'
 import { drawCrew, drawStray, makeCrew, updateCrew } from './crew'
-import { FIRST_LOST, LOST_GAP, LOST_LEAVE, LOST_TALK, VISITORS, hasSkill, visitorById } from './visitors'
+import { LOST_EVERY, LOST_LEAVE, LOST_TALK, VISITORS, hasSkill, visitorById } from './visitors'
 import { FIRST_QUEST, QUEST_GAP, makeQuest, questDone } from './quests'
 
 // Críticos: cada impacto tiene esta probabilidad de hacer CRIT_MULT veces el daño
@@ -100,7 +100,6 @@ export class Engine {
     this.ePressed = false
     if (!this.s.rescued) this.s.rescued = [] // astronautas perdidos que ya llevaste a la base
     this.crew = makeCrew(this.s.rescued.map(visitorById).filter(Boolean)) // astronautas que trabajan en la base
-    this.lostTimer = FIRST_LOST // hasta que aparece el siguiente astronauta perdido (s.lost)
     this.talkTo = null // astronauta con el que acabas de hablar (lo recoge Game.jsx)
     this.guide = null // flecha del tutorial: { scene, x, y } (Game.jsx la pone)
     this.god = false // admin: no recibes daño
@@ -687,13 +686,12 @@ export class Engine {
   }
 
   // ---------- astronautas perdidos ----------
-  // Aparece uno en la Luna cada cierto tiempo (si quedan por rescatar). Si le hablas te sigue.
+  // Muy de vez en cuando aparece uno en la Luna (si quedan por rescatar). Si le hablas te sigue.
   updateLost(dt) {
     const s = this.s
     if (!s.lost) {
       if (s.scene !== 'moon' || this.trans) return
-      this.lostTimer -= dt
-      if (this.lostTimer <= 0) this.spawnLost()
+      if (Math.random() < dt / LOST_EVERY) this.spawnLost() // muy poco probable cada fotograma
       return
     }
     const L = s.lost
@@ -720,7 +718,6 @@ export class Engine {
   spawnLost() {
     const s = this.s
     const left = VISITORS.filter((v) => !s.rescued.includes(v.id))
-    this.lostTimer = LOST_GAP[0] + Math.random() * (LOST_GAP[1] - LOST_GAP[0])
     if (!left.length) return
     const v = left[Math.floor(Math.random() * left.length)]
     // a una o dos mini-zonas de ti, en un sitio libre (ni rocas ni la base)
