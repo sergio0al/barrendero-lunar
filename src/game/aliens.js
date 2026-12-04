@@ -2,26 +2,14 @@
 // despacio: cada bala cuenta.
 
 // Armas (ranura de arma). dmg = daño por bala, rate = disparos/s, shots = balas por disparo, spread = apertura (rad)
-// Armas, de peor a mejor (se compran en orden). rarity y tint = rareza y color de su tarjeta ·
-// line = la frase de la tarjeta · color = color de las balas
 export const WEAPONS = [
   { id: 'none', name: 'Sin arma', dmg: 0, rate: 0, shots: 0, spread: 0, speed: 0, cost: 0 },
-  { id: 'old', name: 'Pistola vieja', rarity: 'Común', tint: '#f87171', line: 'Un clásico. Hace el trabajo… a veces.',
-    dmg: 1, rate: 1.0, shots: 1, spread: 0, speed: 650, cost: 200, color: '#f87171' },
-  { id: 'toy', name: 'Pistola de plástico', rarity: 'Común', tint: '#f87171', line: 'Parece un juguete… pero duele.',
-    dmg: 1, rate: 1.4, shots: 1, spread: 0, speed: 700, cost: 900, color: '#fb7185' },
-  { id: 'rusty', name: 'Pistola oxidada', rarity: 'Rara', tint: '#fb923c', line: 'Resiste el tiempo… y el vacío.',
-    dmg: 1.4, rate: 1.3, shots: 1, spread: 0, speed: 760, cost: 3500, color: '#fb923c' },
-  { id: 'rifle', name: 'Rifle de plasma', rarity: 'Rara', tint: '#22d3ee', line: 'Tecnología lunar en tus manos.',
-    dmg: 1.7, rate: 1.6, shots: 1, spread: 0, speed: 900, cost: 20000, color: '#22d3ee' },
-  { id: 'triple', name: 'Blaster triple', rarity: 'Épica', tint: '#c084fc', line: 'Tres disparos, tres veces el caos.',
-    dmg: 1.6, rate: 1.4, shots: 3, spread: 0.2, speed: 850, cost: 150000, color: '#c084fc' },
-  { id: 'nova', name: 'Lanzador nova', rarity: 'Legendaria', tint: '#facc15', line: 'Desata el poder de la luna.',
-    dmg: 4, rate: 1.8, shots: 3, spread: 0.3, speed: 1000, cost: 4000000, pierce: true, color: '#facc15' },
+  { id: 'pistol', name: 'Pistola láser', dmg: 1, rate: 1.2, shots: 1, spread: 0, speed: 700, cost: 200, color: '#f87171' },
+  { id: 'rifle', name: 'Rifle de plasma', dmg: 1.5, rate: 1.5, shots: 1, spread: 0, speed: 850, cost: 2500, color: '#38bdf8' },
+  { id: 'triple', name: 'Blaster triple', dmg: 1.5, rate: 1.3, shots: 3, spread: 0.2, speed: 800, cost: 25000, color: '#a3e635' },
+  { id: 'ray', name: 'Cañón de rayos', dmg: 3, rate: 1.6, shots: 1, spread: 0, speed: 1050, cost: 300000, pierce: true, color: '#e879f9' },
+  { id: 'nova', name: 'Lanzador nova', dmg: 4, rate: 1.8, shots: 3, spread: 0.3, speed: 950, cost: 4000000, pierce: true, color: '#facc15' },
 ]
-// Versión de la lista: las partidas de antes tenían otras armas en otro orden (ver Game.jsx)
-export const GUN_V = 1
-export const OLD_GUNS = [0, 1, 4, 5, 5, 6] // nivel de arma viejo → nuevo
 export const weapon = (l) => WEAPONS[Math.min(l || 0, WEAPONS.length - 1)]
 
 export const MAX_HP = 100
@@ -65,104 +53,22 @@ export function drawBlast(g, x, y, r, k, color = '#fb923c') {
 const circle = (g, x, y, r) => { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2) }
 function rr(g, x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, Math.max(0, r)) } // radio nunca negativo
 
-// Armas de perfil, con el cañón hacia +x y la empuñadura en (0, 0), que es donde va la mano.
-// Al apuntar a la izquierda se da la vuelta para que la empuñadura quede siempre abajo.
+// Arma vista desde arriba, apuntando hacia +x
 export function drawWeapon(g, id, x, y, a, k = 1) {
-  if (id === 'none' || !GUNS[id]) return
+  if (id === 'none') return
+  const w = WEAPONS.find((q) => q.id === id)
   g.save()
   g.translate(x, y)
   g.rotate(a)
-  g.scale(k * 0.8, k * 0.8 * (Math.cos(a) < 0 ? -1 : 1))
-  g.lineJoin = 'round'
-  GUNS[id](g)
+  g.scale(k, k)
+  const len = { pistol: 14, rifle: 22, triple: 20, ray: 26, nova: 28 }[id]
+  g.fillStyle = '#1f2937'
+  rr(g, -6, -4, len + 6, 8, 3); g.fill()
+  if (id === 'triple') for (const yy of [-5, 5]) { rr(g, 2, yy - 2, len - 4, 4, 2); g.fill() }
+  g.fillStyle = w.color
+  rr(g, len - 4, -3, 6, 6, 2); g.fill()
+  if (id === 'ray' || id === 'nova') { g.fillStyle = w.color; circle(g, 4, 0, 5); g.fill() }
   g.restore()
-}
-
-const INK = '#0f172a'
-// pieza con borde oscuro
-function part(g, x, y, w, h, fill, r = 1.5) { rr(g, x, y, w, h, r); g.fillStyle = fill; g.fill(); g.lineWidth = 1.6; g.strokeStyle = INK; g.stroke() }
-// brillo de arriba (luz que viene de arriba)
-function shine(g, x, y, w) { g.fillStyle = 'rgba(255,255,255,0.55)'; g.fillRect(x, y, w, 1.4) }
-// algo que brilla con su color (tubos de plasma, bocas de los cañones)
-function glow(g, color, blur, fn) { g.save(); g.shadowColor = color; g.shadowBlur = blur; fn(); g.restore() }
-// guardamonte del gatillo
-function guard(g, x, y) { g.strokeStyle = INK; g.lineWidth = 1.6; g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 4); g.lineTo(x + 6, y + 4); g.stroke() }
-
-const GUNS = {
-  // gris clara con arañazos rojos, culata y empuñadura de madera
-  old(g) {
-    part(g, -5, 0, 7, 11, '#8b5a2b', 1.5)
-    g.fillStyle = 'rgba(0,0,0,0.2)'; g.fillRect(-3, 3, 3, 6)
-    guard(g, 2, 2)
-    part(g, -6, -7, 22, 9, '#e5e7eb')
-    part(g, -9, -8, 6, 11, '#8b5a2b')
-    g.fillStyle = '#dc2626'; g.fillRect(5, -6, 1.6, 6); g.fillRect(8, -6, 1.2, 5); g.fillRect(11, -3, 3, 1.2)
-    g.fillStyle = '#94a3b8'; g.fillRect(0, -5, 3, 2)
-    shine(g, -5, -6, 20)
-    part(g, 16, -6, 3, 7, '#475569', 1)
-  },
-  // de juguete: blanca y redondeada, empuñadura con manchas azules y boca roja
-  toy(g) {
-    part(g, -2, 0, 7, 11, '#f8fafc', 2.5)
-    g.fillStyle = '#3b82f6'; g.fillRect(0, 3, 2.5, 2.5); g.fillRect(2, 7, 2, 2)
-    guard(g, 5, 2)
-    part(g, -7, -7, 22, 9, '#f8fafc', 4)
-    g.fillStyle = '#ef4444'; g.fillRect(2, -6, 7, 1.6)
-    g.fillStyle = '#60a5fa'; g.fillRect(-4, -3, 3, 3)
-    shine(g, -5, -6, 18)
-    part(g, 14, -8, 6, 11, '#ef4444', 3)
-    g.fillStyle = 'rgba(255,255,255,0.5)'; g.fillRect(15.5, -6.5, 1.5, 6)
-  },
-  // gruesa, gris azulada con óxido y una franja amarilla
-  rusty(g) {
-    part(g, -4, 1, 8, 11, '#78350f', 1.5)
-    g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(-2, 4, 3, 6)
-    guard(g, 4, 3)
-    part(g, -9, -8, 26, 10, '#64748b')
-    g.fillStyle = 'rgba(180,83,9,0.75)'; g.fillRect(-7, -1, 6, 2); g.fillRect(9, -7, 4, 3); g.fillRect(13, -2, 3, 2)
-    g.fillStyle = '#eab308'; g.fillRect(-3, -5, 15, 2); g.fillRect(5, -8, 2, 10)
-    part(g, -2, -11, 6, 3, '#475569', 1)
-    shine(g, -8, -7, 24)
-    part(g, 17, -7, 3, 8, '#334155', 1)
-  },
-  // larga y blanca con un tubo de plasma azul que brilla
-  rifle(g) {
-    part(g, -2, 2, 6, 10, '#e2e8f0', 1.5)
-    guard(g, 4, 3)
-    part(g, -12, -7, 34, 10, '#f1f5f9', 2)
-    part(g, -12, -5, 5, 8, '#cbd5e1', 1)
-    glow(g, '#22d3ee', 10, () => part(g, -4, -5, 20, 5, '#22d3ee', 2))
-    g.fillStyle = '#cffafe'; g.fillRect(-2, -4, 16, 1.4)
-    shine(g, -10, -6, 30)
-    part(g, 22, -6, 5, 8, '#0e7490', 1.5)
-    glow(g, '#22d3ee', 8, () => { g.fillStyle = '#67e8f9'; g.fillRect(25, -4, 2, 4) })
-  },
-  // tres cañones oscuros con anillos morados que brillan
-  triple(g) {
-    part(g, -4, 5, 6, 9, '#e5e7eb', 1.5)
-    part(g, -10, -9, 16, 16, '#e5e7eb', 2)
-    g.fillStyle = '#1f2937'; g.fillRect(-7, -6, 3, 10)
-    for (const yy of [-9, -3, 3]) {
-      part(g, 5, yy, 16, 5, '#1f2937', 2)
-      g.fillStyle = '#7e22ce'; g.fillRect(9, yy + 1.5, 6, 2)
-      glow(g, '#c084fc', 8, () => part(g, 19, yy - 1, 4, 7, '#a855f7', 2))
-    }
-    shine(g, -9, -8, 14)
-  },
-  // lanzador grande blanco y negro con franjas amarillas, asa arriba y boca dorada
-  nova(g) {
-    part(g, -1, 5, 6, 9, '#e5e7eb', 1.5)
-    g.fillStyle = '#facc15'; g.fillRect(0.5, 7, 3, 1.5)
-    g.strokeStyle = INK; g.lineWidth = 3.5; g.beginPath(); g.moveTo(-5, -9); g.lineTo(-5, -13); g.lineTo(9, -13); g.lineTo(9, -9); g.stroke()
-    g.strokeStyle = '#94a3b8'; g.lineWidth = 1.6; g.stroke()
-    part(g, -13, -9, 34, 14, '#f8fafc', 3)
-    part(g, 3, -9, 6, 14, '#1f2937', 1)
-    g.fillStyle = '#facc15'; g.fillRect(-10, -5, 10, 2); g.fillRect(12, -6, 6, 2); g.fillRect(14, 0, 4, 2)
-    shine(g, -11, -8, 30)
-    glow(g, '#facc15', 14, () => part(g, 20, -11, 8, 18, '#facc15', 3))
-    g.fillStyle = '#78350f'; g.beginPath(); g.ellipse(25, -2, 1.8, 5.5, 0, 0, Math.PI * 2); g.fill()
-    g.fillStyle = '#fef08a'; g.fillRect(21.5, -9, 1.5, 6)
-  },
 }
 
 // --- dibujos de los enemigos (vista desde arriba, mirando hacia +x) ---
