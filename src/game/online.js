@@ -13,7 +13,7 @@ import { makeCrew, updateCrew } from './crew'
 import { visitorById } from './visitors'
 import { hostRoom, joinRoom } from './net'
 import { freeId, makeMate, nearestAim, playerSuit } from './coop'
-import { CELL, fmt, goal, newState } from './config'
+import { CELL, fmt, goal, newState, stats } from './config'
 import { GUEST_BUYS, buildSuper, buyRoom, payBay } from './shop'
 import { BASE, WORLD_H, WORLD_W, ZH, ZONES, ZW, decode, encode, mod, wrapD, zoneAt, zoneDist } from './map'
 import { pushOut, setMined } from './boulders'
@@ -94,14 +94,7 @@ export class HostLink {
     if (!g) { if (d?.t === 'hello') this.join(conn, d.p); return }
     const e = this.eng, p = g.mate.p
     if (d.t === 'in') g.mate.input = d
-    else if (d.t === 'sell') {
-      // vende su bidón en la puerta de la base (al precio de esta luna, con sus mejoras)
-      if (p.bucket <= 0) return
-      const coins = p.bucket * e.price(p)
-      p.coins += coins
-      e.tell(p, `Vendido: ${p.bucket.toFixed(1)} kg → +${Math.floor(coins)} monedas`)
-      p.bucket = 0
-    } else if (d.t === 'heal') {
+    else if (d.t === 'heal') {
       p.hp = 100 // placa de curar de la base
     } else if (d.t === 'buy') {
       // lo de la partida (robots, salas, piezas de la nave) lo paga él, pero se queda en la partida
@@ -285,9 +278,23 @@ export class HostLink {
     return out
   }
 
+  // Invitados encima de la tolva: su bidón se vacía poco a poco, como el tuyo (al precio de esta luna, con sus mejoras)
+  sellGuests(dt) {
+    const e = this.eng
+    for (const g of this.guests.values()) {
+      const m = g.mate, p = m.p
+      if (m.loc !== 'base' || p.bucket <= 0 || padAt(m.ix, m.iy) !== 'tolva') continue
+      const kg = Math.min(p.bucket, stats.drain(p.lv.drain) * (e.buffs.express ? 5 : 1) * dt)
+      p.bucket -= kg
+      if (p.bucket < 1e-6) p.bucket = 0
+      p.coins += kg * e.price(p)
+    }
+  }
+
   tick(dt) {
     const e = this.eng, s = e.s
     if (!this.guests.size) { e.dustRects.clear(); e.dustClears.clear(); return }
+    this.sellGuests(dt)
     // luna nueva: todo el polvo ha vuelto, se manda otra vez entero
     if (s.moon !== this.moon) { this.moon = s.moon; for (const g of this.guests.values()) g.sent.clear() }
     this.snapT -= dt
@@ -435,13 +442,15 @@ export class GuestEngine extends Engine {
       setMined(s.mined)
       setUnlocked(s.rooms) // salas de la base que ha abierto el anfitrión
       // astronautas rescatados que trabajan en la base (si el anfitrión rescata a otro, aparece)
-      if (s.rescued.length !== this.crew.length) this.crew = makeCrew(s.rescued.map(visitorById).filter(Boolean))
+      const crewKey = s.rescued.join(',')
+      if (crewKey !== (this.crewKey ??= crewKey)) { this.crewKey = crewKey; this.crew = makeCrew(s.rescued.map(visitorById).filter(Boolean)) }
       if (s.moon !== this.moon) { this.moon = s.moon; this.zones.clear(); this.packed = {} } // luna nueva
       this.zoneClean = d.zoneClean
     }
     // tu ficha (la lleva el anfitrión)
     const you = d.you
     if (you.hp < s.hp - 0.5) { this.hurtFlash = 1; this.shake = 1 }
+    if (this.selling && you.coins > s.coins) this.sellAcc = (this.sellAcc || 0) + (you.coins - s.coins) // lo que vas cobrando en la tolva
     Object.assign(s, { bucket: you.bucket, coins: you.coins, hp: you.hp, total: you.total, lv: you.lv, goal: you.goal, suit: you.suit, suits: you.suits, superShip: you.superShip })
     this.mySuit = d.mySuit
     for (const n of you.notes) this.notices.push(n)
@@ -482,7 +491,7 @@ export class GuestEngine extends Engine {
     this.bullets = f.bullets.map(([x, y, a, speed, color, life]) => ({ x, y, a, speed, color, life }))
     this.orbs = f.orbs
     this.blasts = f.blasts
-    this.floats = f.floats
+    this.floats = [...f.floats, ...this.floats.filter((x) => x.base)] // los de la base son tuyos (tolva)
     this.rings = f.rings
     this.marks = f.marks
     this.bossDeath = f.bossDeath
@@ -588,8 +597,10 @@ export class GuestEngine extends Engine {
     if (door) this.prompt = s.coins >= door.cost ? { text: `Pulsa E: abrir ${door.name} para todos por ${fmt(door.cost)}`, ok: true, unlock: door.id } : { text: `Te faltan ${fmt(Math.ceil(door.cost - s.coins))} monedas`, ok: false }
     else this.prompt = nearDesk(s.ix, s.iy) ? { text: 'Pulsa E: leer el diario', ok: true, diary: true } : null
     const pad = padAt(this.s.ix, this.s.iy)
-    // tolva: vende al pisarla, y si sigues encima con polvo, lo vuelve a pedir cada segundo
-    if (pad === 'tolva' && this.s.bucket > 0) { this.sellT = pad !== this.lastPad ? 0 : (this.sellT ?? 0) - dt; if (this.sellT <= 0) { this.sellT = 1; this.link.send({ t: 'sell' }) } }
+    // tolva: el anfitrión te va vaciando el bidón mientras estés encima; aquí solo salen los "+N"
+    this.selling = pad === 'tolva' && this.s.bucket > 0
+    this.sellFloat -= dt
+    if ((this.sellAcc > 0 && !this.selling) || (this.sellAcc > 0 && this.sellFloat <= 0)) this.flushSell()
     if (pad === 'heal' && this.s.hp < 100) { this.healT = (this.healT ?? 0) - dt; if (this.healT <= 0) { this.healT = 0.5; this.link.send({ t: 'heal' }) } }
     this.lastPad = pad
   }
