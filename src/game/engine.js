@@ -1110,7 +1110,7 @@ export class Engine {
     const ghost = this.ghost
     // enemigos: van a por el jugador más cercano (cada uno tiene su vida).
     // Online, si estás en pausa el juego sigue para los demás, pero a ti no te buscan ni te pegan
-    const away = this.paused
+    const away = this.paused || document.hidden
     const players = (s.scene === 'moon' ? moonPlayers(this) : this.cavePlayers()).filter((q) => !(away && q.host))
     if (!players.length) return // no hay nadie jugando aquí
     // aparecen enemigos: en la Luna al azar, en la cueva los que hay colocados al acercarte
@@ -2721,10 +2721,35 @@ export class Engine {
       this.raf = requestAnimationFrame(loop)
     }
     this.raf = requestAnimationFrame(loop)
+    this.vis = () => this.setBackground(document.hidden)
+    document.addEventListener('visibilitychange', this.vis)
+    if (document.hidden) this.setBackground(true)
+  }
+
+  // ¿Tiene que seguir el juego aunque la ventana quede detrás? Solo online: los demás siguen jugando
+  keepAlive() {
+    return !!this.net
+  }
+
+  // Con la ventana detrás (alt-tab, otra pestaña) el navegador deja de llamar a requestAnimationFrame
+  // y los relojes de la página van a 1 vez por segundo; los de un worker no, así que se mueve con uno
+  setBackground(on) {
+    if (!on) { this.bgWorker?.terminate(); this.bgWorker = null; return }
+    if (this.bgWorker) return
+    const url = URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 33)'], { type: 'text/javascript' }))
+    this.bgWorker = new Worker(url)
+    this.bgWorker.onmessage = () => {
+      const now = performance.now()
+      const dt = Math.min(0.1, (now - this.last) / 1000)
+      this.last = now
+      if (this.keepAlive()) this.update(dt) // sin dibujar: no se ve
+    }
   }
 
   stop() {
     cancelAnimationFrame(this.raf)
+    document.removeEventListener('visibilitychange', this.vis)
+    this.setBackground(false)
     window.removeEventListener('keydown', this.kd)
     window.removeEventListener('keyup', this.ku)
     window.removeEventListener('blur', this.blur)

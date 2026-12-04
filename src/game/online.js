@@ -330,6 +330,7 @@ export class HostLink {
       crystals: e.crystals.map((c) => ({ x: c.x, y: c.y })),
       robots: e.robots.map((rb) => ({ bay: rb.bay, zone: rb.zone, x: rb.x, y: rb.y, a: rb.a })),
       event: e.event ? { ...e.event } : null,
+      lost: s.lost ? { id: s.lost.id, x: s.lost.x, y: s.lost.y, a: s.lost.a, walk: s.lost.walk, moving: s.lost.moving } : null,
     }
     for (const g of this.guests.values()) {
       const m = g.mate
@@ -426,9 +427,11 @@ export class GuestEngine extends Engine {
     if (d.t !== 'snap') return
     const s = this.s
     if (d.s) {
+      const lost = s.lost // el astronauta perdido se mueve suave (no da saltos con cada copia)
       const own = {}
       for (const k of [...OWN, ...WALLET]) own[k] = s[k]
       Object.assign(s, d.s, own)
+      if (s.lost && lost?.id === s.lost.id) Object.assign(s.lost, { x: lost.x, y: lost.y })
       setMined(s.mined)
       setUnlocked(s.rooms) // salas de la base que ha abierto el anfitrión
       // astronautas rescatados que trabajan en la base (si el anfitrión rescata a otro, aparece)
@@ -486,6 +489,8 @@ export class GuestEngine extends Engine {
     this.dropAt = f.dropAt
     const old = this.boss
     this.boss = f.boss ? Object.assign(f.boss, { tx: f.boss.x, ty: f.boss.y }, old ? { x: old.x, y: old.y } : {}) : null
+    if (d.lost && s.lost?.id === d.lost.id) Object.assign(s.lost, { tx: d.lost.x, ty: d.lost.y, a: d.lost.a, walk: d.lost.walk, moving: d.lost.moving })
+    else if (!d.lost) s.lost = null
     this.crystals = d.crystals
     this.robots = d.robots
     this.event = d.event
@@ -555,6 +560,7 @@ export class GuestEngine extends Engine {
     }
     for (const en of this.enemies) chase(en, dt)
     if (this.boss?.tx != null) chase(this.boss, dt)
+    if (s.lost?.tx != null) chase(s.lost, dt, 10)
     for (const b of this.bullets) { b.x = mod(b.x + Math.cos(b.a) * b.speed * dt, WORLD_W); b.y = mod(b.y + Math.sin(b.a) * b.speed * dt, WORLD_H) }
     for (const o of this.orbs) { o.x = mod(o.x + o.vx * dt, WORLD_W); o.y = mod(o.y + o.vy * dt, WORLD_H) }
     for (const b of this.blasts) b.t += dt * 2.5
@@ -582,7 +588,8 @@ export class GuestEngine extends Engine {
     if (door) this.prompt = s.coins >= door.cost ? { text: `Pulsa E: abrir ${door.name} para todos por ${fmt(door.cost)}`, ok: true, unlock: door.id } : { text: `Te faltan ${fmt(Math.ceil(door.cost - s.coins))} monedas`, ok: false }
     else this.prompt = nearDesk(s.ix, s.iy) ? { text: 'Pulsa E: leer el diario', ok: true, diary: true } : null
     const pad = padAt(this.s.ix, this.s.iy)
-    if (pad === 'tolva' && this.s.bucket > 0 && pad !== this.lastPad) this.link.send({ t: 'sell' })
+    // tolva: vende al pisarla, y si sigues encima con polvo, lo vuelve a pedir cada segundo
+    if (pad === 'tolva' && this.s.bucket > 0) { this.sellT = pad !== this.lastPad ? 0 : (this.sellT ?? 0) - dt; if (this.sellT <= 0) { this.sellT = 1; this.link.send({ t: 'sell' }) } }
     if (pad === 'heal' && this.s.hp < 100) { this.healT = (this.healT ?? 0) - dt; if (this.healT <= 0) { this.healT = 0.5; this.link.send({ t: 'heal' }) } }
     this.lastPad = pad
   }
@@ -660,6 +667,11 @@ export class GuestEngine extends Engine {
     this.prompt = near ? { text: cv.kind ? 'Pulsa E para salir de la estación' : 'Pulsa E para salir de la cueva', ok: true, exit: true } : null
     // terminales de la estación: se pueden leer
     if (!this.prompt && cv.kind) for (const tm of cv.terminals) if (Math.hypot(s.cx - tm.x, s.cy - tm.y) < 62) this.prompt = { text: 'Pulsa E: leer el terminal', ok: true, note: tm.note }
+  }
+
+  // Online siempre: aunque tu ventana quede detrás, sigues en la partida
+  keepAlive() {
+    return true
   }
 
   // Los encargos de los astronautas son de la partida del anfitrión: al invitado no le salen
