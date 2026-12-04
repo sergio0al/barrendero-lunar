@@ -147,7 +147,9 @@ const Slider = ({ value, onChange }) => (
 function JoinDialog({ onJoin, onClose }) {
   const [code, setCode] = useState('')
   const saved = SLOTS.filter((s) => slotInfo(s))
-  const [slot, setSlot] = useState(saved[0] ?? null)
+  const empty = SLOTS.filter((s) => !slotInfo(s))
+  // por defecto se guarda: en tu partida, o si no tienes, en una ranura vacía
+  const [slot, setSlot] = useState(saved[0] ?? empty[0] ?? null)
   const ok = code.trim().length >= 5
   return (
     <div className="absolute inset-0 z-20 grid place-items-center bg-slate-950/60 backdrop-blur-sm" onMouseDown={onClose}>
@@ -175,6 +177,11 @@ function JoinDialog({ onJoin, onClose }) {
                 </button>
               )
             })}
+            {empty.map((s) => (
+              <button type="button" key={s} onClick={() => setSlot(s)} className={`border px-3 py-2 text-left text-sm font-bold ${slot === s ? 'border-sky-400 bg-sky-500/20' : 'border-slate-600 bg-slate-800/60 hover:bg-slate-700'}`}>
+                Ranura {s} vacía <span className="font-normal text-slate-400">(empiezas de cero y se guarda aquí)</span>
+              </button>
+            ))}
             <button type="button" onClick={() => setSlot(null)} className={`border px-3 py-2 text-left text-sm font-bold ${slot === null ? 'border-sky-400 bg-sky-500/20' : 'border-slate-600 bg-slate-800/60 hover:bg-slate-700'}`}>
               Sin partida <span className="font-normal text-slate-400">(empiezas de cero y no se guarda)</span>
             </button>

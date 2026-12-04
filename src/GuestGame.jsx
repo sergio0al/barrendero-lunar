@@ -15,6 +15,7 @@ import StationNote from './components/StationNote'
 import { useTouch, useUiScale } from './ui'
 import { setMapSize } from './game/map'
 import { GuestEngine, WALLET, guestState, joinGame, walletOf } from './game/online'
+import { newState } from './game/config'
 import { netError } from './game/net'
 import { saveKeyOf } from './saves'
 import { diaryFound } from './game/diary'
@@ -33,9 +34,10 @@ const readSlot = (slot) => {
 }
 
 // Guarda tu ficha (dinero, bidón, mejoras…) en tu partida. Solo eso: tu Luna y tu mapa no se tocan.
+// Si la ranura estaba vacía, se crea en ella una partida nueva con tu ficha (tu Luna empieza de cero).
 function saveWallet(slot, s) {
-  const saved = readSlot(slot)
-  if (!saved || !s) return // nunca se crea una partida nueva desde aquí
+  if (slot == null || !s) return
+  const saved = readSlot(slot) ?? { ...newState(), mapSize: 'big' }
   const w = walletOf(s)
   for (const k of WALLET) saved[k] = w[k]
   saved.savedAt = Date.now()
