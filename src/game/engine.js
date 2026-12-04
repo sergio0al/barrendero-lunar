@@ -27,6 +27,9 @@ import { SITE_R, doorXY, drawStation, padXY, siteXY } from './sites'
 import { drawStationLive, lampGlow, lampHoles, makeStation, renderStationTile } from './research'
 import { EVENT_GAP, EVENT_TTL, FIRST_EVENT, drawGift, kindById, pickKind } from './events'
 
+const BOSS_DEATH = 1.4 // segundos que tarda el jefe en reventar
+const LEAVE_T = 0.45 // segundos que tarda la luz en cerrarse al salir de la cueva
+
 const COLS = ZW / CELL
 const ROWS = ZH / CELL
 const TRANS_T = 0.55 // s que dura cada mitad de la animación de entrar/salir de la base
@@ -82,6 +85,7 @@ export class Engine {
     this.marks = [] // zonas marcadas que van a explotar
     this.blasts = [] // explosiones (solo se ven): { x, y, r, t, cave, color }
     this.boss = null
+    this.bossDeath = null // animación de muerte del jefe: { b, t, pops, boom }
     this.crystals = []
     this.firing = false // botón del ratón pulsado
     this.aim = null // punto de la pantalla al que apuntas
@@ -945,6 +949,7 @@ export class Engine {
     const b = this.boss
     const B = BOSSES[b.i]
     this.boss = null
+    this.bossDeath = { b, t: 0, pops: 0, boom: false }
     this.orbs = []
     this.rings = []
     this.marks = []
@@ -1158,6 +1163,25 @@ export class Engine {
     this.crystals = this.crystals.filter((c) => !c.taken && this.dist(c.x, c.y) < 2200)
   }
 
+  // El jefe tiembla, parpadea y se va llenando de explosiones; al final revienta.
+  updateBossDeath(dt) {
+    const d = this.bossDeath
+    if (!d) return
+    const B = BOSSES[d.b.i]
+    d.t += dt
+    while (d.t < BOSS_DEATH && d.pops < Math.floor(d.t * 10)) {
+      d.pops++
+      const a = Math.random() * Math.PI * 2, r = Math.random() * B.r
+      this.blasts.push({ x: d.b.x + Math.cos(a) * r, y: d.b.y + Math.sin(a) * r, r: 24 + Math.random() * 30, t: 0, cave: true, color: Math.random() < 0.5 ? B.color : '#fde68a' })
+    }
+    if (d.t >= BOSS_DEATH && !d.boom) {
+      d.boom = true
+      this.blasts.push({ x: d.b.x, y: d.b.y, r: B.r * 3.2, t: 0, cave: true, color: '#fff7ed' })
+      this.blasts.push({ x: d.b.x, y: d.b.y, r: B.r * 2.2, t: 0, cave: true, color: B.color })
+    }
+    if (d.t > BOSS_DEATH + 0.5) this.bossDeath = null
+  }
+
   clearFight() {
     this.enemies = []
     this.bullets = []
@@ -1167,6 +1191,7 @@ export class Engine {
     this.boss = null
     this.dropAt = null
     this.blasts = []
+    this.bossDeath = null
   }
 
   // ---------- cuevas ----------
@@ -1207,6 +1232,7 @@ export class Engine {
     s.scene = 'cave'
     s.cave = i
     this.loadCave(i)
+    this.lightL = 0 // la luz se va abriendo
     s.cx = this.cave.start.x
     s.cy = this.cave.start.y + 40
     this.pl.a = Math.PI / 2
@@ -1215,6 +1241,7 @@ export class Engine {
 
   exitCave() {
     const s = this.s
+    this.leaving = null
     const [x, y] = s.cave === 'station' ? doorXY('station') : this.caveXY(CAVES[s.cave])
     s.scene = 'moon'
     s.px = x
@@ -1568,6 +1595,12 @@ export class Engine {
     this.stat('time', dt) // tiempo jugado (estadísticas)
     for (const b of this.blasts) b.t += dt * 2.5
     this.blasts = this.blasts.filter((b) => b.t < 1)
+    this.updateBossDeath(dt)
+    if (this.leaving != null) {
+      this.leaving -= dt
+      if (this.leaving <= 0) { this.leaving = null; if (s.scene === 'cave') this.exitCave() }
+      return // mientras se apaga la luz no te mueves
+    }
     this.walk(dt)
     this.updateShards(dt)
     this.updateLost(dt)
@@ -1586,7 +1619,7 @@ export class Engine {
         else if (this.prompt.lost) this.followLost()
         else if (this.prompt.search != null) this.search = { i: this.prompt.search, t: 0, dur: 1.2 }
         else if (s.scene === 'moon') this.enterCave(this.prompt.cave)
-        else if (s.scene === 'cave') this.exitCave()
+        else if (s.scene === 'cave') this.leaving = LEAVE_T // la luz se cierra y sales
         this.prompt = null
       }
     }
@@ -1807,7 +1840,26 @@ export class Engine {
     }
     for (const e of this.enemies) drawEnemy(g, e, e.x, e.y, t)
     if (this.boss) drawBoss(g, this.boss, this.boss.x, this.boss.y, t, (x, y) => [x, y])
-    const drop = this.partDrop()
+    const dying = this.bossDeath
+    if (dying && dying.t < BOSS_DEATH) {
+      const b = dying.b, k = dying.t / BOSS_DEATH
+      const j = 2 + k * 9 // tiembla cada vez más
+      const jx = (Math.random() - 0.5) * j, jy = (Math.random() - 0.5) * j
+      b.hit = Math.floor(dying.t * (8 + k * 16)) % 2 ? 0.15 : 0 // parpadea en blanco
+      b.dash = null
+      b.shield = 0
+      g.save()
+      g.translate(b.x, b.y); g.scale(1 + k * 0.3, 1 + k * 0.3); g.translate(-b.x, -b.y)
+      drawBoss(g, b, b.x + jx, b.y + jy, t, (x, y) => [x + jx, y + jy])
+      g.restore()
+      // brillo que crece hasta el estallido
+      const R = BOSSES[b.i].r * (1.2 + k)
+      const fl = g.createRadialGradient(b.x, b.y, 0, b.x, b.y, R)
+      fl.addColorStop(0, `rgba(255,247,237,${k * 0.9})`)
+      fl.addColorStop(1, 'rgba(255,247,237,0)')
+      g.fillStyle = fl; g.beginPath(); g.arc(b.x, b.y, R, 0, Math.PI * 2); g.fill()
+    }
+    const drop = !this.bossDeath && this.partDrop() // la pieza aparece al terminar de explotar
     if (drop) {
       // haz de luz sobre la pieza
       const beam = g.createRadialGradient(drop.x, drop.y, 4, drop.x, drop.y, 90)
@@ -1827,7 +1879,14 @@ export class Engine {
       this.dark.height = this.H
     }
     const d = this.dark.getContext('2d')
-    const L = (this.vehicle().light || 120) * (inArena ? 1.7 : 1) * (1 + Math.sin(t * 7) * 0.015)
+    // la luz no cambia de golpe: se abre al entrar, crece en la arena, mengua al salir de ella
+    // y se cierra antes de salir de la cueva
+    const want = this.leaving != null ? 0 : (this.vehicle().light || 120) * (inArena ? 1.7 : 1)
+    const ldt = Math.min(0.1, Math.max(0, t - (this.lightT ?? t)))
+    this.lightT = t
+    if (this.lightL == null) this.lightL = want
+    this.lightL += (want - this.lightL) * Math.min(1, ldt * (this.leaving != null ? 9 : 3.5))
+    const L = Math.max(1, this.lightL) * (1 + Math.sin(t * 7) * 0.015)
     d.globalCompositeOperation = 'source-over'
     d.clearRect(0, 0, this.W, this.H)
     // muy oscuro, pero no negro del todo (la estación con la luz devuelta, casi nada)
