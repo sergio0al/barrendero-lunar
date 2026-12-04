@@ -340,8 +340,10 @@ export function renderInterior() {
 // ---------------------------------------------------------------- parte que cambia
 
 // Placas que brillan (la del sala que pisas se enciende)
-export function drawInteriorDynamic(g, s, t, pad, diaryNew = 0) {
-  for (const r of ROOMS) if (!isLocked(r.id)) drawPad(g, r, t, pad === r.id)
+// others: los demás jugadores que están en la base (online): también abren puertas y encienden placas
+export function drawInteriorDynamic(g, s, t, pad, diaryNew = 0, others = []) {
+  const on = new Set([pad, ...others.map((o) => padAt(o.x, o.y))])
+  for (const r of ROOMS) if (!isLocked(r.id)) drawPad(g, r, t, on.has(r.id))
   for (const r of ROOMS) if (isLocked(r.id)) lockedRoom(g, r)
   else sign(g, r.sign, r) // las salas sin comprar no llevan cartel: solo se ven apagadas
   drawDesk(g, t, diaryNew > 0)
@@ -351,7 +353,7 @@ export function drawInteriorDynamic(g, s, t, pad, diaryNew = 0) {
   DOORS.forEach((d, i) => {
     const [x, y, o] = d
     const locked = doorLocked(d)
-    const near = !locked && Math.hypot((s.ix ?? 0) - x, (s.iy ?? 0) - y) < DOOR_NEAR
+    const near = !locked && [{ x: s.ix ?? 0, y: s.iy ?? 0 }, ...others].some((o) => Math.hypot(o.x - x, o.y - y) < DOOR_NEAR)
     doorOpen[i] = near ? Math.min(1, doorOpen[i] + dt * 6) : Math.max(0, doorOpen[i] - dt * 3)
     const e = doorOpen[i] * doorOpen[i] * (3 - 2 * doorOpen[i]) // suavizado
     slidingDoor(g, x, y, o, e)

@@ -77,16 +77,27 @@ export function updateMate(eng, m, dt) {
 // Va por su cuenta: puede estar en la superficie aunque el anfitrión esté dentro de la base o de una cueva
 function updateRemote(eng, m, dt) {
   const inp = m.input
-  m.loc = inp?.loc ?? 'moon'
-  if (m.loc === 'base') { m.ix = inp.x; m.iy = inp.y; m.a = inp.a; m.walk = inp.walk; m.moving = inp.moving; m.fill = m.p.bucket / eng.capacity(m.p) }
+  const loc = inp?.loc ?? 'moon'
+  if (loc !== m.loc) m.vx = m.vy = m.vix = m.viy = null // ha cambiado de sitio: sin deslizarse
+  m.loc = loc
+  if (inp) {
+    // se dibuja suave entre mensaje y mensaje, y las piernas se mueven aquí (no a saltos)
+    if (m.moving) m.walk += dt * 11
+    let da = inp.a - m.a
+    da = Math.atan2(Math.sin(da), Math.cos(da))
+    m.a += da * Math.min(1, dt * 14)
+    if (loc === 'base') follow(m, 'vix', 'viy', inp.x, inp.y, dt)
+    else follow(m, 'vx', 'vy', inp.x, inp.y, dt)
+  }
+  if (m.loc === 'base') { m.ix = inp.x; m.iy = inp.y; m.moving = inp.moving; m.fill = m.p.bucket / eng.capacity(m.p) }
   // en una cueva: x, y son las de la cueva (los disparos y los golpes los lleva la cueva, ver updateCombat)
   if (inp && m.loc.startsWith('cave:')) {
-    Object.assign(m, { hidden: true, x: inp.x, y: inp.y, a: inp.a, walk: inp.walk, moving: inp.moving, aimA: inp.aimA, tip: null, brush: null, fill: m.p.bucket / eng.capacity(m.p) })
+    Object.assign(m, { hidden: true, x: inp.x, y: inp.y, moving: inp.moving, aimA: inp.aimA, tip: null, brush: null, fill: m.p.bucket / eng.capacity(m.p) })
     return
   }
   if (eng.final || !inp || m.loc !== 'moon') { m.hidden = true; if (m.loc !== 'base') m.moving = false; m.tip = m.brush = null; return }
   if (m.hidden) { m.hidden = false; m.tip = null }
-  m.x = inp.x; m.y = inp.y; m.a = inp.a; m.walk = inp.walk; m.moving = inp.moving; m.aimA = inp.aimA
+  m.x = inp.x; m.y = inp.y; m.moving = inp.moving; m.aimA = inp.aimA
   if (m.moving) {
     // empujando contra una roca con mineral: la pica (la roca está justo delante)
     const [, , rock] = pushOut(m.x + Math.cos(m.a) * 4, m.y + Math.sin(m.a) * 4, BODY_R + 2)
@@ -95,6 +106,15 @@ function updateRemote(eng, m, dt) {
   sweepMate(eng, m)
   // con el anfitrión dentro, fuera no hay combate (la superficie está en calma)
   if (eng.s.scene === 'moon' && !eng.trans) fireMate(eng, m, dt, inp.fire)
+}
+
+// Posición para dibujar (kx, ky) que sigue suave a la de verdad (x, y); si da un salto grande, salta
+function follow(m, kx, ky, x, y, dt) {
+  const dx = wrapD(x - (m[kx] ?? x), WORLD_W), dy = wrapD(y - (m[ky] ?? y), WORLD_H)
+  if (m[kx] == null || Math.hypot(dx, dy) > 300) { m[kx] = x; m[ky] = y; return }
+  const f = Math.min(1, dt * 15)
+  m[kx] = mod(m[kx] + dx * f, WORLD_W)
+  m[ky] = mod(m[ky] + dy * f, WORLD_H)
 }
 
 // Dónde está la herramienta de un compañero (siempre a pie)

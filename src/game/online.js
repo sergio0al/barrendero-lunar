@@ -9,7 +9,7 @@ import { Engine, FIGHT, SPAWN } from './engine'
 import { CAVES, MOUTH_R, caveWalk } from './cave'
 import { doorXY } from './sites'
 import { ENTRY, ROOMS, ROOM_COST, lockedDoorNear, nearDesk, padAt, setUnlocked } from './interior'
-import { makeCrew, updateCrew } from './crew'
+import { makeCrew } from './crew'
 import { visitorById } from './visitors'
 import { hostRoom, joinRoom } from './net'
 import { freeId, makeMate, nearestAim, playerSuit } from './coop'
@@ -311,6 +311,8 @@ export class HostLink {
     const [mx, my] = s.scene === 'base' ? [s.ix, s.iy] : s.scene === 'cave' ? [s.cx, s.cy] : [s.px, s.py]
     const me = { x: mx, y: my, a: e.pl.a, walk: e.pl.walk, moving: e.pl.moving, aimA: e.aimA }
     // la pelea que ve cada uno: la de la Luna si estáis los dos fuera, la de su cueva si está en una
+    let crewPack = null // la tripulación de la base (igual para todos)
+    const crew = () => (crewPack ??= e.crew.map((c) => [Math.round(c.x), Math.round(c.y), Math.round(c.a * 100) / 100, c.job]))
     const fights = new Map()
     const fightFor = (loc) => {
       if (!fights.has(loc)) {
@@ -362,6 +364,7 @@ export class HostLink {
         ...common,
         players: players.filter((p) => p.id !== g.id),
         fight: fightFor(m.loc),
+        crew: m.loc === 'base' ? crew() : null,
         dust: rects.filter((r) => g.sent.has(r.i) && !fresh.has(r.i)),
         clears: clears.filter((i) => g.sent.has(i) && !fresh.has(i)),
         zones,
@@ -472,7 +475,7 @@ export class GuestEngine extends Engine {
       let m = this.mateMap.get(p.id)
       if (!m) { m = { ...makeMate(p.id), x: p.x, y: p.y }; this.mateMap.set(p.id, m) }
       if (m.loc !== p.loc) { m.x = p.x; m.y = p.y } // ha cambiado de sitio: sin deslizarse
-      Object.assign(m, { loc: p.loc, tx: p.x, ty: p.y, a: p.a, walk: p.walk, moving: p.moving, aimA: p.aimA, suit: p.suit, lv: p.lv, tipOff: p.tipOff, fill: p.fill })
+      Object.assign(m, { loc: p.loc, tx: p.x, ty: p.y, ta: p.a, moving: p.moving, aimA: p.aimA, suit: p.suit, lv: p.lv, tipOff: p.tipOff, fill: p.fill })
       if (p.id === 1) this.host = p
     }
     for (const id of this.mateMap.keys()) if (!seen.has(id)) this.mateMap.delete(id)
@@ -500,6 +503,12 @@ export class GuestEngine extends Engine {
     this.boss = f.boss ? Object.assign(f.boss, { tx: f.boss.x, ty: f.boss.y }, old ? { x: old.x, y: old.y } : {}) : null
     if (d.lost && s.lost?.id === d.lost.id) Object.assign(s.lost, { tx: d.lost.x, ty: d.lost.y, a: d.lost.a, walk: d.lost.walk, moving: d.lost.moving })
     else if (!d.lost) s.lost = null
+    // tripulación de la base: donde la tiene el anfitrión (se mueve suave en walkBase)
+    if (d.crew?.length === this.crew.length) d.crew.forEach(([x, y, a, job], i) => {
+      const c = this.crew[i]
+      if (c.tx == null) { c.x = x; c.y = y; c.a = a }
+      Object.assign(c, { tx: x, ty: y, ta: a, job })
+    })
     this.crystals = d.crystals
     this.robots = d.robots
     this.event = d.event
@@ -564,6 +573,8 @@ export class GuestEngine extends Engine {
     const here = this.loc()
     for (const m of this.mates) {
       chase(m, dt)
+      if (m.moving) m.walk += dt * 11
+      if (m.ta != null) { let da = m.ta - m.a; da = Math.atan2(Math.sin(da), Math.cos(da)); m.a += da * Math.min(1, dt * 14) }
       m.hidden = m.loc !== 'moon' || here !== 'moon'
       if (m.loc === 'base') { m.ix = m.x; m.iy = m.y }
     }
@@ -590,7 +601,17 @@ export class GuestEngine extends Engine {
   // placa de curar se piden al anfitrión, que es quien lleva tu ficha
   walkBase(dt) {
     this.walkInterior(dt)
-    updateCrew(this.crew, dt, new Set(), this.s.ix, this.s.iy) // los astronautas de la base van a lo suyo
+    // los astronautas de la base: los mueve el anfitrión; aquí van suaves hacia donde dice
+    const f = Math.min(1, dt * 12)
+    for (const c of this.crew) {
+      if (c.tx == null) continue
+      const d = Math.hypot(c.tx - c.x, c.ty - c.y)
+      if (d > 200) { c.x = c.tx; c.y = c.ty } else { c.x += (c.tx - c.x) * f; c.y += (c.ty - c.y) * f }
+      let da = c.ta - c.a
+      da = Math.atan2(Math.sin(da), Math.cos(da))
+      c.a += da * Math.min(1, dt * 10)
+      if (c.job === 'walk') c.walk += dt * 10
+    }
     // puertas cerradas (las abres para todos, con tu dinero) y el diario de la mesa
     const s = this.s
     const door = lockedDoorNear(s.ix, s.iy)

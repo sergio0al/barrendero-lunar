@@ -2009,7 +2009,9 @@ export class Engine {
     this.updateLost(dt)
     if (this.final) this.prompt = null // en plena pelea no se entra en ningún sitio
     else if (s.scene === 'moon') { this.checkCaves(); if (!this.prompt) this.checkSites(); if (!this.prompt) this.checkLost() }
-    else if (s.scene === 'base') { this.checkLocks(); updateCrew(this.crew, dt, new Set(Object.keys(this.questMarks())), s.ix, s.iy) }
+    else if (s.scene === 'base') this.checkLocks()
+    // la tripulación trabaja si hay alguien en la base (tú o un invitado online, que la ve igual que tú)
+    if (s.scene === 'base' || this.mates.some((m) => m.loc === 'base')) updateCrew(this.crew, dt, new Set(Object.keys(this.questMarks())), s.ix, s.iy)
     this.updateQuests(dt)
     if (this.ePressed) {
       this.ePressed = false
@@ -2288,7 +2290,7 @@ export class Engine {
     }
     // los demás jugadores que están en esta misma cueva (online)
     const here = this.loc()
-    for (const m of this.mates) if (m.loc === here) this.drawMateInside(g, m, m.x, m.y, t, true)
+    for (const m of this.mates) if (m.loc === here) this.drawMateInside(g, m, m.vx ?? m.x, m.vy ?? m.y, t, true)
     g.restore()
     this.drawHero(g, t, false, true) // a pie, solo con el arma
     for (const b of this.blasts) if (b.cave) drawBlast(g, this.W / 2 + b.x - s.cx, this.H / 2 + b.y - s.cy, b.r, b.t, b.color)
@@ -2491,12 +2493,13 @@ export class Engine {
   // Compañero (cooperativo): a pie, con la herramienta, el arma y una etiqueta encima
   // Con su propio equipo si se sabe (m.lv: lo manda el anfitrión · m.p: invitado online); si no, el de la partida y a pie
   drawMate(g, m, t) {
-    const [cx, cy] = this.toScreen(m.x, m.y)
+    const mx = m.vx ?? m.x, my = m.vy ?? m.y // online: se dibuja donde está suavizado
+    const [cx, cy] = this.toScreen(mx, my)
     const lv = m.lv ?? m.p?.lv
     const L = lv ?? this.s.lv
     const r = stats.radius(L.size) * (this.buffs.giant ? 1.6 : 1)
     const off = m.tipOff ?? (m.input?.tip ? [wrapD(m.input.tip.x - m.x, WORLD_W), wrapD(m.input.tip.y - m.y, WORLD_H)] : null)
-    const tip = off ? { x: m.x + off[0], y: m.y + off[1] } : mateTip(this, m, r)
+    const tip = off ? { x: mx + off[0], y: my + off[1] } : mateTip(this, m, r)
     const veh = lv ? vehicle(L.veh || 0) : null
     if (veh) drawVehicle(g, veh.id, cx, cy, m.a, t, true)
     const fill = m.fill ?? (m.p ? m.p.bucket / this.capacity(m.p) : this.s.bucket / this.capacity())
@@ -2555,9 +2558,10 @@ export class Engine {
     g.drawImage(this.interior, ox, oy)
     g.save()
     g.translate(ox, oy)
-    drawInteriorDynamic(g, this.s, t, this.pad, this.diaryNew)
+    const others = this.mates.filter((m) => m.loc === 'base').map((m) => ({ x: m.vix ?? m.ix, y: m.viy ?? m.iy }))
+    drawInteriorDynamic(g, this.s, t, this.pad, this.diaryNew, others)
     drawCrew(g, this.crew, t, this.s.ix, this.s.iy, this.questMarks())
-    for (const m of this.mates) if (m.loc === 'base') this.drawMateInside(g, m, m.ix, m.iy, t) // online: otros jugadores en la base
+    for (const m of this.mates) if (m.loc === 'base') this.drawMateInside(g, m, m.vix ?? m.ix, m.viy ?? m.iy, t) // online: otros jugadores en la base
     g.restore()
     g.save()
     g.translate(0, heroDy)
