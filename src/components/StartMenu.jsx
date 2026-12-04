@@ -70,7 +70,6 @@ function Backdrop() {
 // ---------------------------------------------------------------- tarjetas de partida
 function SlotCard({ slot, info, onPlay, onDelete }) {
   const [confirm, setConfirm] = useState(false)
-  const [size, setSize] = useState('small') // mapa de la partida nueva
   const date = info?.savedAt ? new Date(info.savedAt).toLocaleString('es-ES', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : null
   return (
     <div className={`${panel} flex flex-col px-4 pt-3 pb-4 min-h-[230px]`}>
@@ -85,14 +84,13 @@ function SlotCard({ slot, info, onPlay, onDelete }) {
             <Coin className="size-5 text-amber-300" /> {fmt(info.coins)}
           </div>
           <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-[13px]">
-            <span className="text-slate-400">Mapa</span><span className="text-right font-bold">{info.big ? 'Grande' : 'Pequeño'}</span>
             <span className="text-slate-400">Satélite</span><span className="text-right font-bold">{info.moonName.replace('Luna ', '')}</span>
             <span className="text-slate-400">Sectores</span><span className="text-right font-bold tabular-nums">{info.done}/{info.zones}</span>
             <span className="text-slate-400">Robots</span><span className="text-right font-bold">{info.robots}/4</span>
             <span className="text-slate-400">Nave</span><span className="text-right font-bold">{info.superShip ? 'Montada ✓' : `${info.parts}/${info.totalParts} piezas`}</span>
           </div>
           <div className="mt-auto pt-3 flex gap-2">
-            <button onClick={() => onPlay()} className={`${btn} flex-1 py-2 text-sm bg-[var(--color-hazard)] text-slate-950 hover:brightness-110`}>Continuar</button>
+            <button onClick={onPlay} className={`${btn} flex-1 py-2 text-sm bg-[var(--color-hazard)] text-slate-950 hover:brightness-110`}>Continuar</button>
             {confirm ? (
               <button onClick={onDelete} onMouseLeave={() => setConfirm(false)} className={`${btn} px-3 py-2 text-xs bg-red-600 hover:bg-red-500 text-white`}>¿Seguro?</button>
             ) : (
@@ -103,22 +101,10 @@ function SlotCard({ slot, info, onPlay, onDelete }) {
       ) : (
         <>
           <div className="mt-1 text-xl font-bold text-slate-500">Vacía</div>
-          <div className="mt-3 flex-1 flex flex-col justify-center gap-2 border border-dashed border-slate-700 px-3 py-2">
-            <span className="ui-label">Tamaño del mapa</span>
-            <div className="grid grid-cols-2 gap-1.5">
-              {[['small', 'Pequeño', '15 × 15 sectores'], ['big', 'Grande', '21 × 21 sectores']].map(([id, name, hint]) => (
-                <button
-                  key={id}
-                  onClick={() => setSize(id)}
-                  className={`border px-2 py-1.5 text-left ${size === id ? 'border-[var(--color-hazard)] bg-[var(--color-hazard)]/15' : 'border-slate-700 bg-slate-800/60 hover:bg-slate-700/60'}`}
-                >
-                  <span className={`block text-sm font-bold ${size === id ? 'text-[var(--color-hazard)]' : 'text-slate-200'}`}>{name}</span>
-                  <span className="block text-[11px] text-slate-400">{hint}</span>
-                </button>
-              ))}
-            </div>
+          <div className="mt-3 flex-1 grid place-items-center border border-dashed border-slate-700 text-[13px] text-slate-500">
+            Sin datos de operario
           </div>
-          <button onClick={() => onPlay(size)} className={`${btn} mt-3 py-2 text-sm bg-emerald-500 hover:bg-emerald-400 text-slate-950`}>Nueva partida</button>
+          <button onClick={onPlay} className={`${btn} mt-3 py-2 text-sm bg-emerald-500 hover:bg-emerald-400 text-slate-950`}>Nueva partida</button>
         </>
       )}
     </div>
@@ -224,7 +210,7 @@ export default function StartMenu({ onPlay }) {
                 key={slot}
                 slot={slot}
                 info={infos[i]}
-                onPlay={(size) => onPlay(slot, size)}
+                onPlay={() => onPlay(slot)}
                 onDelete={() => { deleteSlot(slot); force((n) => n + 1) }}
               />
             ))}

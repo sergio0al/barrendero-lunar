@@ -33,7 +33,6 @@ export function slotInfo(slot) {
       moonName: moon(s.moon || 0).name,
       done: (s.done || []).length,
       zones: zonesOf(s.mapSize),
-      big: s.mapSize === 'big',
       parts: (s.parts || []).length,
       totalParts: PARTS.length,
       superShip: !!s.superShip,
