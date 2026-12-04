@@ -12,6 +12,7 @@ export const ACHIEVEMENTS = [
   { id: 'zone1', icon: '✨', name: 'Rincón impecable', desc: 'Deja una mini-zona limpia al 100 %', reward: 100, test: (s) => s.done.length >= 1 },
   { id: 'zone9', icon: '🗺️', name: 'Barrio limpio', desc: 'Limpia 9 mini-zonas', reward: 2000, test: (s) => s.done.length >= 9 },
   { id: 'moon2', icon: '🌕', name: 'Luna reluciente', desc: 'Limpia una luna entera', reward: 1e6, test: (s) => s.moon >= 1 },
+  { id: 'final', icon: '🌋', name: 'Corazón partido', desc: 'Derrota al Núcleo Lunar, el jefe final de la luna', reward: 2e6, test: (s) => st(s, 'finalKills') > 0 },
   { id: 'robot1', icon: '🤖', name: 'Ayudante', desc: 'Compra tu primer robot', reward: 150, test: (s) => robots(s).length >= 1 },
   { id: 'robot4', icon: '🤖', name: 'Flota completa', desc: 'Ten robots en las 4 bahías', reward: 5000, test: (s) => robots(s).length >= 4 },
   { id: 'ufo', icon: '🛸', name: 'Encuentro cercano', desc: 'Consigue un robot OVNI', reward: 200000, test: (s) => s.bays.some((b) => b.model >= 8) },
