@@ -148,17 +148,46 @@ export function generateCave(seed) {
   rooms.forEach(move); chests.forEach(move); spawns.forEach(move)
   const cv = {
     segs, rooms, chests, arena,
-    // (la entrada también se desplaza: antes se quedaba en la posición sin mover y aparecías en la roca)
-    spawns: spawns.filter((sp) => Math.hypot(sp.x - (start.x + ox), sp.y - (start.y + oy)) > 500 && Math.hypot(sp.x - arena.x, sp.y - arena.y) > ARENA_R + 60),
-    start: { x: start.x + ox, y: start.y + oy },
     w: Math.ceil(Math.max(...xs) + ox + pad),
     h: Math.ceil(Math.max(...ys) + oy + pad),
   }
+  // La entrada va en el punto del camino principal más lejos andando del jefe: el camino a
+  // veces se cruza consigo mismo y el jefe quedaba a dos pasos de la entrada.
+  const walkFrom = walkDist(cv, arena.x, arena.y)
+  let entry = { x: start.x + ox, y: start.y + oy }, best = walkFrom(entry.x, entry.y)
+  for (const nd of nodes) {
+    const d = walkFrom(nd.x + ox, nd.y + oy)
+    if (d > best) { best = d; entry = { x: nd.x + ox, y: nd.y + oy } }
+  }
+  if (entry.x !== start.x + ox || entry.y !== start.y + oy) rooms.push({ x: entry.x, y: entry.y, r: 120 }) // sala de entrada
+  cv.start = entry
+  cv.spawns = spawns.filter((sp) => Math.hypot(sp.x - entry.x, sp.y - entry.y) > 500 && Math.hypot(sp.x - arena.x, sp.y - arena.y) > ARENA_R + 60)
   // los cofres y enemigos tienen que estar en el suelo
   cv.chests = cv.chests.filter((c) => caveWalk(cv, c.x, c.y))
   cv.spawns = cv.spawns.filter((c) => caveWalk(cv, c.x, c.y))
   cv.deco = decorate(cv, R)
   return cv
+}
+
+// Distancia andando (en pasos de 24 px) desde (x0, y0) a cualquier punto de la cueva
+function walkDist(cv, x0, y0) {
+  const G = 24, W = Math.ceil(cv.w / G), H = Math.ceil(cv.h / G)
+  const D = new Int32Array(W * H).fill(-1)
+  const cell = (x, y) => Math.max(0, Math.min(H - 1, Math.round(y / G))) * W + Math.max(0, Math.min(W - 1, Math.round(x / G)))
+  const q = [cell(x0, y0)]
+  D[q[0]] = 0
+  for (let h = 0; h < q.length; h++) {
+    const k = q[h], x = k % W, y = (k / W) | 0
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = x + dx, ny = y + dy
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue
+      const n = ny * W + nx
+      if (D[n] >= 0 || !onGround(cv, nx * G, ny * G)) continue
+      D[n] = D[k] + 1
+      q.push(n)
+    }
+  }
+  return (x, y) => D[cell(x, y)]
 }
 
 function distSeg(px, py, s) {
@@ -433,23 +462,87 @@ export function renderCaveTile(cv, P, tx, ty) {
   return c
 }
 
-// Boca de la cueva en el suelo de la Luna (se dibuja bajo el polvo: aparece al barrer)
+// Boca de la cueva en el suelo de la Luna (se dibuja bajo el polvo: aparece al barrer).
+// Un agujero de borde irregular con la pared del fondo a la vista, una escalera de mano
+// que baja a la oscuridad y rocas facetadas amontonadas en el borde. Cada cueva sale
+// distinta (la forma sale de su posición).
 export function drawCaveMouth(g, x, y, P) {
   const base = P.floorRgb
+  const R = rng(Math.round(x) * 73856093 ^ Math.round(y) * 19349663)
+  const M = MOUTH_R
+  // contorno del agujero: irregular, algo más ancho que alto
+  const n = 13
+  const hole = Array.from({ length: n }, (_, i) => {
+    const a = (i / n) * Math.PI * 2 + (R() - 0.5) * 0.25
+    const k = 0.82 + R() * 0.22
+    return [Math.cos(a) * M * 1.08 * k, Math.sin(a) * M * 0.86 * k]
+  })
+  const scaled = (pts, s, dx = 0, dy = 0) => pts.map(([px, py]) => [px * s + dx, py * s + dy])
   g.save()
   g.translate(x, y)
-  g.fillStyle = shade(base, 1.08)
-  g.beginPath(); g.ellipse(0, 0, MOUTH_R * 1.35, MOUTH_R * 1.1, 0, 0, Math.PI * 2); g.fill()
-  for (let i = 0; i < 9; i++) {
-    const a = (i / 9) * Math.PI * 2
-    g.fillStyle = shade(base, 0.8)
-    g.beginPath(); g.ellipse(Math.cos(a) * MOUTH_R * 1.2, Math.sin(a) * MOUTH_R * 0.98, 10, 7, a, 0, Math.PI * 2); g.fill()
-    g.strokeStyle = shade(base, 0.55); g.lineWidth = 2; g.stroke()
+  // suelo hundido alrededor
+  g.fillStyle = shade(base, 0.9)
+  poly(g, scaled(hole, 1.42, 2, 3)); g.fill()
+  g.strokeStyle = shade(base, 0.72); g.lineWidth = 2; g.stroke()
+  // grietas que salen del borde
+  g.strokeStyle = shade(base, 0.6); g.lineWidth = 2; g.lineCap = 'round'
+  for (let i = 0; i < 4; i++) {
+    const p = hole[Math.floor(R() * n)]
+    let cx = p[0] * 1.05, cy = p[1] * 1.05
+    const ang = Math.atan2(cy, cx)
+    g.beginPath(); g.moveTo(cx, cy)
+    for (let s = 0; s < 3; s++) {
+      const a = ang + (R() - 0.5) * 0.9, l = 9 + R() * 12
+      cx += Math.cos(a) * l; cy += Math.sin(a) * l
+      g.lineTo(cx, cy)
+    }
+    g.stroke()
   }
-  const hole = g.createRadialGradient(-8, -10, 4, 0, 0, MOUTH_R)
-  hole.addColorStop(0, '#000'); hole.addColorStop(0.7, '#0b0b10'); hole.addColorStop(1, shade(base, 0.35))
-  g.fillStyle = hole
-  g.beginPath(); g.ellipse(0, 0, MOUTH_R, MOUTH_R * 0.8, 0, 0, Math.PI * 2); g.fill()
-  g.strokeStyle = shade(base, 0.5); g.lineWidth = 3; g.stroke()
+  // agujero: la pared del fondo (arriba) se ve iluminada y el resto es negro
+  g.fillStyle = shade(base, 0.5)
+  poly(g, hole); g.fill()
+  g.save()
+  poly(g, hole); g.clip()
+  g.fillStyle = shade(base, 0.32)
+  poly(g, scaled(hole, 0.96, 0, M * 0.2)); g.fill()
+  g.fillStyle = '#07070b'
+  poly(g, scaled(hole, 0.9, 0, M * 0.34)); g.fill()
+  // escalera de mano apoyada en la pared del fondo, que se pierde en la oscuridad
+  const lx = (R() - 0.5) * M * 0.5
+  const top = -M * 0.95, bot = M * 0.15
+  g.strokeStyle = '#3b2412'; g.lineWidth = 5
+  g.beginPath(); g.moveTo(lx - 9, top); g.lineTo(lx - 7, bot); g.moveTo(lx + 9, top); g.lineTo(lx + 7, bot); g.stroke()
+  g.strokeStyle = '#a16207'; g.lineWidth = 3
+  g.beginPath(); g.moveTo(lx - 9, top); g.lineTo(lx - 7, bot); g.moveTo(lx + 9, top); g.lineTo(lx + 7, bot); g.stroke()
+  g.strokeStyle = '#854d0e'; g.lineWidth = 3
+  for (let ry = top + 7; ry < bot; ry += 9) { g.beginPath(); g.moveTo(lx - 8, ry); g.lineTo(lx + 8, ry); g.stroke() }
+  const fade = g.createLinearGradient(0, -M * 0.55, 0, M * 0.2)
+  fade.addColorStop(0, 'rgba(7,7,11,0)'); fade.addColorStop(1, 'rgba(7,7,11,1)')
+  g.fillStyle = fade
+  g.fillRect(-M * 1.3, -M * 0.55, M * 2.6, M * 1.6)
+  g.restore()
+  // borde del agujero
+  g.strokeStyle = shade(base, 0.3); g.lineWidth = 3; g.lineJoin = 'round'
+  poly(g, hole); g.stroke()
+  // rocas facetadas amontonadas en el borde: más en un lado que en otro
+  const heap = R() * Math.PI * 2
+  const rocks = []
+  for (let i = 0; i < 9; i++) {
+    const a = heap + (R() - 0.5) * (i < 5 ? 2.2 : 6)
+    const d = 1.0 + R() * 0.28
+    rocks.push({ x: Math.cos(a) * M * 1.08 * d, y: Math.sin(a) * M * 0.86 * d, r: i < 3 ? 10 + R() * 8 : 4 + R() * 6, v: R(), rot: R() * 6 })
+  }
+  rocks.sort((p, q) => p.y - q.y)
+  for (const k of rocks) {
+    const pts = chunk(k.x, k.y, k.r, k.r > 9 ? 7 : 5, k.v, k.rot)
+    g.fillStyle = 'rgba(0,0,0,0.25)'
+    poly(g, pts.map(([px, py]) => [px + k.r * 0.2, py + k.r * 0.3])); g.fill()
+    g.fillStyle = shade(base, 0.72)
+    poly(g, pts); g.fill()
+    g.strokeStyle = shade(base, 0.38); g.lineWidth = 2; g.stroke()
+    // cara de arriba, más clara
+    g.fillStyle = shade(base, 0.95)
+    poly(g, pts.map(([px, py]) => [k.x + (px - k.x) * 0.5 - k.r * 0.15, k.y + (py - k.y) * 0.5 - k.r * 0.2])); g.fill()
+  }
   g.restore()
 }

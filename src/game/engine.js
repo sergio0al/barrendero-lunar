@@ -28,7 +28,6 @@ import { drawStationLive, lampGlow, lampHoles, makeStation, renderStationTile } 
 import { EVENT_GAP, EVENT_TTL, FIRST_EVENT, drawGift, kindById, pickKind } from './events'
 
 const BOSS_DEATH = 1.4 // segundos que tarda el jefe en reventar
-const LEAVE_T = 0.45 // segundos que tarda la luz en cerrarse al salir de la cueva
 
 const COLS = ZW / CELL
 const ROWS = ZH / CELL
@@ -1241,7 +1240,6 @@ export class Engine {
 
   exitCave() {
     const s = this.s
-    this.leaving = null
     const [x, y] = s.cave === 'station' ? doorXY('station') : this.caveXY(CAVES[s.cave])
     s.scene = 'moon'
     s.px = x
@@ -1596,11 +1594,6 @@ export class Engine {
     for (const b of this.blasts) b.t += dt * 2.5
     this.blasts = this.blasts.filter((b) => b.t < 1)
     this.updateBossDeath(dt)
-    if (this.leaving != null) {
-      this.leaving -= dt
-      if (this.leaving <= 0) { this.leaving = null; if (s.scene === 'cave') this.exitCave() }
-      return // mientras se apaga la luz no te mueves
-    }
     this.walk(dt)
     this.updateShards(dt)
     this.updateLost(dt)
@@ -1618,8 +1611,8 @@ export class Engine {
         else if (this.prompt.power) this.powerStation()
         else if (this.prompt.lost) this.followLost()
         else if (this.prompt.search != null) this.search = { i: this.prompt.search, t: 0, dur: 1.2 }
-        else if (s.scene === 'moon') this.enterCave(this.prompt.cave)
-        else if (s.scene === 'cave') this.leaving = LEAVE_T // la luz se cierra y sales
+        else if (s.scene === 'moon') { const i = this.prompt.cave; this.startTrans('site', () => this.enterCave(i)) }
+        else if (s.scene === 'cave') this.startTrans('site', () => this.exitCave())
         this.prompt = null
       }
     }
@@ -1879,13 +1872,12 @@ export class Engine {
       this.dark.height = this.H
     }
     const d = this.dark.getContext('2d')
-    // la luz no cambia de golpe: se abre al entrar, crece en la arena, mengua al salir de ella
-    // y se cierra antes de salir de la cueva
-    const want = this.leaving != null ? 0 : (this.vehicle().light || 120) * (inArena ? 1.7 : 1)
+    // la luz no cambia de golpe: se abre al entrar, crece en la arena y mengua al salir de ella
+    const want = (this.vehicle().light || 120) * (inArena ? 1.7 : 1)
     const ldt = Math.min(0.1, Math.max(0, t - (this.lightT ?? t)))
     this.lightT = t
     if (this.lightL == null) this.lightL = want
-    this.lightL += (want - this.lightL) * Math.min(1, ldt * (this.leaving != null ? 9 : 3.5))
+    this.lightL += (want - this.lightL) * Math.min(1, ldt * 3.5)
     const L = Math.max(1, this.lightL) * (1 + Math.sin(t * 7) * 0.015)
     d.globalCompositeOperation = 'source-over'
     d.clearRect(0, 0, this.W, this.H)
