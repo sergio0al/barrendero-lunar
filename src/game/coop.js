@@ -73,10 +73,13 @@ export function updateMate(eng, m, dt) {
   fireMate(eng, m, dt, K.has('p2fire'))
 }
 
-// Compañero online: su navegador manda dónde está y qué hace; aquí se barre, se pica y se dispara por él
+// Compañero online: su navegador manda dónde está y qué hace; aquí se barre, se pica y se dispara por él.
+// Va por su cuenta: puede estar en la superficie aunque el anfitrión esté dentro de la base o de una cueva
 function updateRemote(eng, m, dt) {
   const inp = m.input
-  if (!mateActive(eng) || !inp) { m.hidden = true; m.moving = false; return }
+  m.loc = inp?.loc ?? 'moon'
+  if (m.loc === 'base') { m.ix = inp.x; m.iy = inp.y; m.a = inp.a; m.walk = inp.walk; m.moving = inp.moving; m.fill = m.p.bucket / eng.capacity(m.p) }
+  if (eng.final || !inp || m.loc !== 'moon') { m.hidden = true; if (m.loc !== 'base') m.moving = false; m.tip = m.brush = null; return }
   if (m.hidden) { m.hidden = false; m.tip = null }
   m.x = inp.x; m.y = inp.y; m.a = inp.a; m.walk = inp.walk; m.moving = inp.moving; m.aimA = inp.aimA
   if (m.moving) {
@@ -85,7 +88,8 @@ function updateRemote(eng, m, dt) {
     if (rock && rock.b.mineral !== 'stone') eng.mine(rock, dt, m.p ?? eng.s)
   }
   sweepMate(eng, m)
-  fireMate(eng, m, dt, inp.fire)
+  // con el anfitrión dentro, fuera no hay combate (la superficie está en calma)
+  if (eng.s.scene === 'moon' && !eng.trans) fireMate(eng, m, dt, inp.fire)
 }
 
 // Dónde está la herramienta de un compañero (siempre a pie)
@@ -137,7 +141,7 @@ function fireMate(eng, m, dt, want) {
   const p = m.p ?? eng.s
   const gun = weapon(p.lv.gun)
   m.fireCd -= dt
-  if (gun.dmg <= 0 || eng.paused || !want || m.fireCd > 0) return
+  if (gun.dmg <= 0 || (!m.remote && eng.paused) || !want || m.fireCd > 0) return // el invitado tiene su propia pausa
   m.fireCd = 1 / gun.rate
   for (let i = 0; i < gun.shots; i++) {
     const a = m.aimA + (gun.shots > 1 ? (i / (gun.shots - 1) - 0.5) * gun.spread * 2 : 0)

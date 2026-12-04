@@ -993,14 +993,16 @@ export class Engine {
   }
 
   // Coloca un enemigo cerca de ti en la Luna (los titanes salen poco: son difíciles de encontrar)
-  spawnMoonEnemy() {
+  // at = jugador cerca del que sale (online: a veces al lado de un invitado)
+  spawnMoonEnemy(at = null) {
     const s = this.s
     const r = Math.random()
+    const c = at ?? { x: s.px, y: s.py }
     // los escupidores y las chispas salen cuando ya tienes arma (si no, sería imposible)
-    const armed = (s.lv.gun || 0) >= 1
+    const armed = ((at?.p ?? s).lv.gun || 0) >= 1
     const type = r < 0.07 ? 'titan' : armed && r < 0.2 ? 'spitter' : armed && r < 0.32 ? 'bomber' : r < 0.6 ? 'brute' : 'runner'
     const a = Math.random() * Math.PI * 2, d = 650 + Math.random() * 300
-    const x = mod(s.px + Math.cos(a) * d, WORLD_W), y = mod(s.py + Math.sin(a) * d, WORLD_H)
+    const x = mod(c.x + Math.cos(a) * d, WORLD_W), y = mod(c.y + Math.sin(a) * d, WORLD_H)
     if (Math.hypot(wrapD(x - BASE.x, WORLD_W), wrapD(y - BASE.y, WORLD_H)) > 900) this.enemies.push(makeEnemy(type, x, y, s.moon))
   }
 
@@ -1064,7 +1066,8 @@ export class Engine {
       this.alienTimer -= dt
       if (this.alienTimer <= 0) {
         this.alienTimer = Math.max(1.5, 5 - s.moon * 0.4) * (0.6 + Math.random() * 0.8)
-        if (this.enemies.length < Math.min(14, 4 + s.moon * 2)) this.spawnMoonEnemy()
+        const all = moonPlayers(this)
+        if (this.enemies.length < Math.min(14, 4 + s.moon * 2) * Math.min(2, all.length)) this.spawnMoonEnemy(all[Math.floor(Math.random() * all.length)])
       }
     } else {
       this.cave.spawns.forEach((p, k) => {
@@ -1266,7 +1269,8 @@ export class Engine {
       }
     }
     this.bullets = this.bullets.filter((b) => b.life > 0)
-    this.enemies = this.enemies.filter((e) => e.hp > 0.001 && (s.scene === 'cave' || this.dist(e.x, e.y) < 1800))
+    const nearAny = (x, y, r) => players.some((q) => Math.hypot(wrapD(x - q.x, WORLD_W), wrapD(y - q.y, WORLD_H)) < r)
+    this.enemies = this.enemies.filter((e) => e.hp > 0.001 && (s.scene === 'cave' || nearAny(e.x, e.y, 1800)))
     // cristales lunares (solo en la superficie): aparecen cerca y dan monedas
     if (s.scene !== 'moon' || this.final) return
     this.crystalTimer -= dt
@@ -1274,7 +1278,8 @@ export class Engine {
       this.crystalTimer = 5 + Math.random() * 5
       if (this.crystals.length < 6) {
         const a = Math.random() * Math.PI * 2, d = 350 + Math.random() * 600
-        const cx = mod(s.px + Math.cos(a) * d, WORLD_W), cy = mod(s.py + Math.sin(a) * d, WORLD_H)
+        const at = players[Math.floor(Math.random() * players.length)]
+        const cx = mod(at.x + Math.cos(a) * d, WORLD_W), cy = mod(at.y + Math.sin(a) * d, WORLD_H)
         if (!hitsBoulder(cx, cy, 30)) this.crystals.push({ x: cx, y: cy })
       }
     }
@@ -1289,7 +1294,7 @@ export class Engine {
         this.floats.push({ x: c.x, y: c.y - 20, t: 0, text: `+${coins}` })
       }
     }
-    this.crystals = this.crystals.filter((c) => !c.taken && this.dist(c.x, c.y) < 2200)
+    this.crystals = this.crystals.filter((c) => !c.taken && nearAny(c.x, c.y, 2200))
   }
 
   // El jefe tiembla, parpadea y se va llenando de explosiones; al final revienta.
@@ -2416,6 +2421,17 @@ export class Engine {
     g.fillText('J' + m.id, cx, cy - BODY_R - 22)
   }
 
+  // Otro jugador dentro de un interior (base o cueva), en coordenadas de ese interior (ya trasladadas)
+  drawMateInside(g, m, x, y, t) {
+    drawPlayer(g, x, y, m.a, m.walk, false, null, m.fill ?? 0, m.moving, t, suitById(m.suit ?? playerSuit(m.id, this.s.suit)))
+    plate(g, x, y - BODY_R - 30, 30, 16, 'rgba(15,23,42,0.85)', '#60a5fa')
+    g.fillStyle = '#bfdbfe'
+    g.font = 'bold 11px sans-serif'
+    g.textAlign = 'center'
+    g.textBaseline = 'middle'
+    g.fillText('J' + m.id, x, y - BODY_R - 22)
+  }
+
   drawInteriorScene(g, t) {
     if (!this.interior) this.interior = renderInterior()
     // la cámara sigue al barrendero, pero no baja más allá del borde de abajo de la base:
@@ -2440,6 +2456,7 @@ export class Engine {
     g.translate(ox, oy)
     drawInteriorDynamic(g, this.s, t, this.pad, this.diaryNew)
     drawCrew(g, this.crew, t, this.s.ix, this.s.iy, this.questMarks())
+    for (const m of this.mates) if (m.loc === 'base') this.drawMateInside(g, m, m.ix, m.iy, t) // online: otros jugadores en la base
     g.restore()
     g.save()
     g.translate(0, heroDy)

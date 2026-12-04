@@ -8,17 +8,16 @@ import ToolShop from './components/ToolShop'
 import Armory from './components/Armory'
 import Vehicles from './components/Vehicles'
 import { useTouch, useUiScale } from './ui'
-import { fmt } from './game/config'
 import { setMapSize } from './game/map'
 import { GuestEngine, WALLET, guestState, joinGame, walletOf } from './game/online'
 import { netError } from './game/net'
 import { saveKeyOf } from './saves'
 
 const WAIT_TEXT = {
-  base: 'El anfitrión está en la base. Espera a que salga…',
-  cave: 'El anfitrión ha entrado en una cueva. Espera a que salga…',
   final: 'El anfitrión está luchando contra el jefe final…',
 }
+// salas de la base que puede usar un invitado (con su dinero); las demás son de la partida del anfitrión
+const GUEST_SHOPS = new Set(['upgrades', 'tools', 'weapons', 'vehicles'])
 
 const readSlot = (slot) => {
   if (slot == null) return null
@@ -47,7 +46,7 @@ export default function GuestGame({ code, slot, onExit }) {
   const [phase, setPhase] = useState('connecting')
   const [snap, setSnap] = useState(null)
   const [paused, setPaused] = useState(false)
-  const [panelId, setPanel] = useState(null) // null · 'door' · 'upgrades' · 'tools' · 'weapons' · 'vehicles'
+  const [panelId, setPanel] = useState(null) // null · 'upgrades' · 'tools' · 'weapons' · 'vehicles' (salas de la base)
   const panelRef = useRef(null)
   useEffect(() => { panelRef.current = panelId }, [panelId])
   const [myId, setMyId] = useState(null)
@@ -94,7 +93,15 @@ export default function GuestGame({ code, slot, onExit }) {
       const e = engineRef.current
       if (!s || !e) return
       e.paused = paused || panelRef.current !== null
-      if (e.openDoor) { e.openDoor = false; if (!paused && panelRef.current === null) setPanel('door') }
+      // al pisar la placa de una sala de la base se abre su tienda
+      if (e.padEntered) {
+        const id = e.padEntered
+        e.padEntered = null
+        if (!paused && panelRef.current === null) {
+          if (GUEST_SHOPS.has(id)) setPanel(id)
+          else if (id !== 'tolva' && id !== 'heal') toastQ.current.push('Esa sala es de la partida del anfitrión')
+        }
+      }
       if (e.notices.length) toastQ.current.push(...e.notices.splice(0))
       if (!toastQ.current.length) setToast(null)
       setSnap({
@@ -106,7 +113,6 @@ export default function GuestGame({ code, slot, onExit }) {
         event: e.event ? { ...e.event } : null,
         buffs: { ...(e.buffs ?? {}) },
         cap: e.capacity(),
-        price: e.price(),
         parts: [...(s.parts ?? [])],
         facing: e.pl.a,
         stamina: e.stamina,
@@ -183,35 +189,13 @@ export default function GuestGame({ code, slot, onExit }) {
           </div>
         )}
       </div>
-      {/* puerta de la base: vender el bidón y las tiendas, con tu dinero */}
+      {/* tiendas de la base, con tu dinero */}
       {panelId && snap && (
         <div className="absolute inset-0 z-20" style={{ zoom: k }}>
-          {panelId === 'door' && (
-            <div className="absolute inset-0 grid place-items-center bg-slate-950/60 backdrop-blur-sm font-game text-white" onMouseDown={close}>
-              <div className={`${panel} w-[min(400px,92%)]`} onMouseDown={(e) => e.stopPropagation()}>
-                <div className="ui-hazard h-2" />
-                <div className="px-6 pt-5 pb-6 flex flex-col gap-3">
-                  <span className="ui-label">Base lunar · puerta</span>
-                  <h2 className="text-2xl font-bold tracking-wide">VENDER Y COMPRAR</h2>
-                  <p className="text-sm text-slate-300">
-                    Bidón: <b>{snap.bucket.toFixed(1)} / {Math.round(snap.cap)} kg</b> · vale unas <b className="text-amber-300">{fmt(Math.floor(snap.bucket * snap.price))}</b> monedas
-                  </p>
-                  <button onClick={() => send({ t: 'sell' })} disabled={snap.bucket <= 0} className={`${btn} py-2.5 text-base bg-[var(--color-hazard)] text-slate-950 hover:brightness-110 disabled:opacity-40`}>Vender el bidón</button>
-                  <div className="grid grid-cols-2 gap-2">
-                    <button onClick={() => setPanel('upgrades')} className={`${btn} py-2 text-sm bg-slate-700 hover:bg-slate-600 text-white`}>Mejoras</button>
-                    <button onClick={() => setPanel('tools')} className={`${btn} py-2 text-sm bg-slate-700 hover:bg-slate-600 text-white`}>Herramientas</button>
-                    <button onClick={() => setPanel('weapons')} className={`${btn} py-2 text-sm bg-slate-700 hover:bg-slate-600 text-white`}>Armería</button>
-                    <button onClick={() => setPanel('vehicles')} className={`${btn} py-2 text-sm bg-slate-700 hover:bg-slate-600 text-white`}>Vehículos</button>
-                  </div>
-                  <button onClick={close} className={`${btn} py-2 text-sm bg-slate-800 hover:bg-slate-700 text-slate-200`}>Cerrar</button>
-                </div>
-              </div>
-            </div>
-          )}
-          {panelId === 'upgrades' && <Shop snap={snap} onBuy={(id) => send({ t: 'buy', kind: 'upgrade', id })} onClose={() => setPanel('door')} />}
-          {panelId === 'tools' && <ToolShop snap={snap} onBuy={(id) => send({ t: 'buy', kind: 'upgrade', id })} onClose={() => setPanel('door')} />}
-          {panelId === 'weapons' && <Armory snap={snap} onBuy={() => send({ t: 'buy', kind: 'weapon' })} onClose={() => setPanel('door')} />}
-          {panelId === 'vehicles' && <Vehicles snap={snap} onBuy={() => send({ t: 'buy', kind: 'vehicle' })} onClose={() => setPanel('door')} />}
+          {panelId === 'upgrades' && <Shop snap={snap} onBuy={(id) => send({ t: 'buy', kind: 'upgrade', id })} onClose={close} />}
+          {panelId === 'tools' && <ToolShop snap={snap} onBuy={(id) => send({ t: 'buy', kind: 'upgrade', id })} onClose={close} />}
+          {panelId === 'weapons' && <Armory snap={snap} onBuy={() => send({ t: 'buy', kind: 'weapon' })} onClose={close} />}
+          {panelId === 'vehicles' && <Vehicles snap={snap} onBuy={() => send({ t: 'buy', kind: 'vehicle' })} onClose={close} />}
         </div>
       )}
       {paused && (
