@@ -17,6 +17,7 @@ import { suitById } from './suits'
 import { drawCrew, drawStray, makeCrew, updateCrew } from './crew'
 import { LOST_EVERY, LOST_LEAVE, LOST_TALK, VISITORS, hasSkill, visitorById } from './visitors'
 import { FIRST_QUEST, QUEST_GAP, makeQuest, questDone } from './quests'
+import { makeMate, mateSuit, mateTip, moonPlayers, updateMate } from './coop'
 
 // Críticos: cada impacto tiene esta probabilidad de hacer CRIT_MULT veces el daño
 const CRIT_CHANCE = 0.15
@@ -62,6 +63,7 @@ export class Engine {
     this.store = store // ref.current con el estado de la partida
     this.pl = { a: -Math.PI / 2, walk: 0, moving: false } // animación del barrendero
     this.keys = new Set()
+    this.mates = [] // compañeros (cooperativo): de momento el jugador 2 local
     this.tip = null // dónde está la herramienta (mundo)
     this.brush = null // dónde está el cepillo del vehículo (mundo)
     this.particles = []
@@ -415,6 +417,16 @@ export class Engine {
 
   // Teclado: WASD o flechas
   onKey(e, down) {
+    // con el jugador 2 activado, las flechas y Enter son suyos
+    if (this.mates.length) {
+      const k2 = { arrowup: 'p2up', arrowdown: 'p2down', arrowleft: 'p2left', arrowright: 'p2right', enter: 'p2fire' }[e.key.toLowerCase()]
+      if (k2) {
+        e.preventDefault()
+        if (down) this.keys.add(k2)
+        else this.keys.delete(k2)
+        return
+      }
+    }
     if (e.key.toLowerCase() === 'e') {
       if (down) this.ePressed = true
       return
@@ -424,6 +436,12 @@ export class Engine {
     if (e.key.startsWith('Arrow') || e.key === ' ') e.preventDefault()
     if (down) this.keys.add(k)
     else this.keys.delete(k)
+  }
+
+  // Activa o quita el jugador 2 (local, mismo teclado)
+  setCoop(on) {
+    this.mates = on ? [makeMate(2)] : []
+    for (const k of ['p2up', 'p2down', 'p2left', 'p2right', 'p2fire']) this.keys.delete(k)
   }
 
   // Estamina: devuelve el multiplicador de velocidad de este fotograma y la gasta o la recupera
@@ -1027,12 +1045,17 @@ export class Engine {
         this.enemies.push(makeEnemy(p.type, p.x, p.y, s.moon))
       })
     }
-    // enemigos: van a por ti y te pegan al tocarte
+    // enemigos: van a por el jugador más cercano y le pegan al tocarle (la vida es compartida)
+    const players = s.scene === 'moon' ? moonPlayers(this) : [{ x: sp.px, y: sp.py }]
     for (const e of this.enemies) {
       const T = ENEMIES[e.type]
       if (e.hp <= 0.001) continue
-      const [dx, dy] = sp.d(e.x, e.y, sp.px, sp.py)
-      const d = Math.hypot(dx, dy)
+      let dx = 0, dy = 0, d = Infinity
+      for (const pl of players) {
+        const [qx, qy] = sp.d(e.x, e.y, pl.x, pl.y)
+        const qd = Math.hypot(qx, qy)
+        if (qd < d) { dx = qx; dy = qy; d = qd }
+      }
       e.a = Math.atan2(dy, dx)
       e.hit = Math.max(0, e.hit - dt)
       e.cd -= dt
@@ -1097,9 +1120,8 @@ export class Engine {
       ;[o.x, o.y] = sp.fix(o.x + o.vx * dt, o.y + o.vy * dt)
       o.life -= dt
       const blocked = o.fin ? false : s.scene === 'cave' ? !caveWalk(this.cave, o.x, o.y, 0) : hitsBoulder(o.x, o.y, 2) // las del jefe final atraviesan las rocas
-      const [odx, ody] = sp.d(o.x, o.y, sp.px, sp.py)
       if (blocked) o.life = 0
-      else if (Math.hypot(odx, ody) < o.r + BODY_R - 2) { o.life = 0; this.hurt(o.dmg) }
+      else if (players.some((pl) => Math.hypot(...sp.d(o.x, o.y, pl.x, pl.y)) < o.r + BODY_R - 2)) { o.life = 0; this.hurt(o.dmg) }
     }
     this.orbs = this.orbs.filter((o) => o.life > 0)
     for (const w of this.rings) {
@@ -1212,7 +1234,7 @@ export class Engine {
       }
     }
     for (const c of this.crystals) {
-      if (this.dist(c.x, c.y) < 28) {
+      if (players.some((pl) => Math.hypot(wrapD(c.x - pl.x, WORLD_W), wrapD(c.y - pl.y, WORLD_H)) < 28)) {
         const coins = Math.max(10, Math.round(this.capacity() * this.price() * 0.4))
         s.coins += coins
         c.taken = true
@@ -1841,6 +1863,7 @@ export class Engine {
     this.blasts = this.blasts.filter((b) => b.t < 1)
     this.updateBossDeath(dt)
     this.walk(dt)
+    for (const m of this.mates) updateMate(this, m, dt)
     if (!this.pl.moving || this.trans) this.staminaMul(dt, false) // quieto (o entrando/saliendo): recuperas estamina
     this.updateShards(dt)
     this.updateLost(dt)
@@ -2315,6 +2338,28 @@ export class Engine {
     }
   }
 
+  // Compañero (cooperativo): a pie, con la herramienta, el arma y una etiqueta encima
+  drawMate(g, m, t) {
+    const [cx, cy] = this.toScreen(m.x, m.y)
+    const r = this.toolRadius()
+    const tip = mateTip(this, m)
+    const [tx, ty] = this.toScreen(tip.x, tip.y)
+    drawTool(g, tool(this.s.lv.size).id, tx, ty, r, Math.atan2(cy - ty, cx - tx) - HANDLE, this.room() <= 0, t)
+    const k = (BODY_R + 5) / Math.max(1, Math.hypot(tx - cx, ty - cy))
+    drawPlayer(g, cx, cy, m.a, m.walk, false, { x: cx + (tx - cx) * k, y: cy + (ty - cy) * k }, this.s.bucket / this.capacity(), m.moving, t, suitById(mateSuit(this.s.suit)))
+    const gun = weapon(this.s.lv.gun)
+    if (gun.dmg > 0) {
+      const side = m.a - Math.PI / 2
+      drawWeapon(g, gun.id, cx + Math.cos(side) * 12, cy + Math.sin(side) * 12, m.aimA, 1)
+    }
+    plate(g, cx, cy - BODY_R - 30, 30, 16, 'rgba(15,23,42,0.85)', '#60a5fa')
+    g.fillStyle = '#bfdbfe'
+    g.font = 'bold 11px sans-serif'
+    g.textAlign = 'center'
+    g.textBaseline = 'middle'
+    g.fillText('J' + m.id, cx, cy - BODY_R - 22)
+  }
+
   drawInteriorScene(g, t) {
     if (!this.interior) this.interior = renderInterior()
     // la cámara sigue al barrendero, pero no baja más allá del borde de abajo de la base:
@@ -2435,6 +2480,7 @@ export class Engine {
     // barrendero, vehículo, herramienta y arma (contra el jefe final, a pie y solo con el arma)
     if (F) this.drawHero(g, t, false, true)
     else this.drawHero(g, t, true)
+    for (const m of this.mates) if (!m.hidden) this.drawMate(g, m, t)
     // enemigos y disparos
     for (const e of this.enemies) {
       const [sx, sy] = this.toScreen(e.x, e.y)
@@ -2463,8 +2509,10 @@ export class Engine {
     for (const q of this.particles) {
       const [x0, y0] = this.toScreen(q.x0, q.y0)
       const k = q.t * q.t
+      let tx = bpx, ty = bpy
+      if (q.mate) { const [mx, my] = this.toScreen(q.mate.x, q.mate.y); tx = mx - Math.cos(q.mate.a) * (BODY_R + 1); ty = my - Math.sin(q.mate.a) * (BODY_R + 1) }
       g.beginPath()
-      g.arc(x0 + (bpx - x0) * k + Math.sin(q.t * Math.PI) * q.arc * 0.3, y0 + (bpy - y0) * k - Math.sin(q.t * Math.PI) * 14, q.s * (1 - q.t * 0.6), 0, 7)
+      g.arc(x0 + (tx - x0) * k + Math.sin(q.t * Math.PI) * q.arc * 0.3, y0 + (ty - y0) * k - Math.sin(q.t * Math.PI) * 14, q.s * (1 - q.t * 0.6), 0, 7)
       g.fill()
     }
     for (const [sx, sy, b, prog] of tags) drawMineralTag(g, sx, sy, b, prog)

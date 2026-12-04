@@ -2,7 +2,7 @@ import { btn, Key, panel } from './Hud'
 import { toggleFullscreen } from '../ui'
 
 // Menú de pausa (Esc): seguir jugando o guardar y volver al menú de inicio
-export default function Pause({ slot, onResume, onExit }) {
+export default function Pause({ slot, onResume, onExit, coop, onCoop }) {
   return (
     <div className="absolute inset-0 z-30 grid place-items-center bg-slate-950/70 backdrop-blur-sm font-game text-white" onMouseDown={onResume}>
       <div className={`${panel} w-[min(360px,92%)]`} onMouseDown={(e) => e.stopPropagation()}>
@@ -17,6 +17,14 @@ export default function Pause({ slot, onResume, onExit }) {
             <button onClick={toggleFullscreen} className={`${btn} py-2.5 text-base bg-slate-700 hover:bg-slate-600 text-white`}>
               {document.fullscreenElement ? 'Salir de pantalla completa' : 'Pantalla completa'}
             </button>
+          )}
+          <button onClick={onCoop} className={`${btn} py-2.5 text-base ${coop ? 'bg-sky-600 hover:bg-sky-500' : 'bg-slate-700 hover:bg-slate-600'} text-white`}>
+            {coop ? 'Quitar jugador 2' : 'Añadir jugador 2 (mismo teclado)'}
+          </button>
+          {coop && (
+            <p className="-mt-1 text-xs text-slate-300">
+              J1: WASD · Espacio dispara · J2: flechas · Enter dispara. Compartís bidón, dinero y vida.
+            </p>
           )}
           <button onClick={onExit} className={`${btn} py-2.5 text-base bg-slate-700 hover:bg-slate-600 text-white`}>
             Guardar y salir al menú

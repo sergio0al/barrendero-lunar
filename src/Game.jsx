@@ -91,6 +91,7 @@ export default function Game({ slot, onExit }) {
   // null = jugando · 'upgrades' | 'tools' | 'robots' | 'vehicles' | 'weapons' | 'super' = tienda de una sala de la base
   const [shop, setShop] = useState(null)
   const shopRef = useRef(null)
+  const [coop, setCoop] = useState(false) // jugador 2 local (mismo teclado)
   const [talk, setTalk] = useState(null) // astronauta con el que hablas
   const [note, setNote] = useState(null) // nota de la estación abandonada que estás leyendo
   const tutCtx = useRef({}) // datos del paso del tutorial (desde dónde empezaste a andar…)
@@ -279,7 +280,8 @@ export default function Game({ slot, onExit }) {
       }
       if (cur === 'admin') { if (k === 'escape') setShop(null); return }
       if (k === 'l' && !e.repeat) setShop((v) => (v === 'achievements' ? null : v === null ? 'achievements' : v))
-      else if (cur && (k === 'escape' || (MOVE_KEYS.has(k) && !e.repeat))) setShop(null)
+      // con el jugador 2, las flechas son suyas: no cierran la ventana del jugador 1
+      else if (cur && (k === 'escape' || (MOVE_KEYS.has(k) && !e.repeat && !(engineRef.current?.mates.length && k.startsWith('arrow'))))) setShop(null)
       else if (!cur && k === 'escape') setShop('pause')
     }
     window.addEventListener('keydown', onKey)
@@ -505,7 +507,7 @@ export default function Game({ slot, onExit }) {
           {shop === 'suits' && <Wardrobe snap={snap} onBuy={buySuit} onWear={wearSuit} onClose={close} />}
           {shop === 'super' && <SuperShip snap={snap} onBuild={buildSuper} onClose={close} />}
           {shop === 'achievements' && <Achievements snap={snap} onClose={close} />}
-          {shop === 'pause' && <Pause slot={slot} onResume={close} onExit={saveAndExit} />}
+          {shop === 'pause' && <Pause slot={slot} onResume={close} onExit={saveAndExit} coop={coop} onCoop={() => { const on = !coop; engineRef.current?.setCoop(on); setCoop(on) }} />}
           {shop === 'admin' && <Admin snap={snap} flags={flags} act={act} onClose={close} />}
         </div>
       )}
