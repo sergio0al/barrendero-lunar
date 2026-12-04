@@ -66,9 +66,11 @@ export default function Shop({ snap, onBuy, onClose, onReset }) {
           <span className="flex items-center gap-2">
             <Key k="Esc" /> cerrar (o muévete)
           </span>
-          <button onClick={onReset} className="cursor-pointer hover:text-red-400">
-            Reiniciar partida
-          </button>
+          {onReset && (
+            <button onClick={onReset} className="cursor-pointer hover:text-red-400">
+              Reiniciar partida
+            </button>
+          )}
         </footer>
       </div>
     </div>

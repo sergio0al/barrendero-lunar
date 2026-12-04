@@ -82,31 +82,38 @@ function updateRemote(eng, m, dt) {
   if (m.moving) {
     // empujando contra una roca con mineral: la pica (la roca está justo delante)
     const [, , rock] = pushOut(m.x + Math.cos(m.a) * 4, m.y + Math.sin(m.a) * 4, BODY_R + 2)
-    if (rock && rock.b.mineral !== 'stone') eng.mine(rock, dt)
+    if (rock && rock.b.mineral !== 'stone') eng.mine(rock, dt, m.p ?? eng.s)
   }
   sweepMate(eng, m)
   fireMate(eng, m, dt, inp.fire)
 }
 
 // Dónde está la herramienta de un compañero (siempre a pie)
-export function mateTip(eng, m) {
-  const r = eng.toolRadius()
+export function mateTip(eng, m, r = eng.toolRadius()) {
   const fx = Math.cos(m.a), fy = Math.sin(m.a)
   const reach = BODY_R + 6 + r
   const sway = m.moving ? Math.sin(m.walk * 0.5) * Math.max(4, r * 0.7) : 0
   return { x: m.x + fx * reach - fy * sway, y: m.y + fy * reach + fx * sway }
 }
 
-// Barre con su herramienta; el polvo va al bidón compartido
+// Barre con su herramienta (y el cepillo de su vehículo, si es online). El polvo va a su bidón:
+// el de la partida (compañero local) o el suyo (invitado online, m.p)
 function sweepMate(eng, m) {
-  const tip = mateTip(eng, m)
-  const r = eng.toolRadius()
+  const p = m.p ?? eng.s
+  const r = eng.toolRadius(p), pow = stats.power(p.lv.power)
+  const inp = m.remote ? m.input : null
+  const tip = inp?.tip ?? mateTip(eng, m, r) // el invitado manda dónde lleva la herramienta
+  const brush = inp?.brush ?? null
+  const far = (a, b) => Math.hypot(wrapD(a.x - b.x, WORLD_W), wrapD(a.y - b.y, WORLD_H)) > 300
   // si ha dado un salto grande (se ha cortado la conexión un momento…), no se barre la línea entera
-  if (m.tip && Math.hypot(wrapD(tip.x - m.tip.x, WORLD_W), wrapD(tip.y - m.tip.y, WORLD_H)) > 300) m.tip = null
+  if (m.tip && far(tip, m.tip)) m.tip = null
+  if (m.brush && (!brush || far(brush, m.brush))) m.brush = null
+  const line = (prev, now, rr) => eng.sweepLine(now.x - wrapD(now.x - prev.x, WORLD_W), now.y - wrapD(now.y - prev.y, WORLD_H), now.x, now.y, rr, pow, p)
+  if (m.moving && m.brush && brush) { const got = line(m.brush, brush, eng.vehicle(p).w); if (got > 0) p.total += got }
+  m.brush = brush
   if (m.tip && m.moving) {
-    const fx = tip.x - wrapD(tip.x - m.tip.x, WORLD_W), fy = tip.y - wrapD(tip.y - m.tip.y, WORLD_H)
-    const got = eng.sweepLine(fx, fy, tip.x, tip.y, r, stats.power(eng.s.lv.power))
-    if (got > 0) eng.s.total += got
+    const got = line(m.tip, tip, r)
+    if (got > 0) p.total += got
     if (got > 0.02 && eng.particles.length < 160)
       for (let k = 0; k < Math.min(3, Math.ceil(got * 4)); k++)
         eng.particles.push({ x0: tip.x + (Math.random() - 0.5) * r, y0: tip.y + (Math.random() - 0.5) * r, t: 0, d: 0.45 + Math.random() * 0.3, arc: (Math.random() - 0.5) * 60, s: 1.5 + Math.random() * 1.5, mate: m })
@@ -125,15 +132,16 @@ export function nearestAim(eng, p) {
   return target
 }
 
-// Dispara hacia m.aimA con la misma arma que el jugador 1
+// Dispara hacia m.aimA con su arma (la de la partida si es local); las monedas de lo que derribe son para él
 function fireMate(eng, m, dt, want) {
-  const gun = weapon(eng.s.lv.gun)
+  const p = m.p ?? eng.s
+  const gun = weapon(p.lv.gun)
   m.fireCd -= dt
   if (gun.dmg <= 0 || eng.paused || !want || m.fireCd > 0) return
   m.fireCd = 1 / gun.rate
   for (let i = 0; i < gun.shots; i++) {
     const a = m.aimA + (gun.shots > 1 ? (i / (gun.shots - 1) - 0.5) * gun.spread * 2 : 0)
-    eng.bullets.push({ x: m.x + Math.cos(a) * 20, y: m.y + Math.sin(a) * 20, a, life: 1.1, dmg: gun.dmg, pierce: gun.pierce, hits: new Set(), color: gun.color, speed: gun.speed })
+    eng.bullets.push({ x: m.x + Math.cos(a) * 20, y: m.y + Math.sin(a) * 20, a, life: 1.1, dmg: gun.dmg, pierce: gun.pierce, hits: new Set(), color: gun.color, speed: gun.speed, owner: p })
   }
 }
 

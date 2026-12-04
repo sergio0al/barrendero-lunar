@@ -3,10 +3,13 @@
 //   lo que pasa: jugadores, enemigos, disparos, cristales, robots, dinero y los trozos de polvo que cambian.
 // - El invitado mueve a su barrendero al instante en su pantalla (y barre "de mentira" para que se vea ya);
 //   manda al anfitrión dónde está y si dispara, y el anfitrión barre, pica y dispara por él.
-import { Engine } from './engine'
+// - Cada invitado trae su "ficha" (dinero, bidón, vida, mejoras, traje) de su propia partida: lo que gana
+//   es suyo. El anfitrión la lleva mientras juega (mate.p) y se la devuelve en cada foto para que la guarde.
+import { Engine, SPAWN } from './engine'
 import { hostRoom, joinRoom } from './net'
 import { freeId, makeMate, nearestAim, playerSuit } from './coop'
-import { CELL } from './config'
+import { CELL, goal, newState } from './config'
+import { GUEST_BUYS } from './shop'
 import { BASE, WORLD_H, WORLD_W, ZH, ZONES, ZW, decode, encode, mod, wrapD, zoneAt, zoneDist } from './map'
 import { pushOut, setMined } from './boulders'
 import { BODY_R } from './player'
@@ -21,9 +24,23 @@ const INPUT_EVERY = 1 / 20 // s entre mensajes del invitado
 const GUEST_LEASH = 900 // el invitado no puede alejarse más de esto del anfitrión
 // datos de la partida que son de cada uno (no se copian del anfitrión)
 const OWN = ['px', 'py', 'ix', 'iy', 'scene', 'sector', 'cave', 'cx', 'cy', 'tut', 'tips', 'savedAt']
+// la ficha de cada jugador: lo que es suyo aunque juegue en la Luna de otro
+export const WALLET = ['bucket', 'coins', 'hp', 'total', 'lv', 'suit', 'goal']
+export function walletOf(s) {
+  const base = newState()
+  const w = {}
+  for (const k of WALLET) w[k] = s?.[k] ?? base[k]
+  w.lv = { ...base.lv, ...(s?.lv ?? {}) }
+  w.hp ??= 100
+  w.goal ??= 0
+  return plain(w)
+}
 
 const plain = (o) => JSON.parse(JSON.stringify(o)) // sin undefined, Set… (para mandarlo)
-const pose = (id, x, y, a, walk, moving, aimA, suit) => ({ id, x, y, a, walk, moving, aimA, suit })
+const off = (p, tip) => (tip ? [wrapD(tip.x - p.x, WORLD_W), wrapD(tip.y - p.y, WORLD_H)] : null)
+// Cómo se ve un jugador: dónde está, hacia dónde mira, su equipo, su traje y dónde lleva la herramienta
+const pose = (id, p, extra) => ({ id, x: p.x, y: p.y, a: p.a, walk: p.walk, moving: p.moving, aimA: p.aimA, ...extra })
+const look = (lv) => ({ size: lv.size, gun: lv.gun || 0, veh: lv.veh || 0 })
 
 // Junta rectángulos que se solapan (o casi) para mandar menos trozos
 function mergeRects(list) {
@@ -57,29 +74,60 @@ export class HostLink {
     this.onChange = onChange
     this.room = hostRoom({
       onReady: (code) => onCode(code),
-      onJoin: (conn) => this.join(conn),
+      onJoin: () => this.guests.size < MAX_GUESTS, // entra de verdad al mandar su ficha («hello»)
       onLeave: (conn) => this.leave(conn),
-      onData: (conn, d) => {
-        const g = this.guests.get(conn)
-        if (g && d?.t === 'in') g.mate.input = d
-      },
+      onData: (conn, d) => this.data(conn, d),
       onError,
     })
   }
 
-  join(conn) {
+  data(conn, d) {
+    const g = this.guests.get(conn)
+    if (!g) { if (d?.t === 'hello') this.join(conn, d.p); return }
+    const e = this.eng, p = g.mate.p
+    if (d.t === 'in') g.mate.input = d
+    else if (d.t === 'sell') {
+      // vende su bidón en la puerta de la base (al precio de esta luna, con sus mejoras)
+      if (p.bucket <= 0) return
+      const coins = p.bucket * e.price(p)
+      p.coins += coins
+      e.tell(p, `Vendido: ${p.bucket.toFixed(1)} kg → +${Math.floor(coins)} monedas`)
+      p.bucket = 0
+    } else if (d.t === 'buy') {
+      const fn = GUEST_BUYS[d.kind]
+      const msg = fn ? fn(p, d.id) : null
+      if (msg) e.tell(p, msg)
+    }
+  }
+
+  join(conn, wallet) {
     const e = this.eng
-    if (this.guests.size >= MAX_GUESTS) return false
+    if (this.guests.size >= MAX_GUESTS) { conn.send({ t: 'full' }); return }
     const id = freeId(e.mates)
     const mate = makeMate(id)
     mate.remote = true
     mate.input = null
+    mate.p = walletOf(wallet)
+    mate.suit = this.suitOf(mate)
     e.mates.push(mate)
     this.guests.set(conn, { conn, id, mate, sent: new Set() })
     conn.send({ t: 'welcome', id, s: this.state(), mapSize: e.s.mapSize, seed: e.s.seed ?? 0, at: [e.s.px, e.s.py], zoneClean: [...e.zoneClean] })
     e.notices.push(`¡Se ha unido el jugador ${id}!`)
     this.onChange(this.guests.size)
-    return true
+  }
+
+  // Su traje; si es el mismo que el del anfitrión, otro para distinguirlos
+  suitOf(m) {
+    const host = this.eng.s.suit
+    return m.p.suit && m.p.suit !== host ? m.p.suit : playerSuit(m.id, host)
+  }
+
+  // Sector limpio: cada invitado cobra la recompensa entera en su ficha
+  zoneDone(reward) {
+    for (const g of this.guests.values()) {
+      g.mate.p.coins += reward
+      this.eng.tell(g.mate.p, `¡Mini-zona limpia! +${Math.floor(reward)} monedas`)
+    }
   }
 
   leave(conn) {
@@ -154,8 +202,13 @@ export class HostLink {
     const clears = [...e.dustClears]
     e.dustClears.clear()
     for (const en of e.enemies) en.nid ??= ++this.seq
-    const players = [pose(1, s.px, s.py, e.pl.a, e.pl.walk, e.pl.moving, e.aimA, s.suit)]
-    for (const m of e.mates) if (!m.hidden) players.push(pose(m.id, m.x, m.y, m.a, m.walk, m.moving, m.aimA, playerSuit(m.id, s.suit)))
+    const me = { x: s.px, y: s.py, a: e.pl.a, walk: e.pl.walk, moving: e.pl.moving, aimA: e.aimA }
+    const players = [pose(1, me, { suit: s.suit, lv: look(s.lv), tipOff: off(me, e.tip), fill: s.bucket / e.capacity() })]
+    for (const m of e.mates) {
+      if (m.hidden) continue
+      if (m.p) players.push(pose(m.id, m, { suit: m.suit, lv: look(m.p.lv), tipOff: off(m, m.input?.tip), fill: m.p.bucket / e.capacity(m.p) }))
+      else players.push(pose(m.id, m, { suit: playerSuit(m.id, s.suit), fill: s.bucket / e.capacity() })) // compañero local
+    }
     const common = {
       t: 'snap',
       wait: this.waitReason(),
@@ -172,6 +225,10 @@ export class HostLink {
     }
     for (const g of this.guests.values()) {
       const m = g.mate
+      const p = m.p
+      // sus órdenes de trabajo (objetivos de kg barridos), como en su partida
+      const G = goal(p.goal)
+      if (p.total >= G.target) { p.coins += G.reward; p.goal++; e.tell(p, `¡Objetivo cumplido! +${Math.floor(G.reward)} monedas`) }
       // mini-zonas que le interesan: la suya y las de alrededor
       const here = m.input ? zoneAt(m.input.x, m.input.y) : zoneAt(s.px, s.py)
       const want = new Set()
@@ -190,6 +247,8 @@ export class HostLink {
         dust: rects.filter((r) => g.sent.has(r.i) && !fresh.has(r.i)),
         clears: clears.filter((i) => g.sent.has(i) && !fresh.has(i)),
         zones,
+        you: { ...plain({ bucket: p.bucket, coins: p.coins, hp: p.hp, total: p.total, lv: p.lv, goal: p.goal, suit: p.suit }), deaths: m.deaths ?? 0, notes: (p.notes ?? []).splice(0) },
+        mySuit: m.suit,
       }
       if (full) { msg.s = this.state(); msg.zoneClean = [...e.zoneClean] }
       try { g.conn.send(msg) } catch { /* se ha ido: ya saltará leave */ }
@@ -200,11 +259,11 @@ export class HostLink {
 // =================== invitado ===================
 // Se conecta a la sala; onWelcome(datos) cuando el anfitrión le deja entrar.
 // Los mensajes que llegan antes de que exista el motor se guardan y se le pasan al crearlo.
-export function joinGame(code, { onWelcome, onEnd }) {
+export function joinGame(code, wallet, { onWelcome, onEnd }) {
   const queue = []
   let engine = null
   const link = joinRoom(code, {
-    onOpen: () => {},
+    onOpen: () => link.send({ t: 'hello', p: walletOf(wallet) }), // te presentas con tu ficha
     onData: (d) => {
       if (d?.t === 'welcome') return onWelcome(d)
       if (d?.t === 'full') return onEnd('La sala está llena')
@@ -223,8 +282,9 @@ export function joinGame(code, { onWelcome, onEnd }) {
 }
 
 // El estado inicial del invitado: la partida del anfitrión, con él en la Luna al lado del anfitrión
-export function guestState(w) {
-  return { ...w.s, px: mod(w.at[0] + 60, WORLD_W), py: mod(w.at[1] + 40, WORLD_H), scene: 'moon', tut: -1, tips: [] }
+// (con tu ficha: tu dinero, tus mejoras…)
+export function guestState(w, wallet) {
+  return { ...w.s, ...walletOf(wallet), px: mod(w.at[0] + 60, WORLD_W), py: mod(w.at[1] + 40, WORLD_H), scene: 'moon', tut: -1, tips: [] }
 }
 
 // Sigue suavemente a una posición recibida (en un mundo que da la vuelta)
@@ -239,7 +299,8 @@ export class GuestEngine extends Engine {
     super(canvases, store, 'barrendero_guest_map') // nunca se guarda: es la partida del anfitrión
     this.link = link
     this.myId = welcome.id
-    this.mySuit = playerSuit(welcome.id, this.s.suit)
+    this.mySuit = null // lo decide el anfitrión (si coincide con el suyo, te pone otro)
+    this.deaths = 0
     this.zoneClean = welcome.zoneClean
     this.wait = null // el anfitrión está en la base / cueva / jefe final
     this.host = null // posición del anfitrión
@@ -256,15 +317,25 @@ export class GuestEngine extends Engine {
     const s = this.s
     if (d.s) {
       const own = {}
-      for (const k of OWN) own[k] = s[k]
+      for (const k of [...OWN, ...WALLET]) own[k] = s[k]
       Object.assign(s, d.s, own)
       setMined(s.mined)
       if (s.moon !== this.moon) { this.moon = s.moon; this.zones.clear(); this.packed = {} } // luna nueva
       this.zoneClean = d.zoneClean
-      this.mySuit = playerSuit(this.myId, s.suit)
     }
-    if (d.hp < s.hp - 0.5) { this.hurtFlash = 1; this.shake = 1 }
-    Object.assign(s, { hp: d.hp, bucket: d.bucket, coins: d.coins, total: d.total })
+    // tu ficha (la lleva el anfitrión)
+    const you = d.you
+    if (you.hp < s.hp - 0.5) { this.hurtFlash = 1; this.shake = 1 }
+    Object.assign(s, { bucket: you.bucket, coins: you.coins, hp: you.hp, total: you.total, lv: you.lv, goal: you.goal, suit: you.suit })
+    this.mySuit = d.mySuit
+    for (const n of you.notes) this.notices.push(n)
+    // te han derrotado: vuelves a la puerta de la base
+    if (you.deaths !== this.deaths) {
+      this.deaths = you.deaths
+      s.px = SPAWN.x
+      s.py = SPAWN.y
+      this.tip = this.brush = null
+    }
     this.buffs = d.buffs
     this.wait = d.wait
     // jugadores (el anfitrión y los demás invitados)
@@ -273,7 +344,7 @@ export class GuestEngine extends Engine {
       seen.add(p.id)
       let m = this.mateMap.get(p.id)
       if (!m) { m = { ...makeMate(p.id), x: p.x, y: p.y }; this.mateMap.set(p.id, m) }
-      Object.assign(m, { tx: p.x, ty: p.y, a: p.a, walk: p.walk, moving: p.moving, aimA: p.aimA, suit: p.suit, hidden: false })
+      Object.assign(m, { tx: p.x, ty: p.y, a: p.a, walk: p.walk, moving: p.moving, aimA: p.aimA, suit: p.suit, lv: p.lv, tipOff: p.tipOff, fill: p.fill, hidden: false })
       if (p.id === 1) this.host = p
     }
     for (const id of this.mateMap.keys()) if (!seen.has(id)) this.mateMap.delete(id)
@@ -331,7 +402,8 @@ export class GuestEngine extends Engine {
     if (this.sendT <= 0) {
       this.sendT = INPUT_EVERY
       const fire = !this.paused && !this.wait && (this.firing || this.keys.has('fire'))
-      this.link.send({ t: 'in', x: s.px, y: s.py, a: this.pl.a, walk: this.pl.walk, moving: this.pl.moving, fire, aimA: this.aimA })
+      const pt = (q) => (q ? { x: q.x, y: q.y } : null)
+      this.link.send({ t: 'in', x: s.px, y: s.py, a: this.pl.a, walk: this.pl.walk, moving: this.pl.moving, fire, aimA: this.aimA, tip: pt(this.tip), brush: pt(this.brush) })
     }
     // lo de los demás se mueve suave entre foto y foto
     for (const m of this.mates) chase(m, dt)
@@ -340,6 +412,10 @@ export class GuestEngine extends Engine {
     for (const o of this.orbs) { o.x = mod(o.x + o.vx * dt, WORLD_W); o.y = mod(o.y + o.vy * dt, WORLD_H) }
     for (const b of this.blasts) b.t += dt * 2.5
     this.blasts = this.blasts.filter((b) => b.t < 1)
+    // junto a la base: vender y comprar (dentro solo puede estar el anfitrión)
+    const bd = Math.hypot(wrapD(s.px - BASE.x, WORLD_W), wrapD(s.py - BASE.y, WORLD_H))
+    this.prompt = !this.wait && bd < BASE.r * 3 ? { text: 'Pulsa E: vender y comprar', ok: true } : null
+    if (this.ePressed) { this.ePressed = false; if (this.prompt && !this.paused) this.openDoor = true } // lo recoge GuestGame
     this.manageTimer -= dt
     if (this.manageTimer <= 0) { this.manageTimer = 1; this.manageZones() }
     this.clean = this.zoneClean[zoneAt(s.px, s.py)] || 0

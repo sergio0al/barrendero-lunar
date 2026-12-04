@@ -28,7 +28,7 @@ import { PARTS } from './game/parts'
 import { ROBOTS, robotCost } from './game/robots'
 import { DONE_AT, START_ZONE, ZONES, setMapSize, zoneReward } from './game/map'
 import { moon } from './game/moons'
-import { TOOLS, UPGRADES, cost, fmt, goal, newState } from './game/config'
+import { TOOLS, UPGRADES, fmt, goal, newState } from './game/config'
 import Admin from './components/Admin'
 import { CAVES } from './game/cave'
 import { setWorldSeed } from './game/boulders'
@@ -39,6 +39,7 @@ import Pause from './components/Pause'
 import { mapKeyOf, saveKeyOf } from './saves'
 import { HostLink, MAX_GUESTS } from './game/online'
 import { netError } from './game/net'
+import { buyUpgrade, buyVehicle as buyVehicleIn, buyWeapon as buyWeaponIn } from './game/shop'
 
 const MAP_V = 4 // versión del mapa: si cambia, el mapa empieza de nuevo (se conservan dinero y mejoras)
 
@@ -206,6 +207,7 @@ export default function Game({ slot, onExit }) {
         const reward = zoneReward(s.done.length) * moon(s.moon).mult
         s.done.push(fin)
         s.coins += reward
+        e.net?.zoneDone(reward) // online: los invitados también cobran
         ;(s.stats ||= {}).zones = (s.stats.zones || 0) + 1
         say(`${fin === s.sector ? '¡Mini-zona limpia!' : '¡Tus robots han limpiado una mini-zona!'} +${fmt(reward)} monedas`)
       }
@@ -305,35 +307,11 @@ export default function Game({ slot, onExit }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  const buy = (id) => {
-    const s = store.current
-    const u = UPGRADES.find((x) => x.id === id)
-    const c = cost(u, s.lv[id])
-    if (s.coins < c || (u.max !== undefined && s.lv[id] >= u.max)) return
-    s.coins -= c
-    s.lv[id]++
-    refresh()
-  }
-
-  const buyVehicle = () => {
-    const s = store.current
-    const next = (s.lv.veh || 0) + 1
-    if (next >= BUYABLE.length || s.coins < BUYABLE[next].cost) return
-    s.coins -= BUYABLE[next].cost
-    s.lv.veh = next
-    say(`¡Ahora vas en ${BUYABLE[next].name}!`)
-    refresh()
-  }
-
-  const buyWeapon = () => {
-    const s = store.current
-    const next = (s.lv.gun || 0) + 1
-    if (next >= WEAPONS.length || s.coins < WEAPONS[next].cost) return
-    s.coins -= WEAPONS[next].cost
-    s.lv.gun = next
-    say(`¡Equipada: ${WEAPONS[next].name}!`)
-    refresh()
-  }
+  // compras (la lógica está en game/shop.js: la usan también los invitados online)
+  const shopDo = (msg) => { if (msg) say(msg); if (msg !== null) refresh() }
+  const buy = (id) => shopDo(buyUpgrade(store.current, id))
+  const buyVehicle = () => shopDo(buyVehicleIn(store.current))
+  const buyWeapon = () => shopDo(buyWeaponIn(store.current))
 
   // Vestuario: comprar un traje te lo pone; los comprados se cambian gratis
   const buySuit = (id) => {

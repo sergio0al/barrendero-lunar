@@ -143,14 +143,17 @@ const Slider = ({ value, onChange }) => (
   </span>
 )
 // Unirse a la partida online de otro con su código de sala
+// (con qué partida tuya entras: tu dinero y tus mejoras van contigo, y lo que ganes se guarda en ella)
 function JoinDialog({ onJoin, onClose }) {
   const [code, setCode] = useState('')
+  const saved = SLOTS.filter((s) => slotInfo(s))
+  const [slot, setSlot] = useState(saved[0] ?? null)
   const ok = code.trim().length >= 5
   return (
     <div className="absolute inset-0 z-20 grid place-items-center bg-slate-950/60 backdrop-blur-sm" onMouseDown={onClose}>
       <div className={`${panel} w-[min(420px,94%)]`} onMouseDown={(e) => e.stopPropagation()}>
         <div className="ui-hazard h-2" />
-        <form className="px-6 pt-4 pb-5 flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); if (ok) onJoin(code) }}>
+        <form className="px-6 pt-4 pb-5 flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); if (ok) onJoin(code, slot) }}>
           <h2 className="text-2xl font-bold tracking-wide">UNIRSE A PARTIDA</h2>
           <p className="text-sm text-slate-300">Pide el código a tu amigo: lo ve en su menú de pausa (Esc → Jugar online → Crear sala).</p>
           <input
@@ -161,6 +164,21 @@ function JoinDialog({ onJoin, onClose }) {
             placeholder="CÓDIGO"
             className="bg-slate-900 border border-slate-600 px-4 py-3 text-center text-3xl font-bold tracking-[0.4em] text-white placeholder:text-slate-600 focus:outline-none focus:border-amber-400"
           />
+          <span className="ui-label">Entrar con</span>
+          <div className="flex flex-col gap-1.5">
+            {saved.map((s) => {
+              const info = slotInfo(s)
+              return (
+                <button type="button" key={s} onClick={() => setSlot(s)} className={`flex items-center justify-between border px-3 py-2 text-left text-sm font-bold ${slot === s ? 'border-sky-400 bg-sky-500/20' : 'border-slate-600 bg-slate-800/60 hover:bg-slate-700'}`}>
+                  <span>Partida {s}</span>
+                  <span className="flex items-center gap-1 text-amber-300"><Coin className="size-4" /> {fmt(info.coins)}</span>
+                </button>
+              )
+            })}
+            <button type="button" onClick={() => setSlot(null)} className={`border px-3 py-2 text-left text-sm font-bold ${slot === null ? 'border-sky-400 bg-sky-500/20' : 'border-slate-600 bg-slate-800/60 hover:bg-slate-700'}`}>
+              Sin partida <span className="font-normal text-slate-400">(empiezas de cero y no se guarda)</span>
+            </button>
+          </div>
           <div className="flex gap-3">
             <button type="button" onClick={onClose} className={`${btn} flex-1 py-2.5 text-sm bg-slate-700 hover:bg-slate-600 text-white`}>Cancelar</button>
             <button type="submit" disabled={!ok} className={`${btn} flex-1 py-2.5 text-sm bg-sky-500 hover:bg-sky-400 text-slate-950 disabled:opacity-40`}>Unirse</button>

@@ -293,20 +293,26 @@ export class Engine {
   }
 
   // ---------- lógica ----------
-  price() {
-    return stats.value(this.s.lv.value) * moon(this.s.moon).mult * (this.buffs.gold ? 2 : 1) * (hasSkill(this.s, 'value') ? 1.1 : 1)
+  // p = de quién: la partida (jugador 1) o la ficha de un invitado online (mate.p), con sus propias mejoras
+  price(p = this.s) {
+    return stats.value(p.lv.value) * moon(this.s.moon).mult * (this.buffs.gold ? 2 : 1) * (hasSkill(this.s, 'value') ? 1.1 : 1)
   }
-  toolRadius() {
-    return stats.radius(this.s.lv.size) * (this.buffs.giant ? 1.6 : 1)
+  toolRadius(p = this.s) {
+    return stats.radius(p.lv.size) * (this.buffs.giant ? 1.6 : 1)
   }
-  capacity() {
-    return stats.capacity(this.s.lv.cap) * (this.buffs.bag ? 3 : 1) * (hasSkill(this.s, 'cap') ? 1.15 : 1)
+  capacity(p = this.s) {
+    return stats.capacity(p.lv.cap) * (this.buffs.bag ? 3 : 1) * (hasSkill(this.s, 'cap') ? 1.15 : 1)
   }
-  room() {
-    return Math.max(0, this.capacity() - this.s.bucket)
+  room(p = this.s) {
+    return Math.max(0, this.capacity(p) - p.bucket)
   }
-  vehicle() {
-    return vehicle(this.s.lv.veh || 0)
+  vehicle(p = this.s) {
+    return vehicle(p.lv.veh || 0)
+  }
+  // Aviso para un jugador: el 1 lo ve como siempre; a un invitado se le manda por la red
+  tell(p, text) {
+    if (p === this.s) this.notices.push(text)
+    else (p.notes ||= []).push(text)
   }
   isDone(i) {
     return this.zoneClean[i] >= DONE_AT || this.s.done.includes(i)
@@ -374,14 +380,14 @@ export class Engine {
   }
 
   // Barre una línea con un círculo de radio r. Lo recogido va al bidón.
-  sweepLine(x0, y0, x1, y1, r, pow) {
+  sweepLine(x0, y0, x1, y1, r, pow, p = this.s) {
     const dist = Math.hypot(x1 - x0, y1 - y0)
     const steps = Math.max(1, Math.ceil(dist / (r * 0.35)))
     let got = 0
     for (let k = 1; k <= steps; k++) {
-      if (this.room() <= 0) { this.shake = 1; break }
-      const taken = this.sweepWorld(x0 + ((x1 - x0) * k) / steps, y0 + ((y1 - y0) * k) / steps, r, pow, this.room())
-      this.s.bucket += taken
+      if (this.room(p) <= 0) { if (p === this.s) this.shake = 1; break }
+      const taken = this.sweepWorld(x0 + ((x1 - x0) * k) / steps, y0 + ((y1 - y0) * k) / steps, r, pow, this.room(p))
+      p.bucket += taken
       got += taken
     }
     return got
@@ -508,10 +514,10 @@ export class Engine {
 
   // ---------- minerales ----------
   // Empujando contra una roca con mineral la vas picando; al romperse paga según su rareza
-  mine(rock, dt) {
+  mine(rock, dt, p = this.s) {
     const { b, wx, wy } = rock
     const m = mineralById(b.mineral)
-    const speed = 1 + this.s.lv.power * 0.15 // con mejor herramienta se pica antes
+    const speed = 1 + p.lv.power * 0.15 // con mejor herramienta se pica antes
     const t = (this.mineProg.get(b.id) || 0) + dt * speed
     this.mineProg.set(b.id, t)
     if (Math.random() < dt * 12) this.shards.push(this.shard(wx, wy, b.r * 0.6, m.color, 0.5))
@@ -520,12 +526,11 @@ export class Engine {
     this.mineProg.delete(b.id)
     this.s.mined.push(b.id)
     setMined(this.s.mined)
-    const coins = Math.max(15, Math.round(this.capacity() * this.price() * m.reward))
-    this.s.coins += coins
-    this.stat('minerals')
-    this.stat('mineral_' + m.id)
+    const coins = Math.max(15, Math.round(this.capacity(p) * this.price(p) * m.reward))
+    p.coins += coins
+    if (p === this.s) { this.stat('minerals'); this.stat('mineral_' + m.id) }
     this.floats.push({ x: wx, y: wy - b.r, t: 0, text: `+${coins}` })
-    this.notices.push(`¡${m.name} (${m.rarity.toLowerCase()})! +${coins} monedas`)
+    this.tell(p, `¡${m.name} (${m.rarity.toLowerCase()})! +${coins} monedas`)
     for (let k = 0; k < 24; k++) this.shards.push(this.shard(wx, wy, b.r, k % 3 ? m.color : '#94a3b8', 0.9))
   }
 
@@ -976,7 +981,9 @@ export class Engine {
     st[key] = (st[key] || 0) + n
   }
 
-  hurt(dmg) {
+  // who = jugador al que le dan (los invitados online tienen su propia vida; el resto, la de la partida)
+  hurt(dmg, who) {
+    if (who?.p) return this.hurtMate(who, dmg)
     if (this.god) return // modo dios (menú de administrador)
     if ((this.s.lv.veh || 0) >= SUPER && this.s.scene === 'moon' && !this.final) return // escudo de la supernave (en la superficie; contra el jefe final no sirve)
     this.s.hp -= dmg
@@ -997,12 +1004,20 @@ export class Engine {
     if (Math.hypot(wrapD(x - BASE.x, WORLD_W), wrapD(y - BASE.y, WORLD_H)) > 900) this.enemies.push(makeEnemy(type, x, y, s.moon))
   }
 
-  killEnemy(e) {
+  // Invitado online herido: solo baja su vida
+  hurtMate(m, dmg) {
+    const p = m.p
+    if ((p.lv.veh || 0) >= SUPER && this.s.scene === 'moon' && !this.final) return // escudo de la supernave
+    p.hp -= dmg
+    m.regenWait = 4
+  }
+
+  // p = quién lo ha derribado (cobra él)
+  killEnemy(e, p = this.s) {
     const T = ENEMIES[e.type]
-    const coins = Math.round(T.coins * this.price() * (1 + this.s.moon * 0.5))
-    this.s.coins += coins
-    this.stat('kills')
-    this.stat('kill_' + e.type)
+    const coins = Math.round(T.coins * this.price(p) * (1 + this.s.moon * 0.5))
+    p.coins += coins
+    if (p === this.s) { this.stat('kills'); this.stat('kill_' + e.type) }
     const cave = this.s.scene === 'cave'
     this.floats.push({ cave, x: e.x, y: e.y - 20, t: 0, text: `+${coins}` })
     // una chispa derribada explota y daña a los enemigos de alrededor (a ti no)
@@ -1015,7 +1030,7 @@ export class Engine {
         if (Math.hypot(dx, dy) > 90 + ENEMIES[o.type].r) continue
         o.hp -= 3
         o.hit = 0.15
-        if (o.hp <= 0.001) this.killEnemy(o)
+        if (o.hp <= 0.001) this.killEnemy(o, p)
       }
     }
   }
@@ -1064,11 +1079,11 @@ export class Engine {
     for (const e of this.enemies) {
       const T = ENEMIES[e.type]
       if (e.hp <= 0.001) continue
-      let dx = 0, dy = 0, d = Infinity
+      let dx = 0, dy = 0, d = Infinity, tgt = null
       for (const pl of players) {
         const [qx, qy] = sp.d(e.x, e.y, pl.x, pl.y)
         const qd = Math.hypot(qx, qy)
-        if (qd < d) { dx = qx; dy = qy; d = qd }
+        if (qd < d) { dx = qx; dy = qy; d = qd; tgt = pl }
       }
       e.a = Math.atan2(dy, dx)
       e.hit = Math.max(0, e.hit - dt)
@@ -1080,7 +1095,7 @@ export class Engine {
           if (e.fuse <= 0) {
             e.hp = 0 // explota sola: no da monedas
             this.blasts.push({ x: e.x, y: e.y, r: 90, t: 0, cave: s.scene === 'cave', color: '#f97316' })
-            if (d < 90 + BODY_R) this.hurt(30)
+            if (d < 90 + BODY_R) this.hurt(30, tgt)
           }
           continue
         }
@@ -1111,7 +1126,7 @@ export class Engine {
       }
       if (!T.bomb && d < T.r + BODY_R + 2 && e.cd <= 0) {
         e.cd = T.hitCd
-        this.hurt(T.dmg)
+        this.hurt(T.dmg, tgt)
       }
     }
     // jefe
@@ -1135,7 +1150,10 @@ export class Engine {
       o.life -= dt
       const blocked = o.fin ? false : s.scene === 'cave' ? !caveWalk(this.cave, o.x, o.y, 0) : hitsBoulder(o.x, o.y, 2) // las del jefe final atraviesan las rocas
       if (blocked) o.life = 0
-      else if (players.some((pl) => Math.hypot(...sp.d(o.x, o.y, pl.x, pl.y)) < o.r + BODY_R - 2)) { o.life = 0; this.hurt(o.dmg) }
+      else {
+        const pl = players.find((q) => Math.hypot(...sp.d(o.x, o.y, q.x, q.y)) < o.r + BODY_R - 2)
+        if (pl) { o.life = 0; this.hurt(o.dmg, pl) }
+      }
     }
     this.orbs = this.orbs.filter((o) => o.life > 0)
     for (const w of this.rings) {
@@ -1163,6 +1181,19 @@ export class Engine {
     this.regenWait -= dt
     if (this.regenWait <= 0 && !(this.boss && BOSSES[this.boss.i].hard) && !this.final) s.hp = Math.min(MAX_HP, s.hp + 4 * dt * (hasSkill(s, 'heal') ? 2 : 1))
     this.hurtFlash = Math.max(0, this.hurtFlash - dt * 2)
+    // invitados online: su vida se recupera igual; si se queda a 0, pierde su bidón y vuelve a la base
+    for (const m of this.mates) {
+      const p = m.p
+      if (!p) continue
+      m.regenWait = (m.regenWait ?? 0) - dt
+      if (m.regenWait <= 0) p.hp = Math.min(MAX_HP, p.hp + 4 * dt * (hasSkill(s, 'heal') ? 2 : 1))
+      if (p.hp <= 0) {
+        p.hp = MAX_HP
+        p.bucket = 0
+        m.deaths = (m.deaths ?? 0) + 1
+        this.tell(p, '¡Te han derrotado! Pierdes el polvo del bidón y vuelves a la base')
+      }
+    }
     if (s.hp <= 0) {
       s.hp = MAX_HP
       s.bucket = 0
@@ -1215,7 +1246,7 @@ export class Engine {
           this.dmgFloat(e.x, e.y - ENEMIES[e.type].r, dmg, crit)
           e.hit = 0.15
           b.hits.add(e)
-          if (e.hp <= 0.001) this.killEnemy(e)
+          if (e.hp <= 0.001) this.killEnemy(e, b.owner ?? s)
           if (!b.pierce) { b.life = 0; break }
         }
       }
@@ -1248,11 +1279,13 @@ export class Engine {
       }
     }
     for (const c of this.crystals) {
-      if (players.some((pl) => Math.hypot(wrapD(c.x - pl.x, WORLD_W), wrapD(c.y - pl.y, WORLD_H)) < 28)) {
-        const coins = Math.max(10, Math.round(this.capacity() * this.price() * 0.4))
-        s.coins += coins
+      const pl = players.find((q) => Math.hypot(wrapD(c.x - q.x, WORLD_W), wrapD(c.y - q.y, WORLD_H)) < 28)
+      if (pl) {
+        const p = pl.p ?? s // lo cobra quien lo coge
+        const coins = Math.max(10, Math.round(this.capacity(p) * this.price(p) * 0.4))
+        p.coins += coins
         c.taken = true
-        this.stat('crystals')
+        if (p === s) this.stat('crystals')
         this.floats.push({ x: c.x, y: c.y - 20, t: 0, text: `+${coins}` })
       }
     }
@@ -2355,15 +2388,22 @@ export class Engine {
   }
 
   // Compañero (cooperativo): a pie, con la herramienta, el arma y una etiqueta encima
+  // Con su propio equipo si se sabe (m.lv: lo manda el anfitrión · m.p: invitado online); si no, el de la partida y a pie
   drawMate(g, m, t) {
     const [cx, cy] = this.toScreen(m.x, m.y)
-    const r = this.toolRadius()
-    const tip = mateTip(this, m)
+    const lv = m.lv ?? m.p?.lv
+    const L = lv ?? this.s.lv
+    const r = stats.radius(L.size) * (this.buffs.giant ? 1.6 : 1)
+    const off = m.tipOff ?? (m.input?.tip ? [wrapD(m.input.tip.x - m.x, WORLD_W), wrapD(m.input.tip.y - m.y, WORLD_H)] : null)
+    const tip = off ? { x: m.x + off[0], y: m.y + off[1] } : mateTip(this, m, r)
+    const veh = lv ? vehicle(L.veh || 0) : null
+    if (veh) drawVehicle(g, veh.id, cx, cy, m.a, t, true)
+    const fill = m.fill ?? (m.p ? m.p.bucket / this.capacity(m.p) : this.s.bucket / this.capacity())
     const [tx, ty] = this.toScreen(tip.x, tip.y)
-    drawTool(g, tool(this.s.lv.size).id, tx, ty, r, Math.atan2(cy - ty, cx - tx) - HANDLE, this.room() <= 0, t)
+    drawTool(g, tool(L.size).id, tx, ty, r, Math.atan2(cy - ty, cx - tx) - HANDLE, fill >= 0.999, t)
     const k = (BODY_R + 5) / Math.max(1, Math.hypot(tx - cx, ty - cy))
-    drawPlayer(g, cx, cy, m.a, m.walk, false, { x: cx + (tx - cx) * k, y: cy + (ty - cy) * k }, this.s.bucket / this.capacity(), m.moving, t, suitById(m.suit ?? playerSuit(m.id, this.s.suit)))
-    const gun = weapon(this.s.lv.gun)
+    drawPlayer(g, cx, cy, m.a, m.walk, !!veh?.w, { x: cx + (tx - cx) * k, y: cy + (ty - cy) * k }, fill, m.moving, t, suitById(m.suit ?? playerSuit(m.id, this.s.suit)))
+    const gun = weapon(L.gun)
     if (gun.dmg > 0) {
       const side = m.a - Math.PI / 2
       drawWeapon(g, gun.id, cx + Math.cos(side) * 12, cy + Math.sin(side) * 12, m.aimA, 1)
