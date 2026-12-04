@@ -17,6 +17,7 @@ import { setMapSize } from './game/map'
 import { GuestEngine, WALLET, guestState, joinGame, walletOf } from './game/online'
 import { netError } from './game/net'
 import { saveKeyOf } from './saves'
+import { diaryFound } from './game/diary'
 
 const WAIT_TEXT = {
   final: 'El anfitrión está luchando contra el jefe final…',
@@ -54,9 +55,14 @@ export default function GuestGame({ code, slot, onExit }) {
   const [paused, setPaused] = useState(false)
   const [panelId, setPanel] = useState(null) // null · 'upgrades' · 'tools' · 'weapons' · 'vehicles' (salas de la base)
   const panelRef = useRef(null)
-  useEffect(() => { panelRef.current = panelId }, [panelId])
+  useEffect(() => {
+    // al cerrar el diario (con el botón o con Esc), lo que había nuevo pasa a leído
+    if (panelRef.current === 'diary' && panelId !== 'diary' && store.current) readRef.current = new Set(diaryFound(store.current).map((d) => d.key))
+    panelRef.current = panelId
+  }, [panelId])
   const [myId, setMyId] = useState(null)
   const [note, setNote] = useState(null)
+  const readRef = useRef(null) // entradas del diario que ya has leído (en esta partida online)
   const [toast, setToast] = useState(null)
   const toastQ = useRef([])
   const k = useUiScale()
@@ -95,10 +101,16 @@ export default function GuestGame({ code, slot, onExit }) {
   // foto para la interfaz, 10 veces por segundo
   useEffect(() => {
     if (phase !== 'playing') return
-    const ui = setInterval(() => {
+    // 10 veces por segundo, y al momento cuando el motor avisa (onPoke: E, placas)
+    const step = () => {
       const s = store.current
       const e = engineRef.current
       if (!s || !e) return
+      e.onPoke = step
+      // diario: lo nuevo para ti (lo que has leído lo llevas tú; la mesa parpadea como al anfitrión)
+      readRef.current ??= new Set(s.diaryRead ?? [])
+      const found = diaryFound(s)
+      e.diaryNew = found.filter((d) => !readRef.current.has(d.key)).length
       e.paused = paused || panelRef.current !== null
       // al pisar la placa de una sala de la base se abre su tienda
       if (e.padEntered) {
@@ -132,8 +144,10 @@ export default function GuestGame({ code, slot, onExit }) {
         bosses: [...(s.bosses ?? [])],
         final: false,
         wait: e.wait,
+        diaryRead: [...readRef.current],
       })
-    }, 100)
+    }
+    const ui = setInterval(step, 100)
     return () => clearInterval(ui)
   }, [phase, paused])
 

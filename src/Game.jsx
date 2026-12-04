@@ -162,9 +162,11 @@ export default function Game({ slot, onExit }) {
   }, [shop])
 
   useEffect(() => {
-    const ui = setInterval(() => {
+    // repaso de la interfaz: 10 veces por segundo, y al momento cuando el motor avisa (onPoke: E, placas)
+    const step = () => {
       const s = store.current
       const e = engineRef.current
+      if (e) e.onPoke = step
       // tutorial: comprobar si has hecho lo que pide el paso y mover la flecha guía
       if (e) {
         const st = s.tut >= 0 ? STEPS[s.tut] : null
@@ -243,7 +245,8 @@ export default function Game({ slot, onExit }) {
         }
       }
       refresh()
-    }, 100)
+    }
+    const ui = setInterval(step, 100)
     const saveState = () => { store.current.savedAt = Date.now(); localStorage.setItem(SAVE_KEY, JSON.stringify(store.current)) }
     const save = setInterval(saveState, 3000)
     const saveMap = setInterval(() => engineRef.current?.saveMap(), 10000)

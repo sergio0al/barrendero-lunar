@@ -560,6 +560,7 @@ export class GuestEngine extends Engine {
       }
       else if (pr.diary) this.openDiary = true
       else if (pr.note != null) this.readNote = pr.note
+      this.onPoke?.() // la interfaz lo abre ya
       this.prompt = null
     }
     if (this.trans) this.prompt = null
@@ -623,7 +624,7 @@ export class GuestEngine extends Engine {
     const s = this.s
     const door = lockedDoorNear(s.ix, s.iy)
     if (door) this.prompt = s.coins >= door.cost ? { text: `Pulsa E: abrir ${door.name} para todos por ${fmt(door.cost)}`, ok: true, unlock: door.id } : { text: `Te faltan ${fmt(Math.ceil(door.cost - s.coins))} monedas`, ok: false }
-    else this.prompt = nearDesk(s.ix, s.iy) ? { text: 'Pulsa E: leer el diario', ok: true, diary: true } : null
+    else this.prompt = nearDesk(s.ix, s.iy) ? { text: this.diaryNew ? `Pulsa E: leer tu diario (${this.diaryNew} nuevo${this.diaryNew > 1 ? 's' : ''})` : 'Pulsa E: leer tu diario', ok: true, diary: true } : null
     const pad = padAt(this.s.ix, this.s.iy)
     // tolva: el anfitrión te va vaciando el bidón mientras estés encima; aquí solo salen los "+N"
     this.selling = pad === 'tolva' && this.s.bucket > 0

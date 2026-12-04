@@ -912,7 +912,7 @@ export class Engine {
       if (isExit(s.ix, s.iy)) return this.startTrans('exit')
     }
     const pad = padAt(s.ix, s.iy)
-    if (pad && pad !== this.pad) this.padEntered = pad
+    if (pad && pad !== this.pad) { this.padEntered = pad; this.onPoke?.() }
     this.pad = pad
     if (pad === 'heal') s.hp = Math.min(MAX_HP, s.hp + 50 * dt)
   }
@@ -2028,6 +2028,7 @@ export class Engine {
         else if (s.scene === 'moon') { const i = this.prompt.cave; this.startTrans('site', () => this.enterCave(i)) }
         else if (s.scene === 'cave') this.startTrans('site', () => this.exitCave())
         this.prompt = null
+        this.onPoke?.() // la interfaz abre ya lo que toque (sin esperar a su repaso de cada 100 ms)
       }
     }
     this.manageTimer -= dt
