@@ -1,13 +1,14 @@
 // Tutorial del principio: pasos con una explicación, una flecha que te dice adónde ir
 // y una condición para pasar al siguiente. s.tut = paso actual (-1 = terminado o saltado).
 import { BASE } from './map'
-import { ROOMS } from './interior'
+import { IH, ROOMS } from './interior'
 
 const pad = (id) => {
   const r = ROOMS.find((q) => q.id === id)
   return { scene: 'base', x: r.px, y: r.py }
 }
 const SWEEP_KG = 30
+const WALK_PX = 250 // lo que hay que andar en el primer paso
 const upgradesBought = (s) => ['cap', 'value', 'power', 'drain', 'auto'].reduce((a, k) => a + (s.lv[k] || 0), 0)
 
 export const STEPS = [
@@ -20,12 +21,24 @@ export const STEPS = [
   },
   {
     id: 'move',
-    title: 'Muévete',
-    text: 'Anda con W A S D o con las flechas.',
+    title: 'Esta es tu base',
+    text: 'Anda con W A S D o con las flechas. Aquí trabajan otros astronautas de la estación.',
+    // cuenta todo lo que andas (aunque vuelvas al mismo sitio)
+    progress: (s) => `${Math.min(100, Math.floor(((s.tutWalk || 0) / WALK_PX) * 100))} %`,
     done: (s, e, ctx) => {
-      ctx.start ??= { x: s.px, y: s.py }
-      return Math.hypot(s.px - ctx.start.x, s.py - ctx.start.y) > 200
+      const x = s.scene === 'base' ? s.ix : s.px, y = s.scene === 'base' ? s.iy : s.py
+      if (ctx.last && ctx.last.scene === s.scene) ctx.walked = (ctx.walked || 0) + Math.min(60, Math.hypot(x - ctx.last.x, y - ctx.last.y))
+      ctx.last = { x, y, scene: s.scene }
+      s.tutWalk = ctx.walked || 0 // para la barra de progreso
+      return s.tutWalk >= WALK_PX
     },
+  },
+  {
+    id: 'exit',
+    title: 'Sal a la Luna',
+    text: 'El polvo está fuera. Baja por la esclusa hasta la salida: sigue la flecha amarilla.',
+    guide: () => ({ scene: 'base', x: 1350, y: IH - 70 }),
+    done: (s) => s.scene === 'moon',
   },
   {
     id: 'sweep',
@@ -71,7 +84,7 @@ export const STEPS = [
   {
     id: 'end',
     title: '¡A trabajar!',
-    text: 'Sal por la esclusa de abajo y sigue barriendo. Las órdenes de trabajo (arriba) dan pagos extra. Barriendo descubrirás cuevas con jefes, y en la base te quedan por comprar el Taller, el Garaje, la Armería y más salas.',
+    text: 'Vuelve a salir por la esclusa y sigue barriendo. Las órdenes de trabajo (arriba) dan pagos extra. Barriendo descubrirás cuevas con jefes, y en la base te quedan por comprar el Taller, el Garaje, la Armería y más salas.',
     keys: true,
     next: '¡Entendido!',
   },

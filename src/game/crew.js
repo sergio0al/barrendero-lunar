@@ -1,0 +1,165 @@
+// Tripulación de la base: astronautas con trajes y estilos distintos que andan por las salas
+// y hacen trabajos (barrer, llevar cajas, reparar, revisar en la tableta…).
+// Solo aparecen en las salas que están abiertas: al comprar una sala llega su gente.
+import { drawPlayer } from './player'
+import { HANDLE, drawTool } from './tools'
+import { isLocked, roomPath, roomSpot } from './interior'
+
+// look = colores del traje (como en suits.js) · hat = adorno del casco · jobs = lo que hace
+const CREW = [
+  { name: 'Lía', room: 'tolva', jobs: ['sweep'], hat: 'antenna',
+    look: { main: '#fde68a', shade: '#d97706', stripe: '#1f2937', helmet: '#fef3c7', visor: ['#fcd34d', '#92400e'] } },
+  { name: 'Bruno', room: 'tolva', jobs: ['carry', 'carry', 'tablet'], hat: 'cap',
+    look: { main: '#93c5fd', shade: '#1d4ed8', stripe: '#f8fafc', helmet: '#dbeafe', visor: ['#a5f3fc', '#0e7490'], cap: '#f97316' } },
+  { name: 'Dra. Amara', room: 'heal', jobs: ['tablet', 'idle'], hat: 'cross',
+    look: { main: '#ffffff', shade: '#cbd5e1', stripe: '#22c55e', helmet: '#f8fafc', visor: ['#bbf7d0', '#166534'] } },
+  { name: 'Kenji', room: 'upgrades', jobs: ['tablet', 'repair'], hat: 'goggles',
+    look: { main: '#e9d5ff', shade: '#7e22ce', stripe: '#f0abfc', helmet: '#f3e8ff', visor: ['#f0abfc', '#701a75'] } },
+  { name: 'Noa', room: 'upgrades', jobs: ['carry', 'tablet'], hat: 'bun',
+    look: { main: '#fbcfe8', shade: '#db2777', stripe: '#ffffff', helmet: '#fdf2f8', visor: ['#f9a8d4', '#831843'], cap: '#7c2d12' } },
+  { name: 'Ramón', room: 'tools', jobs: ['repair', 'sweep'], hat: 'cap',
+    look: { main: '#d6d3d1', shade: '#57534e', stripe: '#facc15', helmet: '#e7e5e4', visor: ['#fde047', '#713f12'], cap: '#facc15' } },
+  { name: 'Ivo', room: 'weapons', jobs: ['tablet', 'carry'], hat: 'antenna',
+    look: { main: '#475569', shade: '#0f172a', stripe: '#ef4444', helmet: '#334155', visor: ['#ef4444', '#450a0a'] } },
+  { name: 'Sol', room: 'vehicles', jobs: ['repair', 'repair', 'carry'], hat: 'goggles',
+    look: { main: '#fdba74', shade: '#ea580c', stripe: '#1f2937', helmet: '#ffedd5', visor: ['#fde047', '#a16207'] } },
+  { name: 'Tomás', room: 'vehicles', jobs: ['sweep', 'tablet'], hat: 'none',
+    look: { main: '#86efac', shade: '#15803d', stripe: '#78350f', helmet: '#dcfce7', visor: ['#bef264', '#3f6212'] } },
+  { name: 'Mei', room: 'robots', jobs: ['repair', 'tablet'], hat: 'bun',
+    look: { main: '#ccfbf1', shade: '#14b8a6', stripe: '#0f766e', helmet: '#f0fdfa', visor: ['#e0f2fe', '#0369a1'], cap: '#0f172a' } },
+  { name: 'Olga', room: 'suits', jobs: ['carry', 'idle'], hat: 'cap',
+    look: { main: '#f9a8d4', shade: '#be185d', stripe: '#fdf2f8', helmet: '#fce7f3', visor: ['#fbcfe8', '#9d174d'], cap: '#ec4899' } },
+  { name: 'Hal', room: 'super', jobs: ['tablet', 'repair'], hat: 'antenna',
+    look: { main: '#c4b5fd', shade: '#5b21b6', stripe: '#fde047', helmet: '#ede9fe', visor: ['#c4b5fd', '#312e81'] } },
+]
+
+const JOB_NAME = { sweep: 'Barriendo', carry: 'Llevando cajas', repair: 'Reparando', tablet: 'Revisando datos', idle: 'Descansando', walk: 'De camino' }
+const SPEED = 70
+
+// Generador sencillo con semilla (cada astronauta tiene el suyo)
+const rng = (seed) => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646
+
+export function makeCrew() {
+  return CREW.map((c, i) => {
+    const R = rng(1000 + i * 7919)
+    const [x, y] = roomSpot(c.room, R)
+    return { ...c, R, x, y, a: R() * Math.PI * 2, walk: 0, job: 'walk', t: 0, to: null, k: i }
+  })
+}
+
+// Elegir el siguiente sitio al que ir (con camino recto dentro de la sala)
+function pickTarget(m) {
+  for (let i = 0; i < 12; i++) {
+    const p = roomSpot(m.room, m.R)
+    if (Math.hypot(p[0] - m.x, p[1] - m.y) > 60 && roomPath(m.room, [m.x, m.y], p)) return p
+  }
+  return null
+}
+
+export function updateCrew(crew, dt) {
+  for (const m of crew) {
+    if (isLocked(m.room)) continue
+    m.t -= dt
+    if (m.job === 'walk') {
+      if (!m.to) m.to = pickTarget(m)
+      if (!m.to) { m.job = 'idle'; m.t = 2; continue }
+      const dx = m.to[0] - m.x, dy = m.to[1] - m.y, d = Math.hypot(dx, dy)
+      let ta = Math.atan2(dy, dx) - m.a
+      ta = Math.atan2(Math.sin(ta), Math.cos(ta))
+      m.a += ta * Math.min(1, dt * 8)
+      const v = SPEED * (m.jobs[0] === 'carry' ? 0.8 : 1) * dt
+      if (d <= v) {
+        m.x = m.to[0]; m.y = m.to[1]; m.to = null
+        // al llegar se pone a trabajar un rato
+        m.job = m.jobs[Math.floor(m.R() * m.jobs.length)]
+        m.t = 3 + m.R() * 5
+        m.a += (m.R() - 0.5) * 1.5
+      } else {
+        m.x += (dx / d) * v
+        m.y += (dy / d) * v
+        m.walk += dt * 10
+      }
+    } else if (m.t <= 0) {
+      m.job = 'walk'
+    }
+  }
+}
+
+// Adorno del casco, en coordenadas del astronauta (mirando hacia +x)
+function hat(g, m, t) {
+  const L = m.look
+  if (m.hat === 'antenna') {
+    g.strokeStyle = '#334155'; g.lineWidth = 2
+    g.beginPath(); g.moveTo(-3, 4); g.lineTo(-11, 9); g.stroke()
+    g.fillStyle = 0.5 + 0.5 * Math.sin(t * 6 + m.k) > 0.5 ? '#ef4444' : '#7f1d1d'
+    g.beginPath(); g.arc(-12, 10, 2.6, 0, Math.PI * 2); g.fill()
+  } else if (m.hat === 'cap') {
+    g.fillStyle = L.cap || L.stripe
+    g.beginPath(); g.arc(-1, 0, 8.6, Math.PI * 0.55, Math.PI * 1.45); g.closePath(); g.fill()
+    g.fillRect(-9, -2, 3, 4)
+  } else if (m.hat === 'bun') {
+    g.fillStyle = L.cap || '#78350f'
+    g.beginPath(); g.arc(-9, 0, 4.2, 0, Math.PI * 2); g.fill()
+  } else if (m.hat === 'goggles') {
+    g.fillStyle = '#1f2937'; g.fillRect(-5, -9, 3, 18)
+    g.fillStyle = '#fbbf24'
+    g.beginPath(); g.arc(-3.5, -6, 2.4, 0, Math.PI * 2); g.arc(-3.5, 6, 2.4, 0, Math.PI * 2); g.fill()
+  } else if (m.hat === 'cross') {
+    g.fillStyle = '#ef4444'; g.fillRect(-6, -1.5, 6, 3); g.fillRect(-4.5, -3, 3, 6)
+  }
+}
+
+// px, py = posición del barrendero (para enseñar el nombre si estás cerca)
+export function drawCrew(g, crew, t, px, py) {
+  for (const m of crew) {
+    if (isLocked(m.room)) continue
+    const moving = m.job === 'walk'
+    const carrying = m.job === 'carry' || (moving && m.jobs[0] === 'carry') // con una caja en las manos
+    const fx = Math.cos(m.a), fy = Math.sin(m.a), rx = -fy, ry = fx
+    let hands = null
+    // trabajos con algo en las manos
+    if (m.job === 'sweep') {
+      const sway = Math.sin(t * 5 + m.k) * 9
+      const tx = m.x + fx * 30 + rx * sway, ty = m.y + fy * 30 + ry * sway
+      drawTool(g, 'broom', tx, ty, 14, Math.atan2(m.y - ty, m.x - tx) - HANDLE, false, t)
+      const k = 18 / Math.hypot(tx - m.x, ty - m.y)
+      hands = { x: m.x + (tx - m.x) * k, y: m.y + (ty - m.y) * k }
+    } else if (m.job === 'repair' || m.job === 'tablet' || carrying) {
+      hands = { x: m.x + fx * 17, y: m.y + fy * 17 }
+    }
+    drawPlayer(g, m.x, m.y, m.a, m.walk, false, hands, 0, moving, t + m.k, m.look)
+    g.save()
+    g.translate(m.x, m.y); g.rotate(m.a)
+    hat(g, m, t)
+    // lo que lleva delante
+    if (carrying) {
+      g.fillStyle = '#b45309'; g.fillRect(14, -9, 16, 18)
+      g.strokeStyle = '#78350f'; g.lineWidth = 2; g.strokeRect(14, -9, 16, 18)
+      g.beginPath(); g.moveTo(14, 0); g.lineTo(30, 0); g.stroke()
+    } else if (m.job === 'tablet') {
+      g.fillStyle = '#0f172a'; g.fillRect(15, -7, 9, 14)
+      g.fillStyle = `rgba(56,189,248,${0.7 + 0.3 * Math.sin(t * 3 + m.k)})`; g.fillRect(16.5, -5.5, 6, 11)
+    } else if (m.job === 'repair') {
+      // llave inglesa y chispas
+      g.strokeStyle = '#94a3b8'; g.lineWidth = 3
+      g.beginPath(); g.moveTo(16, 0); g.lineTo(26, Math.sin(t * 9 + m.k) * 3); g.stroke()
+      for (let s = 0; s < 4; s++) {
+        const ph = (t * 7 + s * 1.7 + m.k) % 1
+        if (ph > 0.6) continue
+        const a = s * 1.6 + Math.floor(t * 7 + s) * 0.9
+        g.fillStyle = s % 2 ? '#fde047' : '#fb923c'
+        g.fillRect(27 + Math.cos(a) * ph * 14, Math.sin(a) * ph * 14, 2.5, 2.5)
+      }
+    }
+    g.restore()
+    // nombre y trabajo si estás cerca
+    if (Math.hypot(px - m.x, py - m.y) < 130) {
+      g.textAlign = 'center'
+      g.font = '700 13px "Chakra Petch", system-ui'
+      g.lineWidth = 4; g.strokeStyle = 'rgba(15,23,42,0.9)'; g.fillStyle = '#fff'
+      g.strokeText(m.name, m.x, m.y - 30); g.fillText(m.name, m.x, m.y - 30)
+      g.font = '600 11px "Chakra Petch", system-ui'; g.fillStyle = '#94a3b8'
+      g.strokeText(JOB_NAME[m.job], m.x, m.y - 17); g.fillText(JOB_NAME[m.job], m.x, m.y - 17)
+    }
+  }
+}

@@ -117,5 +117,7 @@ export const newState = () => ({
   rooms: [], // salas de la base compradas (interior.js ROOM_COST)
   tut: 0, // paso del tutorial (-1 = terminado o saltado)
   superShip: false,
-  scene: 'moon', // 'moon' = en la Luna · 'base' = dentro de la base
+  scene: 'base', // 'moon' = en la Luna · 'base' = dentro de la base (las partidas nuevas empiezan dentro)
+  ix: 1350, // posición dentro de la base (sala de la Tolva)
+  iy: 1010,
 })

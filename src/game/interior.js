@@ -151,6 +151,25 @@ export function canWalk(x, y) {
   }
   return HALLS.some((h) => inRect(h, x, y)) || SHAPES.some((p) => inPoly(p, x, y) && edgeDist(p, x, y) >= BODY)
 }
+// Sitio al azar dentro de una sala para la tripulación (lejos de paredes y de la placa)
+export function roomSpot(id, rnd, margin = 46) {
+  const r = ROOMS.find((q) => q.id === id)
+  const b = bbox(r.pts)
+  for (let i = 0; i < 80; i++) {
+    const x = b.x + rnd() * b.w, y = b.y + rnd() * b.h
+    if (inPoly(r.pts, x, y) && edgeDist(r.pts, x, y) >= margin && Math.hypot(x - r.px, y - r.py) > PAD_R + 40) return [x, y]
+  }
+  return [r.px, r.py - PAD_R - 50]
+}
+// ¿Se puede ir en línea recta de a a b sin salirse de la sala?
+export function roomPath(id, [ax, ay], [bx, by]) {
+  const r = ROOMS.find((q) => q.id === id)
+  for (let k = 1; k < 12; k++) {
+    const x = ax + ((bx - ax) * k) / 12, y = ay + ((by - ay) * k) / 12
+    if (!inPoly(r.pts, x, y) || edgeDist(r.pts, x, y) < 24) return false
+  }
+  return true
+}
 export const isExit = (x, y) => y > EXIT_Y && x > 1305 && x < 1395
 
 // ---------------------------------------------------------------- ayudas de dibujo

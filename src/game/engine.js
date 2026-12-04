@@ -14,6 +14,7 @@ import { PARTS } from './parts'
 import { CAVES, MOUTH_R, TILE, caveWalk, drawCaveMouth, generateCave, renderCaveTile } from './cave'
 import { BODY_R, drawPlayer } from './player'
 import { suitById } from './suits'
+import { drawCrew, makeCrew, updateCrew } from './crew'
 
 // Críticos: cada impacto tiene esta probabilidad de hacer CRIT_MULT veces el daño
 const CRIT_CHANCE = 0.15
@@ -92,6 +93,7 @@ export class Engine {
     this.dark = null // lienzo de oscuridad (cuevas)
     this.prompt = null // aviso "pulsa E" que se muestra encima del barrendero
     this.ePressed = false
+    this.crew = makeCrew() // astronautas que trabajan en la base
     this.guide = null // flecha del tutorial: { scene, x, y } (Game.jsx la pone)
     this.god = false // admin: no recibes daño
     this.speedMul = 1 // admin: multiplicador de velocidad
@@ -1335,7 +1337,7 @@ export class Engine {
     this.walk(dt)
     this.updateShards(dt)
     if (s.scene === 'moon') this.checkCaves()
-    else if (s.scene === 'base') this.checkLocks()
+    else if (s.scene === 'base') { this.checkLocks(); updateCrew(this.crew, dt) }
     if (this.ePressed) {
       this.ePressed = false
       if (!this.paused && this.prompt?.ok) {
@@ -1774,6 +1776,7 @@ export class Engine {
     g.save()
     g.translate(ox, oy)
     drawInteriorDynamic(g, this.s, t, this.pad)
+    drawCrew(g, this.crew, t, this.s.ix, this.s.iy)
     g.restore()
     g.save()
     g.translate(0, heroDy)
