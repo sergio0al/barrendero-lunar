@@ -2,6 +2,7 @@
 
 Juego incremental hecho con React + Tailwind (Vite). Manejas a un astronauta barrendero (vista desde arriba) con **WASD** o las flechas. La cámara te sigue y la Luna es un mundo continuo que da la vuelta: no hay bordes. Barre el polvo gris con la herramienta que llevas en las manos y vuelve a la base para venderlo y comprar mejoras.
 
+- **Estamina**: mantén **Shift** (o el botón *Correr* en móvil) para correr un 60 % más rápido. Gasta estamina (barra azul en el panel de arriba a la izquierda); se recupera sola al dejar de correr, más rápido si estás quieto. Si se agota vas **cansado** (un poco más lento y sin poder correr) hasta recuperar algo de aliento.
 - **Base lunar**: en el centro del mapa (sigue la flecha azul). Al entrar caminando apareces dentro, con la misma vista desde arriba. Entre sala y sala hay una puerta automática de nave que se abre al acercarte, y las salas están vacías. La cámara no baja más allá del borde de la base. Cada sala tiene una plataforma: písala para abrir su tienda. Fuera de la base no se puede comprar.
   - **Laboratorio** (mejoras), **Taller** (herramientas), **Armería** (armas), **Garaje** (vehículos) y **Hangar de robots**.
   - **Tolva**: quédate encima para descargar el polvo del bidón y cobrar. **Enfermería**: recupera vida.

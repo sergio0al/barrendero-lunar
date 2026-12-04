@@ -125,6 +125,8 @@ export default function Game({ slot, onExit }) {
       cap: e?.capacity() ?? 0,
       parts: [...(store.current.parts ?? [])],
       facing: e?.pl.a,
+      stamina: e?.stamina,
+      tired: e?.tired ?? false,
       caves: [...(store.current.caves ?? [])],
       ach: [...(store.current.ach ?? [])],
       suits: [...(store.current.suits ?? ['white'])],

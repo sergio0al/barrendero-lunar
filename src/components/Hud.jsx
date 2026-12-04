@@ -2,6 +2,7 @@ import { fmt, goal } from '../game/config'
 import { moon } from '../game/moons'
 import { kindById } from '../game/events'
 import { MAX_HP, weapon } from '../game/aliens'
+import { MAX_STAMINA } from '../game/player'
 import { PARTS } from '../game/parts'
 import { ACHIEVEMENTS } from '../game/achievements'
 import { vehicle } from '../game/vehicles'
@@ -51,6 +52,7 @@ export default function Hud({ snap, touch = false }) {
   const prevTarget = snap.goal > 0 ? goal(snap.goal - 1).target : 0
   const gProg = Math.max(0, Math.min(1, (snap.total - prevTarget) / (g.target - prevTarget)))
   const hp = snap.hp ?? MAX_HP
+  const st = snap.stamina ?? MAX_STAMINA
   const station = snap.scene === 'cave' && snap.cave === 'station'
   const where = station ? 'ESTACIÓN' : snap.scene === 'cave' ? 'CUEVA' : snap.scene === 'base' ? 'BASE' : `SECTOR ${String(snap.sector).padStart(3, '0')}`
 
@@ -74,6 +76,13 @@ export default function Hud({ snap, touch = false }) {
           <div className="mt-1">
             <Segments value={hp} max={MAX_HP} color={hp < 30 ? '#ef4444' : '#f97316'} low={hp < 30} />
           </div>
+          <div className="mt-2 flex items-center justify-between">
+            <span className="ui-label">Estamina</span>
+            <span className={`text-xs font-bold tabular-nums ${snap.tired ? 'text-yellow-300' : 'text-slate-300'}`}>{snap.tired ? 'CANSADO' : `${Math.floor(st)} / ${MAX_STAMINA}`}</span>
+          </div>
+          <div className="mt-1">
+            <Segments value={st} max={MAX_STAMINA} color={snap.tired ? '#facc15' : '#22d3ee'} low={snap.tired} />
+          </div>
           <div className="mt-3 flex flex-col gap-1 border-t border-white/5 pt-2">
             <Row label="Arma">{weapon(snap.lv.gun).name}</Row>
             <Row label="Vehículo">{vehicle(snap.lv.veh || 0).name}</Row>
@@ -95,7 +104,7 @@ export default function Hud({ snap, touch = false }) {
             <>Pisa la placa de cada sala para comprar. <b className="text-sky-300">Tolva</b>: descargar. <b className="text-green-400">Dormitorio</b>: curarte. Salas con <b className="text-amber-300">candado</b>: <Key k="E" /> en su puerta para comprarlas. Salida abajo.</>
           ) : (
             <span className="flex flex-wrap items-center gap-1">
-              <Key k="W" /><Key k="A" /><Key k="S" /><Key k="D" /> mover · <Key k="Espacio" /> disparar · <Key k="L" /> logros. Vende en la <b className="text-sky-300">base</b>.
+              <Key k="W" /><Key k="A" /><Key k="S" /><Key k="D" /> mover · <Key k="Shift" /> correr · <Key k="Espacio" /> disparar · <Key k="L" /> logros. Vende en la <b className="text-sky-300">base</b>.
             </span>
           )}
         </div>}

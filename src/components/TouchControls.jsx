@@ -7,6 +7,7 @@ const R = 58 // radio del joystick (px de pantalla)
 // - joystick: aparece donde pongas el pulgar en la parte izquierda de la pantalla
 // - USAR (como la E): se ilumina cuando hay algo que hacer
 // - DISPARAR (como Espacio, apunta solo): solo si tienes arma y no estás en la base
+// - CORRER (como Shift): mantenlo pulsado mientras mueves el joystick; gasta estamina
 // - arriba: pausa y logros
 // Tocar en el resto de la pantalla dispara hacia ahí, igual que el ratón.
 export default function TouchControls({ engineRef, snap, k, onPause, onAchievements }) {
@@ -21,7 +22,7 @@ export default function TouchControls({ engineRef, snap, k, onPause, onAchieveme
     const id = setInterval(() => setReady(!!engineRef.current?.prompt?.ok), 120)
     return () => {
       clearInterval(id)
-      if (e) { e.touch = false; e.stick = null; e.keys.delete('fire') }
+      if (e) { e.touch = false; e.stick = null; e.keys.delete('fire'); e.keys.delete('sprint') }
     }
   }, [engineRef])
 
@@ -56,13 +57,15 @@ export default function TouchControls({ engineRef, snap, k, onPause, onAchieveme
     const en = engineRef.current
     if (en) en.ePressed = true
   }
-  const fire = (on) => (e) => {
+  const hold = (key, on) => (e) => {
     e.preventDefault()
     const en = engineRef.current
     if (!en) return
-    if (on) en.keys.add('fire')
-    else en.keys.delete('fire')
+    if (on) en.keys.add(key)
+    else en.keys.delete(key)
   }
+  const fire = (on) => hold('fire', on)
+  const sprint = (on) => hold('sprint', on)
 
   const armed = (WEAPONS[snap.lv?.gun || 0]?.dmg ?? 0) > 0 && snap.scene !== 'base'
   // los botones de arriba van en el hueco entre la orden de trabajo y los paneles de la derecha
@@ -97,6 +100,18 @@ export default function TouchControls({ engineRef, snap, k, onPause, onAchieveme
 
       {/* botones de acción (abajo a la derecha) */}
       <div className="absolute bottom-6 right-6 flex items-end gap-4">
+        <button
+          className={`pointer-events-auto grid size-[64px] place-items-center rounded-full border-2 text-[11px] font-bold uppercase tracking-wide text-white shadow-lg active:scale-95 ${
+            snap.tired ? 'border-yellow-200/50 bg-yellow-600/40 text-white/60' : 'border-cyan-200/70 bg-cyan-600/55 active:bg-cyan-500/90'
+          }`}
+          style={{ touchAction: 'none' }}
+          onPointerDown={sprint(true)}
+          onPointerUp={sprint(false)}
+          onPointerCancel={sprint(false)}
+          onPointerLeave={sprint(false)}
+        >
+          Correr
+        </button>
         {armed && (
           <button
             className="pointer-events-auto grid size-[72px] place-items-center rounded-full border-2 border-red-200/70 bg-red-500/60 text-[12px] font-bold uppercase tracking-wide text-white shadow-lg active:scale-95 active:bg-red-500/90"

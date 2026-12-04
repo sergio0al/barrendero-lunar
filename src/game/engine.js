@@ -12,7 +12,7 @@ import { BOSSES, BOSS_DMG, CONTACT_DMG, PHASE_NAMES, drawBoss, makeBoss, phaseOf
 import { drawPart } from './parts'
 import { PARTS } from './parts'
 import { CAVES, MOUTH_R, TILE, caveWalk, drawCaveMouth, generateCave, renderCaveTile } from './cave'
-import { BODY_R, drawPlayer } from './player'
+import { BODY_R, MAX_STAMINA, SPRINT_MUL, STAMINA_DRAIN, STAMINA_REGEN, STAMINA_WAIT, TIRED_MUL, TIRED_UNTIL, drawPlayer } from './player'
 import { suitById } from './suits'
 import { drawCrew, drawStray, makeCrew, updateCrew } from './crew'
 import { LOST_EVERY, LOST_LEAVE, LOST_TALK, VISITORS, hasSkill, visitorById } from './visitors'
@@ -110,6 +110,10 @@ export class Engine {
     this.guide = null // flecha del tutorial: { scene, x, y } (Game.jsx la pone)
     this.god = false // admin: no recibes daño
     this.speedMul = 1 // admin: multiplicador de velocidad
+    // estamina: correr (Shift) la gasta; si se agota vas cansado hasta recuperar un poco
+    this.stamina = MAX_STAMINA
+    this.staminaWait = 0
+    this.tired = false
     this.selling = false
     this.shake = 0
     this.autoTimer = 0
@@ -412,11 +416,29 @@ export class Engine {
       if (down) this.ePressed = true
       return
     }
-    const k = { w: 'up', arrowup: 'up', s: 'down', arrowdown: 'down', a: 'left', arrowleft: 'left', d: 'right', arrowright: 'right', ' ': 'fire' }[e.key.toLowerCase()]
+    const k = { w: 'up', arrowup: 'up', s: 'down', arrowdown: 'down', a: 'left', arrowleft: 'left', d: 'right', arrowright: 'right', ' ': 'fire', shift: 'sprint' }[e.key.toLowerCase()]
     if (!k) return
     if (e.key.startsWith('Arrow') || e.key === ' ') e.preventDefault()
     if (down) this.keys.add(k)
     else this.keys.delete(k)
+  }
+
+  // Estamina: devuelve el multiplicador de velocidad de este fotograma y la gasta o la recupera
+  staminaMul(dt, moving) {
+    const run = moving && !this.paused && this.keys.has('sprint') && !this.tired
+    if (run) {
+      if (!this.god) this.stamina = Math.max(0, this.stamina - STAMINA_DRAIN * dt)
+      this.staminaWait = STAMINA_WAIT
+      if (this.stamina <= 0) {
+        this.tired = true
+        this.notices.push('¡Sin estamina! Descansa un poco antes de volver a correr')
+      }
+      return SPRINT_MUL
+    }
+    this.staminaWait -= dt
+    if (this.staminaWait <= 0) this.stamina = Math.min(MAX_STAMINA, this.stamina + STAMINA_REGEN * (moving ? 0.6 : 1) * dt)
+    if (this.tired && this.stamina >= TIRED_UNTIL) this.tired = false
+    return this.tired && moving ? TIRED_MUL : 1
   }
 
   walk(dt) {
@@ -431,7 +453,7 @@ export class Engine {
       d = Math.atan2(Math.sin(d), Math.cos(d))
       p.a += d * Math.min(1, dt * 11) // giro suave
       const len = Math.hypot(dx, dy)
-      const v = this.vehicle().v * (this.buffs.turbo ? 1.5 : 1) * (hasSkill(this.s, 'speed') ? 1.12 : 1) * this.speedMul * dt
+      const v = this.vehicle().v * (this.buffs.turbo ? 1.5 : 1) * (hasSkill(this.s, 'speed') ? 1.12 : 1) * this.speedMul * this.staminaMul(dt, true) * dt
       p.walk += dt * 12
       // el mundo da la vuelta: no hay bordes
       const pr = BODY_R + 2 + this.vehicle().w * 0.4
@@ -836,7 +858,7 @@ export class Engine {
       p.a += d * Math.min(1, dt * 11) // giro suave
       const len = Math.hypot(dx, dy)
       p.walk += dt * 12
-      const v = 280 * this.speedMul * dt
+      const v = 280 * this.speedMul * this.staminaMul(dt, true) * dt
       const nx = s.ix + (dx / len) * v, ny = s.iy + (dy / len) * v
       // las paredes bloquean: si no cabes, intenta deslizarte en un solo eje
       if (canWalk(nx, ny)) { s.ix = nx; s.iy = ny }
@@ -1299,7 +1321,7 @@ export class Engine {
       p.a += d * Math.min(1, dt * 9) // giro suave
       const len = Math.hypot(dx, dy)
       // en las cuevas y la estación vas a pie, con cuidado
-      const v = 175 * this.speedMul * dt
+      const v = 175 * this.speedMul * this.staminaMul(dt, true) * dt
       p.walk += dt * 11
       const nx = s.cx + (dx / len) * v, ny = s.cy + (dy / len) * v
       if (ok(nx, ny)) { s.cx = nx; s.cy = ny }
@@ -1613,6 +1635,7 @@ export class Engine {
     this.blasts = this.blasts.filter((b) => b.t < 1)
     this.updateBossDeath(dt)
     this.walk(dt)
+    if (!this.pl.moving || this.trans) this.staminaMul(dt, false) // quieto (o entrando/saliendo): recuperas estamina
     this.updateShards(dt)
     this.updateLost(dt)
     if (s.scene === 'moon') { this.checkCaves(); if (!this.prompt) this.checkSites(); if (!this.prompt) this.checkLost() }
