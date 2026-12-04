@@ -6,7 +6,7 @@ import { HANDLE, drawTool } from './tools'
 import { isLocked, roomPath, roomSpot } from './interior'
 
 // look = colores del traje (como en suits.js) · hat = adorno del casco · jobs = lo que hace
-const CREW = [
+export const CREW = [
   { name: 'Lía', room: 'tolva', jobs: ['sweep'], hat: 'antenna',
     look: { main: '#fde68a', shade: '#d97706', stripe: '#1f2937', helmet: '#fef3c7', visor: ['#fcd34d', '#92400e'] } },
   { name: 'Bruno', room: 'tolva', jobs: ['carry', 'carry', 'tablet'], hat: 'cap',
@@ -56,9 +56,20 @@ function pickTarget(m) {
   return null
 }
 
-export function updateCrew(crew, dt) {
+// hold = nombres de los que esperan a que hables con ellos (se quedan quietos y te miran)
+export function updateCrew(crew, dt, hold, px, py) {
   for (const m of crew) {
     if (isLocked(m.room)) continue
+    if (hold.has(m.name)) {
+      if (m.job === 'walk') { m.job = 'idle'; m.to = null }
+      m.t = 1
+      if (Math.hypot(px - m.x, py - m.y) < 260) {
+        let ta = Math.atan2(py - m.y, px - m.x) - m.a
+        ta = Math.atan2(Math.sin(ta), Math.cos(ta))
+        m.a += ta * Math.min(1, dt * 6)
+      }
+      continue
+    }
     m.t -= dt
     if (m.job === 'walk') {
       if (!m.to) m.to = pickTarget(m)
@@ -109,8 +120,26 @@ function hat(g, m, t) {
   }
 }
 
-// px, py = posición del barrendero (para enseñar el nombre si estás cerca)
-export function drawCrew(g, crew, t, px, py) {
+// Bocadillo encima de la cabeza: «!» tiene una misión · «?» misión cumplida · «…» esperando
+function bubble(g, x, y, mark, t) {
+  const c = mark === '!' ? '#facc15' : mark === '?' ? '#4ade80' : '#94a3b8'
+  const by = y - 54 - Math.abs(Math.sin(t * 3)) * 7
+  g.save()
+  if (mark !== '…') { g.shadowColor = c; g.shadowBlur = 14 }
+  g.fillStyle = '#0f172a'
+  g.beginPath(); g.arc(x, by, 15, 0, Math.PI * 2); g.fill()
+  g.beginPath(); g.moveTo(x - 6, by + 11); g.lineTo(x, by + 22); g.lineTo(x + 6, by + 11); g.fill()
+  g.shadowBlur = 0
+  g.strokeStyle = c; g.lineWidth = 3
+  g.beginPath(); g.arc(x, by, 15, 0, Math.PI * 2); g.stroke()
+  g.fillStyle = c; g.textAlign = 'center'
+  g.font = '800 22px "Chakra Petch", system-ui'
+  g.fillText(mark, x, by + 8)
+  g.restore()
+}
+
+// px, py = posición del barrendero (para enseñar el nombre si estás cerca) · marks = { nombre: '!' | '?' | '…' }
+export function drawCrew(g, crew, t, px, py, marks = {}) {
   for (const m of crew) {
     if (isLocked(m.room)) continue
     const moving = m.job === 'walk'
@@ -152,6 +181,7 @@ export function drawCrew(g, crew, t, px, py) {
       }
     }
     g.restore()
+    if (marks[m.name]) bubble(g, m.x, m.y, marks[m.name], t)
     // nombre y trabajo si estás cerca
     if (Math.hypot(px - m.x, py - m.y) < 130) {
       g.textAlign = 'center'
@@ -159,7 +189,14 @@ export function drawCrew(g, crew, t, px, py) {
       g.lineWidth = 4; g.strokeStyle = 'rgba(15,23,42,0.9)'; g.fillStyle = '#fff'
       g.strokeText(m.name, m.x, m.y - 30); g.fillText(m.name, m.x, m.y - 30)
       g.font = '600 11px "Chakra Petch", system-ui'; g.fillStyle = '#94a3b8'
-      g.strokeText(JOB_NAME[m.job], m.x, m.y - 17); g.fillText(JOB_NAME[m.job], m.x, m.y - 17)
+      const sub = marks[m.name] === '!' ? 'Tiene un encargo' : marks[m.name] === '?' ? 'Espera tu entrega' : JOB_NAME[m.job]
+      g.strokeText(sub, m.x, m.y - 17); g.fillText(sub, m.x, m.y - 17)
     }
   }
+}
+
+// Retrato del astronauta (para la ventana de diálogo), mirando hacia +x en (0, 0)
+export function drawMember(g, m, t = 0) {
+  drawPlayer(g, 0, 0, 0, 0, false, null, 0, false, t, m.look)
+  hat(g, m, t)
 }

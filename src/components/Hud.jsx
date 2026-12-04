@@ -6,6 +6,7 @@ import { PARTS } from '../game/parts'
 import { ACHIEVEMENTS } from '../game/achievements'
 import { vehicle } from '../game/vehicles'
 import { Coin } from './Icons'
+import { QUESTS, questDone, questProgress } from '../game/quests'
 
 // Estilos compartidos: placas de consola (index.css) y botones con bisel.
 export const panel = 'ui-panel'
@@ -129,6 +130,27 @@ export default function Hud({ snap }) {
           })}
         </div>
       )}
+
+      {/* Misión de la tripulación en curso */}
+      {snap.quest && (() => {
+        const q = snap.quest, Q = QUESTS[q.type], done = questDone(snap, q), p = questProgress(snap, q)
+        return (
+          <div className={`absolute top-[8.6rem] right-4 w-52 ${panel} px-4 py-2.5 border-l-4`} style={{ borderLeftColor: done ? '#4ade80' : '#facc15' }}>
+            <span className="ui-label">Encargo de {q.npc}</span>
+            <div className="mt-0.5 text-sm font-bold leading-tight">{Q.short(fmt(q.target))}</div>
+            {done ? (
+              <div className="mt-1 text-xs font-bold text-emerald-300">¡Hecho! Habla con {q.npc} en la base</div>
+            ) : (
+              <>
+                <div className="mt-1.5 h-2 bg-slate-950 border border-slate-700 overflow-hidden">
+                  <div className="h-full bg-amber-400 transition-[width]" style={{ width: `${(p / q.target) * 100}%` }} />
+                </div>
+                <div className="mt-1 text-right text-xs font-bold tabular-nums text-slate-300">{fmt(p)} / {fmt(q.target)} {Q.unit}</div>
+              </>
+            )}
+          </div>
+        )
+      })()}
 
       {/* Arriba derecha: luna actual + % limpio */}
       <div className={`absolute top-4 right-4 w-52 ${panel} px-4 py-2.5`}>

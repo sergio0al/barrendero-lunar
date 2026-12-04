@@ -11,6 +11,8 @@ import SuperShip from './components/SuperShip'
 import Achievements from './components/Achievements'
 import Wardrobe from './components/Wardrobe'
 import Tutorial from './components/Tutorial'
+import QuestDialog from './components/QuestDialog'
+import { QUESTS } from './game/quests'
 import { STEPS } from './game/tutorial'
 import { SUITS } from './game/suits'
 import { ACHIEVEMENTS } from './game/achievements'
@@ -76,6 +78,7 @@ export default function Game({ slot, onExit }) {
   // null = jugando · 'upgrades' | 'tools' | 'robots' | 'vehicles' | 'weapons' | 'super' = tienda de una sala de la base
   const [shop, setShop] = useState(null)
   const shopRef = useRef(null)
+  const [talk, setTalk] = useState(null) // astronauta con el que hablas
   const tutCtx = useRef({}) // datos del paso del tutorial (desde dónde empezaste a andar…)
   const [toast, setToast] = useState(null)
 
@@ -118,6 +121,12 @@ export default function Game({ slot, onExit }) {
         if (s.tut >= STEPS.length) s.tut = -1
         e.guide = now?.guide?.(s) ?? null
         e.paused = shopRef.current !== null || s.tut === 0
+      }
+      // has pulsado E junto a un astronauta con bocadillo
+      if (e?.talkTo) {
+        const name = e.talkTo
+        e.talkTo = null
+        if (shopRef.current === null) { setTalk(name); setShop('quest') }
       }
       // al pisar la plataforma de una sala de la base se abre su tienda
       if (e?.padEntered) {
@@ -292,6 +301,38 @@ export default function Game({ slot, onExit }) {
 
   const close = () => setShop(null)
 
+  // Misiones de la tripulación
+  const acceptQuest = () => {
+    const s = store.current
+    const o = s.questOffer
+    if (!o) return
+    s.quest = { ...o, start: QUESTS[o.type].value(s) }
+    s.questOffer = null
+    setToast({ text: `Misión aceptada: ${QUESTS[o.type].short(fmt(o.target))}`, id: Date.now() })
+    close()
+    refresh()
+  }
+  const declineQuest = () => {
+    store.current.questOffer = null
+    close()
+    refresh()
+  }
+  const claimQuest = () => {
+    const s = store.current
+    if (!s.quest) return
+    s.coins += s.quest.reward
+    s.stats = { ...(s.stats || {}), quests: (s.stats?.quests || 0) + 1 }
+    setToast({ text: `¡Misión cumplida! +${fmt(s.quest.reward)} monedas`, id: Date.now() })
+    s.quest = null
+    close()
+    refresh()
+  }
+  const abandonQuest = () => {
+    store.current.quest = null
+    close()
+    refresh()
+  }
+
   // Tutorial: siguiente paso (o terminar) y saltarlo entero
   const tutNext = () => {
     const s = store.current
@@ -374,6 +415,7 @@ export default function Game({ slot, onExit }) {
       {shop === 'vehicles' && <Vehicles snap={snap} onBuy={buyVehicle} onClose={close} />}
       {shop === 'tools' && <ToolShop snap={snap} onBuy={buy} onClose={close} />}
       {shop === 'weapons' && <Armory snap={snap} onBuy={buyWeapon} onClose={close} />}
+      {shop === 'quest' && <QuestDialog snap={snap} npc={talk} onAccept={acceptQuest} onDecline={declineQuest} onClaim={claimQuest} onAbandon={abandonQuest} onClose={close} />}
       {shop === 'suits' && <Wardrobe snap={snap} onBuy={buySuit} onWear={wearSuit} onClose={close} />}
       {shop === 'super' && <SuperShip snap={snap} onBuild={buildSuper} onClose={close} />}
       {shop === 'achievements' && <Achievements snap={snap} onClose={close} />}

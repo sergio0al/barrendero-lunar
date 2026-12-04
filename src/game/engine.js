@@ -6,7 +6,7 @@ import { moon } from './moons'
 import { renderRock } from './surface'
 import { drawBase } from './station'
 import { SUPER, brushOffset, drawVehicle, vehicle } from './vehicles'
-import { ENTRY, IH, ROOMS, canWalk, drawInteriorDynamic, isExit, lockedDoorNear, padAt, renderInterior, setUnlocked } from './interior'
+import { ENTRY, IH, ROOMS, canWalk, drawInteriorDynamic, isExit, isLocked, lockedDoorNear, padAt, renderInterior, setUnlocked } from './interior'
 import { ENEMIES, MAX_HP, drawBlast, drawBullet, drawChest, drawCrystal, drawEnemy, drawOrb, drawWeapon, makeEnemy, weapon } from './aliens'
 import { BOSSES, BOSS_DMG, CONTACT_DMG, PHASE_NAMES, drawBoss, makeBoss, phaseOf, updateBoss } from './bosses'
 import { drawPart } from './parts'
@@ -15,6 +15,7 @@ import { CAVES, MOUTH_R, TILE, caveWalk, drawCaveMouth, generateCave, renderCave
 import { BODY_R, drawPlayer } from './player'
 import { suitById } from './suits'
 import { drawCrew, makeCrew, updateCrew } from './crew'
+import { FIRST_QUEST, QUEST_GAP, makeQuest, questDone } from './quests'
 
 // Críticos: cada impacto tiene esta probabilidad de hacer CRIT_MULT veces el daño
 const CRIT_CHANCE = 0.15
@@ -94,6 +95,7 @@ export class Engine {
     this.prompt = null // aviso "pulsa E" que se muestra encima del barrendero
     this.ePressed = false
     this.crew = makeCrew() // astronautas que trabajan en la base
+    this.talkTo = null // astronauta con el que acabas de hablar (lo recoge Game.jsx)
     this.guide = null // flecha del tutorial: { scene, x, y } (Game.jsx la pone)
     this.god = false // admin: no recibes daño
     this.speedMul = 1 // admin: multiplicador de velocidad
@@ -530,8 +532,31 @@ export class Engine {
     g.restore()
   }
 
+  // ---------- misiones de la tripulación ----------
+  // Bocadillos: «!» ofrece una misión, «?» la has cumplido, «…» la estás haciendo
+  questMarks() {
+    const s = this.s, m = {}
+    if (s.questOffer) m[s.questOffer.npc] = '!'
+    if (s.quest) m[s.quest.npc] = questDone(s, s.quest) ? '?' : '…'
+    return m
+  }
+
+  // De vez en cuando a un astronauta (de una sala abierta) le sale una misión
+  updateQuests(dt) {
+    const s = this.s
+    if (s.quest || s.questOffer || (s.tut ?? -1) >= 0) return
+    s.questCd = (s.questCd ?? FIRST_QUEST) - dt
+    if (s.questCd > 0) return
+    const free = this.crew.filter((m) => !isLocked(m.room))
+    if (!free.length) return
+    const npc = free[Math.floor(Math.random() * free.length)]
+    s.questOffer = makeQuest(s, this, npc.name)
+    s.questCd = QUEST_GAP[0] + Math.random() * (QUEST_GAP[1] - QUEST_GAP[0])
+    this.notices.push(`${npc.name} tiene un encargo para ti: búscalo en la base (!)`)
+  }
+
   // ---------- salas de la base que se compran ----------
-  // Junto a una puerta con candado: "Pulsa E para comprar…"
+  // Junto a una puerta con candado: "Pulsa E para comprar…"; junto a un astronauta con bocadillo: "Pulsa E para hablar"
   checkLocks() {
     const s = this.s
     const d = lockedDoorNear(s.ix, s.iy)
@@ -540,6 +565,10 @@ export class Engine {
         ? { text: `Pulsa E: comprar por ${fmt(d.cost)}`, ok: true, unlock: d.id }
         : { text: `Te faltan ${fmt(Math.ceil(d.cost - s.coins))} monedas`, ok: false }
       : null
+    if (this.prompt) return
+    const marks = this.questMarks()
+    const m = this.crew.find((c) => marks[c.name] && !isLocked(c.room) && Math.hypot(c.x - s.ix, c.y - s.iy) < 75)
+    if (m) this.prompt = { text: `Pulsa E para hablar con ${m.name}`, ok: true, talk: m.name }
   }
 
   buyRoom(id) {
@@ -1337,11 +1366,13 @@ export class Engine {
     this.walk(dt)
     this.updateShards(dt)
     if (s.scene === 'moon') this.checkCaves()
-    else if (s.scene === 'base') { this.checkLocks(); updateCrew(this.crew, dt) }
+    else if (s.scene === 'base') { this.checkLocks(); updateCrew(this.crew, dt, new Set(Object.keys(this.questMarks())), s.ix, s.iy) }
+    this.updateQuests(dt)
     if (this.ePressed) {
       this.ePressed = false
       if (!this.paused && this.prompt?.ok) {
-        if (this.prompt.unlock) this.buyRoom(this.prompt.unlock)
+        if (this.prompt.talk) this.talkTo = this.prompt.talk
+        else if (this.prompt.unlock) this.buyRoom(this.prompt.unlock)
         else if (s.scene === 'moon') this.enterCave(this.prompt.cave)
         else if (s.scene === 'cave') this.exitCave()
         this.prompt = null
@@ -1776,7 +1807,7 @@ export class Engine {
     g.save()
     g.translate(ox, oy)
     drawInteriorDynamic(g, this.s, t, this.pad)
-    drawCrew(g, this.crew, t, this.s.ix, this.s.iy)
+    drawCrew(g, this.crew, t, this.s.ix, this.s.iy, this.questMarks())
     g.restore()
     g.save()
     g.translate(0, heroDy)
