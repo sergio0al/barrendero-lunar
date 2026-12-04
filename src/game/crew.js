@@ -39,8 +39,10 @@ const SPEED = 70
 // Generador sencillo con semilla (cada astronauta tiene el suyo)
 const rng = (seed) => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646
 
-export function makeCrew() {
-  return CREW.map((c, i) => {
+// extra = astronautas rescatados en la Luna (visitors.js): se suman a la tripulación
+export function makeCrew(extra = []) {
+  const all = [...CREW, ...extra.map((v) => ({ name: v.name, room: v.room || 'tolva', jobs: ['sweep', 'carry', 'tablet', 'idle'], hat: v.hat, look: v.look }))]
+  return all.map((c, i) => {
     const R = rng(1000 + i * 7919)
     const [x, y] = roomSpot(c.room, R)
     return { ...c, R, x, y, a: R() * Math.PI * 2, walk: 0, job: 'walk', t: 0, to: null, k: i }
@@ -216,6 +218,32 @@ export function drawCrew(g, crew, t, px, py, marks = {}) {
       const sub = marks[m.name] === '!' ? 'Tiene un encargo' : marks[m.name] === '?' ? 'Espera tu entrega' : JOB_NAME[m.job]
       g.strokeText(sub, m.x, m.y - 17); g.fillText(sub, m.x, m.y - 17)
     }
+  }
+}
+
+// Astronauta perdido en la Luna (x, y en pantalla). waiting = espera ayuda: saluda con el brazo,
+// luz de aviso en el suelo y bocadillo «!» · near = enseña su nombre y quién es
+export function drawStray(g, v, x, y, a, walk, moving, t, waiting, near) {
+  if (waiting) {
+    // anillo que late en el suelo para que se vea de lejos
+    const k = (t * 0.8) % 1
+    g.strokeStyle = `rgba(250,204,21,${0.7 * (1 - k)})`; g.lineWidth = 3
+    g.beginPath(); g.arc(x, y, 18 + k * 46, 0, Math.PI * 2); g.stroke()
+  }
+  const m = { ...v, k: 3 }
+  // saluda: la mano sube y baja a un lado
+  const wave = waiting ? { x: x + Math.cos(a - 1.2) * 20 + Math.sin(t * 9) * 3, y: y + Math.sin(a - 1.2) * 20 + Math.cos(t * 9) * 3 } : null
+  drawPlayer(g, x, y, a, walk, false, wave, 0, moving, t, v.look)
+  g.save(); g.translate(x, y); g.rotate(a); hat(g, m, t); g.restore()
+  if (waiting) bubble(g, x, y, '!', t)
+  if (near || !waiting) {
+    g.textAlign = 'center'
+    g.font = '700 13px "Chakra Petch", system-ui'
+    g.lineWidth = 4; g.strokeStyle = 'rgba(15,23,42,0.9)'; g.fillStyle = '#fff'
+    g.strokeText(v.name, x, y - 30); g.fillText(v.name, x, y - 30)
+    g.font = '600 11px "Chakra Petch", system-ui'; g.fillStyle = waiting ? '#fde68a' : '#94a3b8'
+    const sub = waiting ? '¡Me he perdido!' : 'Te sigue'
+    g.strokeText(sub, x, y - 17); g.fillText(sub, x, y - 17)
   }
 }
 

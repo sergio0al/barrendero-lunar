@@ -14,7 +14,8 @@ import { PARTS } from './parts'
 import { CAVES, MOUTH_R, TILE, caveWalk, drawCaveMouth, generateCave, renderCaveTile } from './cave'
 import { BODY_R, drawPlayer } from './player'
 import { suitById } from './suits'
-import { drawCrew, makeCrew, updateCrew } from './crew'
+import { drawCrew, drawStray, makeCrew, updateCrew } from './crew'
+import { FIRST_LOST, LOST_GAP, LOST_LEAVE, LOST_TALK, VISITORS, hasSkill, visitorById } from './visitors'
 import { FIRST_QUEST, QUEST_GAP, makeQuest, questDone } from './quests'
 
 // Críticos: cada impacto tiene esta probabilidad de hacer CRIT_MULT veces el daño
@@ -97,7 +98,9 @@ export class Engine {
     this.dark = null // lienzo de oscuridad (cuevas)
     this.prompt = null // aviso "pulsa E" que se muestra encima del barrendero
     this.ePressed = false
-    this.crew = makeCrew() // astronautas que trabajan en la base
+    if (!this.s.rescued) this.s.rescued = [] // astronautas perdidos que ya llevaste a la base
+    this.crew = makeCrew(this.s.rescued.map(visitorById).filter(Boolean)) // astronautas que trabajan en la base
+    this.lostTimer = FIRST_LOST // hasta que aparece el siguiente astronauta perdido (s.lost)
     this.talkTo = null // astronauta con el que acabas de hablar (lo recoge Game.jsx)
     this.guide = null // flecha del tutorial: { scene, x, y } (Game.jsx la pone)
     this.god = false // admin: no recibes daño
@@ -268,13 +271,13 @@ export class Engine {
 
   // ---------- lógica ----------
   price() {
-    return stats.value(this.s.lv.value) * moon(this.s.moon).mult * (this.buffs.gold ? 2 : 1)
+    return stats.value(this.s.lv.value) * moon(this.s.moon).mult * (this.buffs.gold ? 2 : 1) * (hasSkill(this.s, 'value') ? 1.1 : 1)
   }
   toolRadius() {
     return stats.radius(this.s.lv.size) * (this.buffs.giant ? 1.6 : 1)
   }
   capacity() {
-    return stats.capacity(this.s.lv.cap) * (this.buffs.bag ? 3 : 1)
+    return stats.capacity(this.s.lv.cap) * (this.buffs.bag ? 3 : 1) * (hasSkill(this.s, 'cap') ? 1.15 : 1)
   }
   room() {
     return Math.max(0, this.capacity() - this.s.bucket)
@@ -410,7 +413,7 @@ export class Engine {
       d = Math.atan2(Math.sin(d), Math.cos(d))
       p.a += d * Math.min(1, dt * 11) // giro suave
       const len = Math.hypot(dx, dy)
-      const v = this.vehicle().v * (this.buffs.turbo ? 1.5 : 1) * this.speedMul * dt
+      const v = this.vehicle().v * (this.buffs.turbo ? 1.5 : 1) * (hasSkill(this.s, 'speed') ? 1.12 : 1) * this.speedMul * dt
       p.walk += dt * 12
       // el mundo da la vuelta: no hay bordes
       const pr = BODY_R + 2 + this.vehicle().w * 0.4
@@ -683,8 +686,104 @@ export class Engine {
     this.notices.push(`¡Has comprado ${d.name}!`)
   }
 
+  // ---------- astronautas perdidos ----------
+  // Aparece uno en la Luna cada cierto tiempo (si quedan por rescatar). Si le hablas te sigue.
+  updateLost(dt) {
+    const s = this.s
+    if (!s.lost) {
+      if (s.scene !== 'moon' || this.trans) return
+      this.lostTimer -= dt
+      if (this.lostTimer <= 0) this.spawnLost()
+      return
+    }
+    const L = s.lost
+    if (s.scene !== 'moon') { if (L.follow && s.scene !== 'base') { L.follow = false; this.notices.push(`${visitorById(L.id).name} te espera fuera`) } return }
+    const dx = wrapD(s.px - L.x, WORLD_W), dy = wrapD(s.py - L.y, WORLD_H), d = Math.hypot(dx, dy)
+    L.moving = false
+    if (L.follow) {
+      if (d > LOST_LEAVE) { L.follow = false; this.notices.push(`${visitorById(L.id).name} se ha quedado atrás: vuelve a por él`); return }
+      // va detrás de ti, sin pegarse (y se aparta de las rocas)
+      if (d > 60) {
+        const v = Math.min(d * 2.6, 460) * dt
+        const [nx, ny] = pushOut(L.x + (dx / d) * v, L.y + (dy / d) * v, 14)
+        L.x = mod(nx, WORLD_W); L.y = mod(ny, WORLD_H)
+        L.walk += dt * 12
+        L.moving = true
+      }
+    }
+    // mira hacia ti
+    let ta = Math.atan2(dy, dx) - L.a
+    ta = Math.atan2(Math.sin(ta), Math.cos(ta))
+    L.a += ta * Math.min(1, dt * 6)
+  }
+
+  spawnLost() {
+    const s = this.s
+    const left = VISITORS.filter((v) => !s.rescued.includes(v.id))
+    this.lostTimer = LOST_GAP[0] + Math.random() * (LOST_GAP[1] - LOST_GAP[0])
+    if (!left.length) return
+    const v = left[Math.floor(Math.random() * left.length)]
+    // a una o dos mini-zonas de ti, en un sitio libre (ni rocas ni la base)
+    for (let k = 0; k < 60; k++) {
+      const a = Math.random() * Math.PI * 2, r = ZW * (0.9 + Math.random() * 0.9)
+      const x = mod(s.px + Math.cos(a) * r, WORLD_W), y = mod(s.py + Math.sin(a) * r, WORLD_H)
+      if (hitsBoulder(x, y, 40) || Math.hypot(wrapD(x - BASE.x, WORLD_W), wrapD(y - BASE.y, WORLD_H)) < BASE.r * 4) continue
+      s.lost = { id: v.id, x, y, a: Math.random() * 6.28, walk: 0, follow: false }
+      this.notices.push(`Un astronauta se ha perdido cerca: ${v.name}. Búscalo en el radar y llévalo a la base`)
+      return
+    }
+  }
+
+  // Pulsa E cerca de él: te sigue
+  checkLost() {
+    const L = this.s.lost
+    if (!L || L.follow || this.dist(L.x, L.y) > LOST_TALK) return
+    const v = visitorById(L.id)
+    this.prompt = { text: `Pulsa E: ayudar a ${v.name} (${v.role})`, ok: true, lost: true }
+  }
+
+  followLost() {
+    const L = this.s.lost
+    if (!L) return
+    L.follow = true
+    this.notices.push(`${visitorById(L.id).name} te sigue: llévalo a la base`)
+  }
+
+  rescueLost() {
+    const s = this.s, v = visitorById(s.lost.id)
+    s.lost = null
+    if (!v || s.rescued.includes(v.id)) return
+    s.rescued.push(v.id)
+    this.crew = makeCrew(s.rescued.map(visitorById).filter(Boolean))
+    this.stat('rescued')
+    this.notices.push(`¡${v.name} se une a la tripulación! ${v.role}: ${v.desc.charAt(0).toLowerCase()}${v.desc.slice(1)}`)
+  }
+
+  // Flecha amarilla hacia el astronauta perdido que espera ayuda (si no se ve en pantalla)
+  drawLostArrow(g) {
+    const L = this.s.lost
+    if (!L || L.follow) return
+    const dx = wrapD(L.x - this.s.px, WORLD_W), dy = wrapD(L.y - this.s.py, WORLD_H)
+    if (Math.abs(dx) < this.W / 2 - 40 && Math.abs(dy) < this.H / 2 - 40) return
+    const a = Math.atan2(dy, dx), R = 150
+    const x = this.W / 2 + Math.cos(a) * R, y = this.H / 2 + Math.sin(a) * R
+    g.save()
+    g.translate(x, y); g.rotate(a)
+    g.fillStyle = 'rgba(250,204,21,0.95)'; g.strokeStyle = '#0f172a'; g.lineWidth = 2
+    g.beginPath(); g.moveTo(14, 0); g.lineTo(-8, -10); g.lineTo(-3, 0); g.lineTo(-8, 10); g.closePath(); g.fill(); g.stroke()
+    g.restore()
+    const label = `${visitorById(L.id).name.toUpperCase()} · ${Math.round(Math.hypot(dx, dy) / 20)} M`
+    g.font = '700 12px "Chakra Petch", system-ui'; g.textAlign = 'center'
+    // la etiqueta va más allá de la punta de la flecha, sin taparla
+    const w = g.measureText(label).width + 14
+    const tx = this.W / 2 + Math.cos(a) * (R + 22 + (w / 2) * Math.abs(Math.cos(a))), ty = this.H / 2 + Math.sin(a) * (R + 30)
+    plate(g, tx, ty - 10, w, 20, 'rgba(15,23,42,0.9)', '#facc15')
+    g.fillStyle = '#fde68a'; g.fillText(label, tx, ty + 4)
+  }
+
   // ---------- dentro de la base ----------
   enterBase() {
+    if (this.s.lost?.follow) this.rescueLost()
     this.s.scene = 'base'
     this.s.ix = ENTRY.x
     this.s.iy = ENTRY.y
@@ -966,7 +1065,7 @@ export class Engine {
     this.marks = this.marks.filter((m) => m.t > 0)
     // vida: se recupera sola si llevas un rato sin recibir daño
     this.regenWait -= dt
-    if (this.regenWait <= 0 && !(this.boss && BOSSES[this.boss.i].hard)) s.hp = Math.min(MAX_HP, s.hp + 4 * dt)
+    if (this.regenWait <= 0 && !(this.boss && BOSSES[this.boss.i].hard)) s.hp = Math.min(MAX_HP, s.hp + 4 * dt * (hasSkill(s, 'heal') ? 2 : 1))
     this.hurtFlash = Math.max(0, this.hurtFlash - dt * 2)
     if (s.hp <= 0) {
       s.hp = MAX_HP
@@ -1365,7 +1464,7 @@ export class Engine {
 
   updateRobots(dt) {
     const s = this.s
-    const turbo = this.buffs.turbo ? 2 : 1
+    const turbo = (this.buffs.turbo ? 2 : 1) * (hasSkill(s, 'robots') ? 1.2 : 1)
     for (const rb of this.robots) {
       const b = s.bays[rb.bay]
       const m = ROBOTS[b.model]
@@ -1411,7 +1510,7 @@ export class Engine {
   // Robots en mini-zonas que no están cargadas: limpian a un ritmo según su tamaño y velocidad
   workAway(dt) {
     const s = this.s
-    const turbo = this.buffs.turbo ? 2 : 1
+    const turbo = (this.buffs.turbo ? 2 : 1) * (hasSkill(s, 'robots') ? 1.2 : 1)
     const area = ZW * ZH
     s.bays.forEach((b) => {
       if (b.model < 0 || b.zone == null || this.zones.has(b.zone)) return
@@ -1474,7 +1573,8 @@ export class Engine {
     this.blasts = this.blasts.filter((b) => b.t < 1)
     this.walk(dt)
     this.updateShards(dt)
-    if (s.scene === 'moon') { this.checkCaves(); if (!this.prompt) this.checkSites() }
+    this.updateLost(dt)
+    if (s.scene === 'moon') { this.checkCaves(); if (!this.prompt) this.checkSites(); if (!this.prompt) this.checkLost() }
     else if (s.scene === 'base') { this.checkLocks(); updateCrew(this.crew, dt, new Set(Object.keys(this.questMarks())), s.ix, s.iy) }
     this.updateQuests(dt)
     if (this.ePressed) {
@@ -1486,6 +1586,7 @@ export class Engine {
         else if (this.prompt.teleport) this.startTrans('site', () => this.enterBase())
         else if (this.prompt.note != null) { this.readNote = this.prompt.note; if (!s.notes.includes(this.prompt.note)) s.notes.push(this.prompt.note) }
         else if (this.prompt.power) this.powerStation()
+        else if (this.prompt.lost) this.followLost()
         else if (this.prompt.search != null) this.search = { i: this.prompt.search, t: 0, dur: 1.2 }
         else if (s.scene === 'moon') this.enterCave(this.prompt.cave)
         else if (s.scene === 'cave') this.exitCave()
@@ -1993,6 +2094,12 @@ export class Engine {
       const [ex, ey] = this.toScreen(zoneX(this.event.zone) + this.event.x, zoneY(this.event.zone) + this.event.y)
       if (this.onScreen(ex, ey)) drawGift(g, ex, ey, t, this.event.ttl)
     }
+    // astronauta perdido
+    if (this.s.lost) {
+      const L = this.s.lost
+      const [lx, ly] = this.toScreen(L.x, L.y)
+      if (this.onScreen(lx, ly, 120)) drawStray(g, visitorById(L.id), lx, ly, L.a, L.walk, L.moving, t, !L.follow, this.dist(L.x, L.y) < 160)
+    }
     // robots
     for (const rb of this.robots) {
       const b = this.s.bays[rb.bay]
@@ -2040,6 +2147,7 @@ export class Engine {
     for (const [sx, sy, b, prog] of tags) drawMineralTag(g, sx, sy, b, prog)
     this.drawCanister(g)
     this.drawCompass(g)
+    this.drawLostArrow(g)
     this.drawCaveRadar(g)
     this.drawPrompt(g)
     this.drawFloats(g, false)

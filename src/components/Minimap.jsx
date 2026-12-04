@@ -2,6 +2,7 @@ import { BIG, DONE_AT, MAP_W, START_ZONE, SUB, ZH, ZONES, ZW, bigZone } from '..
 import { CAVES } from '../game/cave'
 import { SITES } from '../game/cave'
 import { panel } from './Hud'
+import { visitorById } from '../game/visitors'
 import { moon } from '../game/moons'
 
 // Color de la casilla: gris polvo → suelo limpio según lo limpia que esté
@@ -36,6 +37,13 @@ const icons = {
     <svg viewBox="0 0 16 16" className={`size-4 ${on ? '' : 'animate-pulse'}`}>
       <path d="M5 1 H11 L15 5 V11 L11 15 H5 L1 11 V5 Z" fill={on ? '#5eead4' : '#475569'} stroke="#0f172a" strokeWidth="1.4" />
       <circle cx="8" cy="8" r="2.4" fill={on ? '#0f172a' : '#ef4444'} />
+    </svg>
+  ),
+  // astronauta perdido: cabeza con casco y un «!»
+  lost: (follow) => (
+    <svg viewBox="0 0 16 16" className={`size-4 ${follow ? '' : 'animate-bounce'}`}>
+      <circle cx="8" cy="9" r="5.5" fill="#f8fafc" stroke="#0f172a" strokeWidth="1.4" />
+      <rect x="5" y="7.5" width="6" height="3" rx="1.2" fill={follow ? '#38bdf8' : '#facc15'} stroke="#0f172a" strokeWidth="0.8" />
     </svg>
   ),
   gift: (
@@ -108,6 +116,11 @@ export default function Minimap({ snap }) {
         {[...bots].map((z) => mark('b' + z, pos(z, 0.78, 0.25), icons.robot, 'Aquí trabaja un robot'))}
         {mark('st', pos(SITES.station.zone, SITES.station.fx, SITES.station.fy), icons.station(!!snap.stationOn), snap.stationOn ? 'Estación (reactivada)' : 'Estación abandonada')}
         {snap.event && mark('ev', pos(snap.event.zone), icons.gift, '¡Regalo!')}
+        {snap.lost && (() => {
+          const L = snap.lost, cx = Math.floor(L.x / ZW), cy = Math.floor(L.y / ZH)
+          const name = visitorById(L.id)?.name ?? 'Astronauta'
+          return mark('lost', pos(cy * MAP_W + cx, L.x / ZW - cx, L.y / ZH - cy), icons.lost(L.follow), L.follow ? `${name} te sigue` : `${name} se ha perdido`)
+        })()}
         {CAVES.map((c, i) => {
           const found = (snap.caves ?? []).includes(i)
           const state = !found ? 'hidden' : (snap.bosses ?? []).includes(c.boss) ? 'done' : 'found'
