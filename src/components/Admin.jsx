@@ -41,7 +41,7 @@ const Sel = ({ value, options, onChange }) => (
 export default function Admin({ snap, flags, act, onClose }) {
   return (
     <div className="absolute inset-0 z-30 grid place-items-center bg-slate-950/50 font-game text-white" onMouseDown={onClose}>
-      <div className={`${panel} w-[min(900px,95vw)] max-h-[90vh] flex flex-col`} onMouseDown={(e) => e.stopPropagation()}>
+      <div className={`${panel} w-[min(900px,95%)] max-h-[90%] min-h-0 flex flex-col`} onMouseDown={(e) => e.stopPropagation()}>
         <div className="ui-hazard h-2" />
         <header className="flex items-center justify-between px-5 py-3 border-b border-white/10">
           <div>

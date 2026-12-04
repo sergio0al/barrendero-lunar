@@ -23,7 +23,7 @@ export default function SuperShip({ snap, onBuild, onClose }) {
   const v = VEHICLES[SUPER]
   return (
     <div className="absolute inset-0 z-20 grid place-items-center bg-slate-950/60 backdrop-blur-sm font-game text-white" onMouseDown={onClose}>
-      <div className={`${panel} w-[min(760px,94vw)] max-h-[90vh] flex flex-col`} onMouseDown={(e) => e.stopPropagation()}>
+      <div className={`${panel} w-[min(760px,94%)] max-h-[90%] min-h-0 flex flex-col`} onMouseDown={(e) => e.stopPropagation()}>
         <header className="flex items-center justify-between px-6 py-4 border-b border-white/10">
           <div>
             <h2 className="text-2xl font-bold">Hangar secreto</h2>

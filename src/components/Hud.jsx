@@ -45,7 +45,7 @@ const Row = ({ label, children }) => (
   </div>
 )
 
-export default function Hud({ snap }) {
+export default function Hud({ snap, touch = false }) {
   const g = goal(snap.goal)
   const m = moon(snap.moon)
   const prevTarget = snap.goal > 0 ? goal(snap.goal - 1).target : 0
@@ -83,7 +83,8 @@ export default function Hud({ snap }) {
             </Row>
           </div>
         </div>
-        <div className={`${panel} px-4 py-2.5 text-[13px] font-semibold text-slate-300 leading-snug`}>
+        {/* con el dedo no hay teclas: las instrucciones de teclado sobran (los consejos explican lo demás) */}
+        {!touch && <div className={`${panel} px-4 py-2.5 text-[13px] font-semibold text-slate-300 leading-snug`}>
           <span className="ui-label block mb-1">Instrucciones</span>
           {station ? (
             snap.stationOn ? <>Estación reactivada. Lee los terminales que te falten y sal por la puerta con <Key k="E" />.</>
@@ -97,7 +98,7 @@ export default function Hud({ snap }) {
               <Key k="W" /><Key k="A" /><Key k="S" /><Key k="D" /> mover · <Key k="Espacio" /> disparar · <Key k="L" /> logros. Vende en la <b className="text-sky-300">base</b>.
             </span>
           )}
-        </div>
+        </div>}
       </div>
 
       {/* Arriba centro: orden de trabajo */}

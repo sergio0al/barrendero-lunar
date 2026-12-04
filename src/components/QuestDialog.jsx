@@ -48,7 +48,7 @@ export default function QuestDialog({ snap, npc, onAccept, onDecline, onClaim, o
 
   return (
     <div className="absolute inset-0 z-20 grid place-items-end justify-items-center pb-10 bg-slate-950/40 font-game text-white" onMouseDown={onClose}>
-      <div className={`${panel} w-[min(620px,94vw)] px-5 py-4`} onMouseDown={(e) => e.stopPropagation()}>
+      <div className={`${panel} w-[min(620px,94%)] px-5 py-4`} onMouseDown={(e) => e.stopPropagation()}>
         <div className="flex gap-4">
           <Portrait m={m} />
           <div className="flex-1 min-w-0">

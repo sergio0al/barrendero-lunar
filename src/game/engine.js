@@ -26,6 +26,7 @@ import { setWorldSeed, boulders, drawBoulder, drawMineralTag, hitsBoulder, liveB
 import { SITE_R, doorXY, drawStation, padXY, siteXY } from './sites'
 import { drawStationLive, lampGlow, lampHoles, makeStation, renderStationTile } from './research'
 import { EVENT_GAP, EVENT_TTL, FIRST_EVENT, drawGift, kindById, pickKind } from './events'
+import { uiScale } from '../ui'
 
 const BOSS_DEATH = 1.4 // segundos que tarda el jefe en reventar
 
@@ -101,6 +102,8 @@ export class Engine {
     this.dark = null // lienzo de oscuridad (cuevas)
     this.prompt = null // aviso "pulsa E" que se muestra encima del barrendero
     this.ePressed = false
+    this.stick = null // joystick táctil: { x, y } de -1 a 1 (lo pone TouchControls)
+    this.touch = false // jugando con el dedo: los avisos no dicen «Pulsa E»
     if (!this.s.rescued) this.s.rescued = [] // astronautas perdidos que ya llevaste a la base
     this.crew = makeCrew(this.s.rescued.map(visitorById).filter(Boolean)) // astronautas que trabajan en la base
     this.talkTo = null // astronauta con el que acabas de hablar (lo recoge Game.jsx)
@@ -141,10 +144,15 @@ export class Engine {
     return this.store.current
   }
 
+  // En pantallas pequeñas se dibuja a más resolución y el navegador lo encoge (k = uiScale):
+  // así en el móvil se ve el mismo trozo de Luna que en el ordenador, solo que más pequeño.
   resize() {
     const parent = this.c.ov.parentElement
-    this.W = Math.max(1, parent.clientWidth)
-    this.H = Math.max(1, parent.clientHeight)
+    this.k = uiScale()
+    this.cw = parent.clientWidth
+    this.ch = parent.clientHeight
+    this.W = Math.max(1, Math.round(this.cw / this.k))
+    this.H = Math.max(1, Math.round(this.ch / this.k))
     for (const k in this.c) {
       this.c[k].width = this.W
       this.c[k].height = this.H
@@ -390,6 +398,14 @@ export class Engine {
     }
   }
 
+  // Hacia dónde quieres ir: el joystick táctil (si lo estás usando) o WASD / flechas
+  moveDir() {
+    const st = this.stick
+    if (st && Math.hypot(st.x, st.y) > 0.18) return [st.x, st.y]
+    const K = this.keys
+    return [(K.has('right') ? 1 : 0) - (K.has('left') ? 1 : 0), (K.has('down') ? 1 : 0) - (K.has('up') ? 1 : 0)]
+  }
+
   // Teclado: WASD o flechas
   onKey(e, down) {
     if (e.key.toLowerCase() === 'e') {
@@ -407,10 +423,8 @@ export class Engine {
     if (this.trans) return this.walkTrans(dt)
     if (this.s.scene === 'base') return this.walkInterior(dt)
     if (this.s.scene === 'cave') return this.walkCave(dt)
-    const K = this.keys
     const p = this.pl
-    const dx = (K.has('right') ? 1 : 0) - (K.has('left') ? 1 : 0)
-    const dy = (K.has('down') ? 1 : 0) - (K.has('up') ? 1 : 0)
+    const [dx, dy] = this.moveDir()
     p.moving = !this.paused && !!(dx || dy)
     if (p.moving) {
       let d = Math.atan2(dy, dx) - p.a
@@ -812,11 +826,9 @@ export class Engine {
 
   // Dentro de la base vas a pie; al pisar una plataforma se abre su sala
   walkInterior(dt) {
-    const K = this.keys
     const p = this.pl
     const s = this.s
-    const dx = (K.has('right') ? 1 : 0) - (K.has('left') ? 1 : 0)
-    const dy = (K.has('down') ? 1 : 0) - (K.has('up') ? 1 : 0)
+    const [dx, dy] = this.moveDir()
     p.moving = !this.paused && !!(dx || dy)
     if (p.moving) {
       let d = Math.atan2(dy, dx) - p.a
@@ -1272,7 +1284,6 @@ export class Engine {
   // Dentro de la cueva vas a pie (con cuidado, solo con el arma) y las paredes bloquean.
   // Durante la pelea con el jefe no puedes salir de la arena.
   walkCave(dt) {
-    const K = this.keys
     const p = this.pl
     const s = this.s
     const cv = this.cave
@@ -1280,8 +1291,7 @@ export class Engine {
     const ok = (x, y) => caveWalk(cv, x, y) && (!this.boss || Math.hypot(x - A.x, y - A.y) < A.r - 18)
     // si estás dentro de la roca (p. ej. partida guardada con una versión antigua), vuelves a la entrada
     if (!caveWalk(cv, s.cx, s.cy)) { s.cx = cv.start.x; s.cy = cv.start.y + 40 }
-    const dx = (K.has('right') ? 1 : 0) - (K.has('left') ? 1 : 0)
-    const dy = (K.has('down') ? 1 : 0) - (K.has('up') ? 1 : 0)
+    const [dx, dy] = this.moveDir()
     p.moving = !this.paused && !!(dx || dy)
     if (p.moving) {
       let d = Math.atan2(dy, dx) - p.a
@@ -1798,7 +1808,10 @@ export class Engine {
     const t = performance.now() / 1000
     g.font = '700 15px "Chakra Petch", system-ui'
     g.textAlign = 'center'
-    const text = this.prompt.text.toUpperCase()
+    // con el dedo no hay tecla E: se usa el botón USAR (que se ilumina)
+    let text = this.prompt.text
+    if (this.touch) text = text.replace(/^Pulsa E( para|:)s*/i, '').replace(/^./, (c) => c.toUpperCase())
+    text = text.toUpperCase()
     const w = g.measureText(text).width + 34
     const x = this.W / 2, y = this.H / 2 - 108 - Math.sin(t * 4) * 3
     plate(g, x, y, w, 32, this.prompt.ok ? 'rgba(76,29,149,0.96)' : 'rgba(15,23,42,0.94)', this.prompt.ok ? '#c4b5fd' : '#64748b')

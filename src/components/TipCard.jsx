@@ -5,7 +5,7 @@ import { Close } from './Icons'
 // y se va solo a los pocos segundos.
 export default function TipCard({ tip, onClose }) {
   return (
-    <div key={tip.id} className="tip-in pointer-events-none absolute bottom-4 left-4 z-10 w-[min(430px,calc(100vw-340px))] min-w-[280px] font-game text-white">
+    <div key={tip.id} className="hud-corner tip-in pointer-events-none absolute bottom-4 left-4 z-10 w-[min(430px,calc(100%-340px))] min-w-[280px] font-game text-white">
       <div className={`${panel} pointer-events-auto relative overflow-hidden px-5 py-4 border-l-4`} style={{ borderLeftColor: '#5eead4' }}>
         <div className="flex items-center justify-between gap-3">
           <span className="ui-label text-teal-300/90">Primera vez</span>

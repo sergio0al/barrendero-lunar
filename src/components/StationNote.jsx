@@ -10,7 +10,7 @@ export default function StationNote({ snap, note, onClose }) {
   return (
     <div className="absolute inset-0 z-20 grid place-items-center bg-slate-950/60 backdrop-blur-sm font-game" onMouseDown={onClose}>
       <div
-        className="w-[min(600px,94vw)] rounded-[6px] border-[10px] border-slate-700 bg-[#03140a] px-6 py-5 shadow-2xl"
+        className="w-[min(600px,94%)] rounded-[6px] border-[10px] border-slate-700 bg-[#03140a] px-6 py-5 shadow-2xl"
         style={{ boxShadow: 'inset 0 0 60px rgba(34,197,94,0.15), 0 20px 60px rgba(0,0,0,0.6)' }}
         onMouseDown={(e) => e.stopPropagation()}
       >

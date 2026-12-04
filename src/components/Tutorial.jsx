@@ -9,8 +9,8 @@ export default function Tutorial({ snap, step, onNext, onSkip }) {
 
   if (st.modal)
     return (
-      <div className="absolute inset-0 z-20 grid place-items-center bg-slate-950/70 backdrop-blur-sm font-game text-white">
-        <div className={`${panel} w-[min(560px,92vw)] px-7 py-6`}>
+      <div className="pointer-events-auto absolute inset-0 z-20 grid place-items-center bg-slate-950/70 backdrop-blur-sm font-game text-white">
+        <div className={`${panel} w-[min(560px,92%)] px-7 py-6`}>
           <span className="ui-label text-amber-400/90">Tutorial</span>
           <h2 className="mt-1 text-3xl font-bold">{st.title}</h2>
           <p className="mt-3 text-[15px] text-slate-300 leading-relaxed">{st.text}</p>
@@ -30,7 +30,7 @@ export default function Tutorial({ snap, step, onNext, onSkip }) {
     )
 
   return (
-    <div className="pointer-events-none absolute bottom-4 left-4 z-10 w-[min(470px,calc(100vw-340px))] min-w-[300px] font-game text-white">
+    <div className="hud-corner pointer-events-none absolute bottom-4 left-4 z-10 w-[min(470px,calc(100%-340px))] min-w-[300px] font-game text-white">
       <div className={`${panel} pointer-events-auto px-5 py-4 border-l-4`} style={{ borderLeftColor: '#fbbf24' }}>
         <div className="flex items-center justify-between gap-3">
           <span className="ui-label text-amber-400/90">
@@ -46,7 +46,7 @@ export default function Tutorial({ snap, step, onNext, onSkip }) {
         </div>
         <p className="mt-1 text-[14px] text-slate-300 leading-snug">{st.text}</p>
         {st.keys && (
-          <p className="mt-2 flex flex-wrap items-center gap-1 text-[13px] text-slate-400">
+          <p className="hide-touch mt-2 flex flex-wrap items-center gap-1 text-[13px] text-slate-400">
             <Key k="E" /> cuevas y comprar salas · <Key k="L" /> logros · <Key k="Esc" /> pausa
           </p>
         )}

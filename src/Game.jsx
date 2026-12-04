@@ -14,6 +14,8 @@ import Tutorial from './components/Tutorial'
 import QuestDialog from './components/QuestDialog'
 import Diary from './components/Diary'
 import TipCard from './components/TipCard'
+import TouchControls from './components/TouchControls'
+import { usePortraitPhone, useTouch, useUiScale } from './ui'
 import { TIPS } from './game/tips'
 import { diaryFound, diaryUnread } from './game/diary'
 import { QUESTS } from './game/quests'
@@ -103,6 +105,11 @@ export default function Game({ slot, onExit }) {
     if (q.length > 5) q.splice(0, q.length - 5) // si se juntan muchos, los más viejos se descartan
   }
   const [tip, setTip] = useState(null) // consejo de la primera vez que se está enseñando
+  const k = useUiScale() // en pantallas pequeñas la interfaz se encoge para que quepa
+  const touch = useTouch() // jugando con el dedo: joystick y botones en pantalla
+  const portrait = usePortraitPhone()
+  const turnRef = useRef(false)
+  useEffect(() => { turnRef.current = touch && portrait }, [touch, portrait])
   const tipRef = useRef(null)
 
   const refresh = () => {
@@ -144,7 +151,7 @@ export default function Game({ slot, onExit }) {
         const now = s.tut >= 0 ? STEPS[s.tut] : null
         if (s.tut >= STEPS.length) s.tut = -1
         e.guide = now?.guide?.(s) ?? null
-        e.paused = shopRef.current !== null || s.tut === 0
+        e.paused = shopRef.current !== null || s.tut === 0 || turnRef.current // con el móvil en vertical, el juego espera
       }
       // has pulsado E junto a un astronauta con bocadillo
       if (e?.talkTo) {
@@ -460,39 +467,63 @@ export default function Game({ slot, onExit }) {
   }
 
   return (
-    <div className="relative h-full flex bg-black">
+    <div className="relative h-full flex overflow-hidden bg-black">
       <GameCanvas store={store} engineRef={engineRef} mapKey={mapKeyOf(slot)} />
-      {shop === null && (
-        <>
-          <Hud snap={snap} />
-          {snap.scene === 'moon' && <Minimap snap={snap} />}
-          {snap.tut >= 0 && <Tutorial snap={snap} step={snap.tut} onNext={tutNext} onSkip={tutSkip} />}
-        </>
+      {/* con el dedo: joystick y botones (debajo de los paneles, que siguen pudiéndose tocar) */}
+      {touch && shop === null && (
+        <TouchControls engineRef={engineRef} snap={snap} k={k} onPause={() => setShop('pause')} onAchievements={() => setShop('achievements')} />
       )}
-      {toast && (
-        <div
-          key={toast.id}
-          className="pointer-events-none absolute top-[6.5rem] left-1/2 -translate-x-1/2 z-30 font-game flex items-stretch shadow-lg shadow-black/40"
-        >
-          <span className="ui-hazard w-3" />
-          <span className="bg-slate-900/95 border-y border-r border-amber-400/60 px-4 py-2 text-[15px] font-bold text-amber-50 tracking-wide">{toast.text}</span>
+      {/* interfaz del juego, encogida en pantallas pequeñas */}
+      <div className="pointer-events-none absolute inset-0" style={{ zoom: k }}>
+        {shop === null && (
+          <>
+            <Hud snap={snap} touch={touch} />
+            {snap.scene === 'moon' && <Minimap snap={snap} />}
+            {snap.tut >= 0 && <Tutorial snap={snap} step={snap.tut} onNext={tutNext} onSkip={tutSkip} />}
+          </>
+        )}
+        {toast && (
+          <div
+            key={toast.id}
+            className="pointer-events-none absolute top-[6.5rem] left-1/2 -translate-x-1/2 z-30 font-game flex items-stretch shadow-lg shadow-black/40"
+          >
+            <span className="ui-hazard w-3" />
+            <span className="bg-slate-900/95 border-y border-r border-amber-400/60 px-4 py-2 text-[15px] font-bold text-amber-50 tracking-wide">{toast.text}</span>
+          </div>
+        )}
+        {tip && shop === null && <TipCard tip={tip} onClose={closeTip} />}
+      </div>
+      {/* ventanas (tiendas, diario, pausa…), también encogidas */}
+      {shop !== null && (
+        <div className="absolute inset-0 z-20" style={{ zoom: k }}>
+          {shop === 'upgrades' && <Shop snap={snap} onBuy={buy} onClose={close} onReset={reset} />}
+          {shop === 'robots' && <Garage snap={snap} onPay={payBay} onClose={close} />}
+          {shop === 'vehicles' && <Vehicles snap={snap} onBuy={buyVehicle} onClose={close} />}
+          {shop === 'tools' && <ToolShop snap={snap} onBuy={buy} onClose={close} />}
+          {shop === 'weapons' && <Armory snap={snap} onBuy={buyWeapon} onClose={close} />}
+          {shop === 'quest' && <QuestDialog snap={snap} npc={talk} onAccept={acceptQuest} onDecline={declineQuest} onClaim={claimQuest} onAbandon={abandonQuest} onClose={close} />}
+          {shop === 'note' && <StationNote snap={snap} note={note} onClose={close} />}
+          {shop === 'diary' && <Diary state={snap} onClose={close} />}
+          {shop === 'suits' && <Wardrobe snap={snap} onBuy={buySuit} onWear={wearSuit} onClose={close} />}
+          {shop === 'super' && <SuperShip snap={snap} onBuild={buildSuper} onClose={close} />}
+          {shop === 'achievements' && <Achievements snap={snap} onClose={close} />}
+          {shop === 'pause' && <Pause slot={slot} onResume={close} onExit={saveAndExit} />}
+          {shop === 'admin' && <Admin snap={snap} flags={flags} act={act} onClose={close} />}
         </div>
       )}
-      {shop === 'upgrades' && <Shop snap={snap} onBuy={buy} onClose={close} onReset={reset} />}
-      {shop === 'robots' && <Garage snap={snap} onPay={payBay} onClose={close} />}
-      {shop === 'vehicles' && <Vehicles snap={snap} onBuy={buyVehicle} onClose={close} />}
-      {shop === 'tools' && <ToolShop snap={snap} onBuy={buy} onClose={close} />}
-      {shop === 'weapons' && <Armory snap={snap} onBuy={buyWeapon} onClose={close} />}
-      {shop === 'quest' && <QuestDialog snap={snap} npc={talk} onAccept={acceptQuest} onDecline={declineQuest} onClaim={claimQuest} onAbandon={abandonQuest} onClose={close} />}
-      {shop === 'note' && <StationNote snap={snap} note={note} onClose={close} />}
-      {shop === 'diary' && <Diary state={snap} onClose={close} />}
-      {tip && shop === null && <TipCard tip={tip} onClose={closeTip} />}
-      {shop === 'suits' && <Wardrobe snap={snap} onBuy={buySuit} onWear={wearSuit} onClose={close} />}
-      {shop === 'super' && <SuperShip snap={snap} onBuild={buildSuper} onClose={close} />}
-      {shop === 'achievements' && <Achievements snap={snap} onClose={close} />}
-      {shop === 'pause' && <Pause slot={slot} onResume={close} onExit={saveAndExit} />}
-      {shop === 'admin' && <Admin snap={snap} flags={flags} act={act} onClose={close} />}
-
+      {/* móvil en vertical: no cabe, hay que girarlo */}
+      {touch && portrait && (
+        <div className="absolute inset-0 z-50 grid place-items-center bg-slate-950/95 px-8 text-center font-game text-white">
+          <div>
+            <svg viewBox="0 0 64 64" className="mx-auto size-20 rotate-90 text-amber-300 animate-pulse" fill="none" stroke="currentColor" strokeWidth="3">
+              <rect x="18" y="6" width="28" height="52" rx="5" />
+              <path d="M28 51h8" strokeLinecap="round" />
+            </svg>
+            <h2 className="mt-4 text-2xl font-bold">Gira el móvil</h2>
+            <p className="mt-2 text-slate-300">El Barrendero Lunar se juega en horizontal.</p>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

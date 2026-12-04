@@ -10,7 +10,7 @@ export default function ToolShop({ snap, onBuy, onClose }) {
 
   return (
     <div className="absolute inset-0 z-20 grid place-items-center bg-slate-950/60 backdrop-blur-sm font-game text-white" onMouseDown={onClose}>
-      <div className={`${panel} w-[min(1180px,96vw)] flex flex-col`} onMouseDown={(e) => e.stopPropagation()}>
+      <div className={`${panel} w-[min(1180px,96%)] flex flex-col`} onMouseDown={(e) => e.stopPropagation()}>
         <header className="flex items-center justify-between px-6 py-4 border-b border-white/10">
           <div>
             <h2 className="text-2xl font-bold">Herramientas</h2>

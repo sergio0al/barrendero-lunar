@@ -89,7 +89,7 @@ export default function Minimap({ snap }) {
   )
 
   return (
-    <div className={`pointer-events-none absolute bottom-4 right-4 ${panel} px-3 pt-2.5 pb-2.5 text-white select-none`}>
+    <div className={`hud-minimap pointer-events-none absolute bottom-4 right-4 ${panel} px-3 pt-2.5 pb-2.5 text-white select-none`}>
       <div className="flex items-baseline justify-between gap-4 mb-2">
         <span className="ui-label">Radar de sectores</span>
         <span className="text-xs font-bold text-slate-300 tabular-nums">

@@ -91,3 +91,26 @@ body { user-select: none; font-family: var(--font-game); }
   opacity: 0.85;
 }
 .diary-stamp-green { border-color: #15803d; color: #15803d }
+
+/* ---------- móvil y tablet ---------- */
+#root { height: 100dvh; } /* en el móvil, sin contar la barra del navegador */
+body {
+  touch-action: manipulation; /* sin zoom con doble toque */
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+}
+.game-area { touch-action: none; } /* en el juego, el dedo no mueve ni amplía la página */
+/* con el dedo: el tutorial y los consejos van abajo en el centro (a la izquierda está el joystick) */
+.is-touch .hud-corner { left: 50% !important; transform: translateX(-50%); }
+/* y el radar pasa a la izquierda, debajo del panel del operario y más pequeño (abajo a la derecha están los botones) */
+.is-touch .hud-minimap {
+  right: auto !important;
+  bottom: auto !important;
+  left: 1rem;
+  top: 262px;
+  transform: scale(0.55);
+  transform-origin: top left;
+}
+/* atajos de teclado: con el dedo no sirven */
+.is-touch .hide-touch { display: none !important; }

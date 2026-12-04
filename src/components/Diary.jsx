@@ -70,7 +70,7 @@ export default function Diary({ state, onClose }) {
 
   return (
     <div className="absolute inset-0 z-20 grid place-items-center bg-slate-950/70 backdrop-blur-sm font-game" onMouseDown={onClose}>
-      <div className="diary-open relative mt-6 w-[min(1000px,96vw)] h-[min(620px,88vh)]" onMouseDown={(e) => e.stopPropagation()}>
+      <div className="diary-open relative mt-6 w-[min(1000px,96%)] h-[min(620px,88%)]" onMouseDown={(e) => e.stopPropagation()}>
         {/* cintas de las secciones, asomando por arriba del cuaderno */}
         <div className="absolute -top-8 left-12 flex gap-2">
           {DIARY_CATS.map((c) => {

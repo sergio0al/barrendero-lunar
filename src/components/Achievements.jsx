@@ -64,7 +64,7 @@ export default function Achievements({ snap, onClose }) {
   const [tab, setTab] = useState('ach')
   return (
     <div className="absolute inset-0 z-20 grid place-items-center bg-slate-950/60 backdrop-blur-sm font-game text-white" onMouseDown={onClose}>
-      <div className={`${panel} w-[min(860px,94vw)] max-h-[88vh] flex flex-col`} onMouseDown={(e) => e.stopPropagation()}>
+      <div className={`${panel} w-[min(860px,94%)] max-h-[88%] min-h-0 flex flex-col`} onMouseDown={(e) => e.stopPropagation()}>
         <header className="flex items-center justify-between px-6 py-4 border-b border-white/10">
           <div>
             <h2 className="text-2xl font-bold">{tab === 'ach' ? 'Logros' : 'Estadísticas'}</h2>

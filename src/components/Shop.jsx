@@ -5,7 +5,7 @@ import { Close, Coin, UpgradeIcon } from './Icons'
 export default function Shop({ snap, onBuy, onClose, onReset }) {
   return (
     <div className="absolute inset-0 z-20 grid place-items-center bg-slate-950/60 backdrop-blur-sm font-game text-white" onMouseDown={onClose}>
-      <div className={`${panel} w-[min(720px,92vw)] max-h-[85vh] flex flex-col`} onMouseDown={(e) => e.stopPropagation()}>
+      <div className={`${panel} w-[min(720px,92%)] max-h-[85%] min-h-0 flex flex-col`} onMouseDown={(e) => e.stopPropagation()}>
         <header className="flex items-center justify-between px-6 py-4 border-b border-white/10">
           <h2 className="text-2xl font-bold">Tienda</h2>
           <div className="flex items-center gap-3">
