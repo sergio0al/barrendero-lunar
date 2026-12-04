@@ -17,7 +17,7 @@ import { STEPS } from './game/tutorial'
 import { SUITS } from './game/suits'
 import { ACHIEVEMENTS } from './game/achievements'
 import { BUYABLE, SUPER } from './game/vehicles'
-import { WEAPONS } from './game/aliens'
+import { GUN_V, OLD_GUNS, WEAPONS } from './game/aliens'
 import { PARTS } from './game/parts'
 import { ROBOTS, robotCost } from './game/robots'
 import { DONE_AT, START_ZONE, ZONES, setMapSize, zoneReward } from './game/map'
@@ -34,7 +34,7 @@ import { mapKeyOf, saveKeyOf } from './saves'
 
 const MAP_V = 4 // versión del mapa: si cambia, el mapa empieza de nuevo (se conservan dinero y mejoras)
 
-const fresh = () => ({ ...newState(), mapV: MAP_V, sector: START_ZONE, px: SPAWN.x, py: SPAWN.y })
+const fresh = () => ({ ...newState(), gunV: GUN_V, mapV: MAP_V, sector: START_ZONE, px: SPAWN.x, py: SPAWN.y })
 
 // Carga la partida y coloca sus rocas y cuevas (antes de pintar el minimapa)
 // Las partidas nuevas usan el mapa grande; las guardadas antes siguen con el suyo
@@ -58,6 +58,8 @@ function readSave(key) {
       if (saved.seed === undefined) st.seed = 0 // partida de antes: conserva el mapa clásico
       if (saved.rooms === undefined) st.rooms = [...LOCKABLE] // partida de antes: ya tenía todas las salas
       if (saved.tut === undefined) st.tut = -1 // partida de antes: sin tutorial
+      // partida de antes de las armas nuevas: su arma pasa a la equivalente de la lista nueva
+      if (saved.gunV !== GUN_V) { st.lv.gun = OLD_GUNS[st.lv.gun || 0] ?? Math.min(st.lv.gun || 0, WEAPONS.length - 1); st.gunV = GUN_V }
       for (const u of UPGRADES) if (u.max !== undefined) st.lv[u.id] = Math.min(st.lv[u.id], u.max)
       if (st.mapV !== MAP_V) {
         Object.assign(st, { mapV: MAP_V, sector: START_ZONE, done: [], px: SPAWN.x, py: SPAWN.y })
