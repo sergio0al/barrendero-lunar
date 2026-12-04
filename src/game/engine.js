@@ -1532,7 +1532,7 @@ export class Engine {
       d = Math.atan2(Math.sin(d), Math.cos(d))
       p.a += d * Math.min(1, dt * 12)
       const len = Math.hypot(dx, dy)
-      const v = 210 * this.speedMul * dt
+      const v = 210 * this.speedMul * this.staminaMul(dt, true) * dt // con Shift esprintas para esquivar
       p.walk += dt * 12
       nx += (dx / len) * v
       ny += (dy / len) * v
