@@ -56,6 +56,24 @@ export default function Hud({ snap, touch = false }) {
   const station = snap.scene === 'cave' && snap.cave === 'station'
   const where = station ? 'ESTACIÓN' : snap.scene === 'cave' ? 'CUEVA' : snap.scene === 'base' ? 'BASE' : `SECTOR ${String(snap.sector).padStart(3, '0')}`
 
+  // jefe final: solo queda tu vida (abajo, en el centro); la barra del jefe la pinta el motor arriba
+  if (snap.final) {
+    return (
+      <div className="pointer-events-none absolute inset-0 font-game text-white select-none">
+        <div className={`absolute bottom-4 left-1/2 -translate-x-1/2 w-64 ${panel} px-4 py-3 ${hp < 30 ? 'border-red-500' : ''}`}>
+          <div className="flex items-center justify-between">
+            <span className="ui-label">Integridad</span>
+            <span className={`text-sm font-bold tabular-nums ${hp < 30 ? 'text-red-400 animate-pulse' : 'text-slate-200'}`}>{Math.ceil(hp)} / {MAX_HP}</span>
+          </div>
+          <div className="mt-1.5">
+            <Segments value={hp} max={MAX_HP} n={16} color={hp < 30 ? '#ef4444' : '#f97316'} low={hp < 30} />
+          </div>
+          <div className="mt-1.5 text-[11px] font-semibold text-slate-400">Sin curación · a pie · {weapon(snap.lv.gun).name}</div>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="pointer-events-none absolute inset-0 font-game text-white select-none">
       {/* Arriba izquierda: consola de estado del operario */}

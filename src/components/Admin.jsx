@@ -101,7 +101,7 @@ export default function Admin({ snap, flags, act, onClose }) {
             <B onClick={() => act('discover')}>Descubrir cuevas</B>
             <B onClick={() => act('parts')}>Todas las piezas</B>
             <B onClick={() => act('cleanHere')}>Limpiar sector actual</B>
-            <B onClick={() => act('completeMoon')}>Completar luna</B>
+            <B danger onClick={() => act('finalBoss')}>Limpiar luna entera (sale el jefe final)</B>
             <B onClick={() => act('achAll')}>Todos los logros</B>
             <B onClick={() => act('achReset')}>Borrar logros</B>
             <B danger onClick={() => act('reset')}>Reiniciar partida</B>

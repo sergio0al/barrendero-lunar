@@ -133,6 +133,7 @@ export default function Game({ slot, onExit }) {
       bosses: [...(store.current.bosses ?? [])],
       notes: [...(store.current.notes ?? [])],
       stats: { ...(store.current.stats ?? {}) },
+      final: !!e?.final && store.current.scene === 'moon', // jefe final en marcha: la interfaz se esconde
     })
   }
 
@@ -189,15 +190,10 @@ export default function Game({ slot, onExit }) {
         s.coins += reward
         ;(s.stats ||= {}).zones = (s.stats.zones || 0) + 1
         say(`${fin === s.sector ? '¡Mini-zona limpia!' : '¡Tus robots han limpiado una mini-zona!'} +${fmt(reward)} monedas`)
-        // ¿luna entera limpia? → siguiente luna, de otro color y con polvo más valioso
-        if (s.done.length >= ZONES) {
-          s.moon++
-          s.done = []
-          e?.newMoon()
-          const m = moon(s.moon)
-          say(`¡Luna completada! Ahora: ${m.name} · polvo ×${fmt(m.mult)}`)
-        }
       }
+      // ¿luna entera limpia? → terremoto y jefe final; si le ganas, pasas a la siguiente luna
+      // (lo hace el motor). Si sales de la base o recargas la partida con la luna limpia, vuelve a salir.
+      if (e && s.done.length >= ZONES && !e.final && s.scene === 'moon' && !e.trans && shopRef.current === null) e.startFinal()
       // logros (uno por vez, para que se vea cada aviso)
       const got = (s.ach ||= [])
       const ach = ACHIEVEMENTS.find((a) => !got.includes(a.id) && a.test(s))
@@ -214,7 +210,7 @@ export default function Game({ slot, onExit }) {
         setToast(toastNow.current)
       }
       // consejos de la primera vez (después del tutorial y sin ventanas abiertas)
-      if (e && (s.tut ?? -1) < 0 && shopRef.current === null && !tipRef.current) {
+      if (e && (s.tut ?? -1) < 0 && shopRef.current === null && !tipRef.current && !e.final) {
         const done = (s.tips ||= [])
         const t = TIPS.find((x) => !done.includes(x.id) && x.test(s, e))
         if (t) { done.push(t.id); tipRef.current = t; setTip(t) }
@@ -459,7 +455,7 @@ export default function Game({ slot, onExit }) {
       case 'discover': s.caves = CAVES.map((_, i) => i); break
       case 'parts': s.parts = PARTS.map((p) => p.id); break
       case 'cleanHere': e.adminCleanHere(); break
-      case 'completeMoon': e.adminCompleteMoon(); break
+      case 'finalBoss': e.adminFinal(); setShop(null); break
       case 'achAll': s.ach = ACHIEVEMENTS.map((a) => a.id); break
       case 'achReset': s.ach = []; break
       case 'reset': setShop(null); reset(); return
@@ -480,8 +476,8 @@ export default function Game({ slot, onExit }) {
         {shop === null && (
           <>
             <Hud snap={snap} touch={touch} />
-            {snap.scene === 'moon' && <Minimap snap={snap} />}
-            {snap.tut >= 0 && <Tutorial snap={snap} step={snap.tut} onNext={tutNext} onSkip={tutSkip} />}
+            {snap.scene === 'moon' && !snap.final && <Minimap snap={snap} />}
+            {snap.tut >= 0 && !snap.final && <Tutorial snap={snap} step={snap.tut} onNext={tutNext} onSkip={tutSkip} />}
           </>
         )}
         {toast && (
@@ -493,7 +489,7 @@ export default function Game({ slot, onExit }) {
             <span className="bg-slate-900/95 border-y border-r border-amber-400/60 px-4 py-2 text-[15px] font-bold text-amber-50 tracking-wide">{toast.text}</span>
           </div>
         )}
-        {tip && shop === null && <TipCard tip={tip} onClose={closeTip} />}
+        {tip && shop === null && !snap.final && <TipCard tip={tip} onClose={closeTip} />}
       </div>
       {/* ventanas (tiendas, diario, pausa…), también encogidas */}
       {shop !== null && (
