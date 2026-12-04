@@ -1074,7 +1074,7 @@ export class Engine {
   // Jugadores en la cueva en la que se está jugando: tú (si estás) y los invitados que hay dentro
   cavePlayers() {
     const s = this.s, here = 'cave:' + s.cave
-    const out = this.ghost ? [] : [{ id: 1, x: s.cx, y: s.cy }]
+    const out = this.ghost ? [] : [{ id: 1, host: true, x: s.cx, y: s.cy }]
     for (const m of this.mates) if (m.p && m.loc === here) out.push(m)
     return out
   }
@@ -1108,8 +1108,11 @@ export class Engine {
     const sp = this.space()
     const gun = weapon(s.lv.gun)
     const ghost = this.ghost
-    // enemigos: van a por el jugador más cercano (cada uno tiene su vida)
-    const players = s.scene === 'moon' ? moonPlayers(this) : this.cavePlayers()
+    // enemigos: van a por el jugador más cercano (cada uno tiene su vida).
+    // Online, si estás en pausa el juego sigue para los demás, pero a ti no te buscan ni te pegan
+    const away = this.paused
+    const players = (s.scene === 'moon' ? moonPlayers(this) : this.cavePlayers()).filter((q) => !(away && q.host))
+    if (!players.length) return // no hay nadie jugando aquí
     // aparecen enemigos: en la Luna al azar, en la cueva los que hay colocados al acercarte
     if (this.final) {
       // durante el jefe final solo hay los enemigos que llama él
@@ -1255,7 +1258,7 @@ export class Engine {
     // invitados dentro de la cueva: disparan con su arma (en la Luna lo hace updateMate)
     if (s.scene === 'cave') for (const q of players) if (q.p) fireMate(this, q, dt, q.input?.fire)
     this.fireCd -= dt
-    const wantFire = !ghost && (this.firing || this.keys.has('fire'))
+    const wantFire = !ghost && !away && (this.firing || this.keys.has('fire'))
     if (ghost) { /* tú no estás en esta cueva */ } else if (gun.dmg > 0) {
       let target = null
       if (this.firing && this.aim) target = Math.atan2(this.aim[1] - this.H / 2, this.aim[0] - this.W / 2)
@@ -2038,8 +2041,10 @@ export class Engine {
     }
     this.returnFull(dt)
     this.sell(dt)
-    if ((s.scene === 'moon' || s.scene === 'cave') && !this.paused) this.updateCombat(dt)
-    if (s.scene === 'cave' && this.cave && !this.paused) this.caveMateChecks()
+    // en pausa todo espera, salvo online con invitados: para ellos el juego sigue (ver updateCombat)
+    const live = !this.paused || this.net?.guests.size > 0
+    if ((s.scene === 'moon' || s.scene === 'cave') && live) this.updateCombat(dt)
+    if (s.scene === 'cave' && this.cave && live) this.caveMateChecks()
     this.updateMatesHp(dt)
     this.updateEvents(dt)
     const every = stats.autoEvery(s.lv.auto)

@@ -156,7 +156,7 @@ export function fireMate(eng, m, dt, want) {
 
 // Jugadores en la superficie (a por quién van los enemigos): el 1 y los compañeros visibles
 export function moonPlayers(eng) {
-  const out = [{ x: eng.s.px, y: eng.s.py }]
+  const out = [{ host: true, x: eng.s.px, y: eng.s.py }]
   if (eng.s.scene === 'moon') for (const m of eng.mates) if (!m.hidden) out.push(m)
   return out
 }

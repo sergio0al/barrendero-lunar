@@ -8,7 +8,9 @@
 import { Engine, FIGHT, SPAWN } from './engine'
 import { CAVES, MOUTH_R, caveWalk } from './cave'
 import { doorXY } from './sites'
-import { ENTRY, padAt } from './interior'
+import { ENTRY, padAt, setUnlocked } from './interior'
+import { makeCrew, updateCrew } from './crew'
+import { visitorById } from './visitors'
 import { hostRoom, joinRoom } from './net'
 import { freeId, makeMate, nearestAim, playerSuit } from './coop'
 import { CELL, goal, newState } from './config'
@@ -27,7 +29,7 @@ const INPUT_EVERY = 1 / 20 // s entre mensajes del invitado
 // datos de la partida que son de cada uno (no se copian del anfitrión)
 const OWN = ['px', 'py', 'ix', 'iy', 'scene', 'sector', 'cave', 'cx', 'cy', 'tut', 'tips', 'savedAt']
 // la ficha de cada jugador: lo que es suyo aunque juegue en la Luna de otro
-export const WALLET = ['bucket', 'coins', 'hp', 'total', 'lv', 'suit', 'goal']
+export const WALLET = ['bucket', 'coins', 'hp', 'total', 'lv', 'suit', 'suits', 'goal']
 export function walletOf(s) {
   const base = newState()
   const w = {}
@@ -105,6 +107,7 @@ export class HostLink {
       const fn = GUEST_BUYS[d.kind]
       const msg = fn ? fn(p, d.id) : null
       if (msg) e.tell(p, msg)
+      g.mate.suit = this.suitOf(g.mate) // por si se ha cambiado de traje
     }
   }
 
@@ -340,7 +343,7 @@ export class HostLink {
         dust: rects.filter((r) => g.sent.has(r.i) && !fresh.has(r.i)),
         clears: clears.filter((i) => g.sent.has(i) && !fresh.has(i)),
         zones,
-        you: { ...plain({ bucket: p.bucket, coins: p.coins, hp: p.hp, total: p.total, lv: p.lv, goal: p.goal, suit: p.suit }), deaths: m.deaths ?? 0, notes: (p.notes ?? []).splice(0) },
+        you: { ...plain({ bucket: p.bucket, coins: p.coins, hp: p.hp, total: p.total, lv: p.lv, goal: p.goal, suit: p.suit, suits: p.suits }), deaths: m.deaths ?? 0, notes: (p.notes ?? []).splice(0) },
         mySuit: m.suit,
       }
       if (full) { msg.s = this.state(); msg.zoneClean = [...e.zoneClean] }
@@ -413,13 +416,16 @@ export class GuestEngine extends Engine {
       for (const k of [...OWN, ...WALLET]) own[k] = s[k]
       Object.assign(s, d.s, own)
       setMined(s.mined)
+      setUnlocked(s.rooms) // salas de la base que ha abierto el anfitrión
+      // astronautas rescatados que trabajan en la base (si el anfitrión rescata a otro, aparece)
+      if (s.rescued.length !== this.crew.length) this.crew = makeCrew(s.rescued.map(visitorById).filter(Boolean))
       if (s.moon !== this.moon) { this.moon = s.moon; this.zones.clear(); this.packed = {} } // luna nueva
       this.zoneClean = d.zoneClean
     }
     // tu ficha (la lleva el anfitrión)
     const you = d.you
     if (you.hp < s.hp - 0.5) { this.hurtFlash = 1; this.shake = 1 }
-    Object.assign(s, { bucket: you.bucket, coins: you.coins, hp: you.hp, total: you.total, lv: you.lv, goal: you.goal, suit: you.suit })
+    Object.assign(s, { bucket: you.bucket, coins: you.coins, hp: you.hp, total: you.total, lv: you.lv, goal: you.goal, suit: you.suit, suits: you.suits })
     this.mySuit = d.mySuit
     for (const n of you.notes) this.notices.push(n)
     // te han derrotado: vuelves a la puerta de la base
@@ -552,6 +558,7 @@ export class GuestEngine extends Engine {
   // placa de curar se piden al anfitrión, que es quien lleva tu ficha
   walkBase(dt) {
     this.walkInterior(dt)
+    updateCrew(this.crew, dt, new Set(), this.s.ix, this.s.iy) // los astronautas de la base van a lo suyo
     const pad = padAt(this.s.ix, this.s.iy)
     if (pad === 'tolva' && this.s.bucket > 0 && pad !== this.lastPad) this.link.send({ t: 'sell' })
     if (pad === 'heal' && this.s.hp < 100) { this.healT = (this.healT ?? 0) - dt; if (this.healT <= 0) { this.healT = 0.5; this.link.send({ t: 'heal' }) } }
@@ -629,6 +636,11 @@ export class GuestEngine extends Engine {
     }
     const near = Math.hypot(s.cx - cv.start.x, s.cy - cv.start.y) < (cv.kind ? 70 : 80)
     this.prompt = near ? { text: cv.kind ? 'Pulsa E para salir de la estación' : 'Pulsa E para salir de la cueva', ok: true, exit: true } : null
+  }
+
+  // Los encargos de los astronautas son de la partida del anfitrión: al invitado no le salen
+  questMarks() {
+    return {}
   }
 
   // En la partida de otro no se cobran robots con el ratón: solo se dispara

@@ -3,6 +3,7 @@
 import { UPGRADES, cost } from './config'
 import { BUYABLE } from './vehicles'
 import { WEAPONS } from './aliens'
+import { SUITS } from './suits'
 
 export function buyUpgrade(s, id) {
   const u = UPGRADES.find((x) => x.id === id)
@@ -30,5 +31,21 @@ export function buyWeapon(s) {
   return `¡Equipada: ${WEAPONS[next].name}!`
 }
 
-// Lo que un invitado online puede comprar en la puerta de la base
-export const GUEST_BUYS = { upgrade: buyUpgrade, vehicle: buyVehicle, weapon: buyWeapon }
+// Vestuario: comprar un traje te lo pone; los comprados se cambian gratis
+export function buySuit(s, id) {
+  const suit = SUITS.find((x) => x.id === id)
+  s.suits ??= ['white']
+  if (!suit || s.suits.includes(id) || s.coins < suit.cost) return null
+  s.coins -= suit.cost
+  s.suits.push(id)
+  s.suit = id
+  return `¡Estrenas el traje ${suit.name}!`
+}
+export function wearSuit(s, id) {
+  if (!(s.suits ?? ['white']).includes(id)) return null
+  s.suit = id
+  return ''
+}
+
+// Lo que un invitado online puede comprar en la base (con su dinero)
+export const GUEST_BUYS = { upgrade: buyUpgrade, vehicle: buyVehicle, weapon: buyWeapon, suit: buySuit, wear: wearSuit }

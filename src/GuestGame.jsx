@@ -7,6 +7,7 @@ import Shop from './components/Shop'
 import ToolShop from './components/ToolShop'
 import Armory from './components/Armory'
 import Vehicles from './components/Vehicles'
+import Wardrobe from './components/Wardrobe'
 import { useTouch, useUiScale } from './ui'
 import { setMapSize } from './game/map'
 import { GuestEngine, WALLET, guestState, joinGame, walletOf } from './game/online'
@@ -17,7 +18,11 @@ const WAIT_TEXT = {
   final: 'El anfitrión está luchando contra el jefe final…',
 }
 // salas de la base que puede usar un invitado (con su dinero); las demás son de la partida del anfitrión
-const GUEST_SHOPS = new Set(['upgrades', 'tools', 'weapons', 'vehicles'])
+const GUEST_SHOPS = new Set(['upgrades', 'tools', 'weapons', 'vehicles', 'suits'])
+const HOST_ROOMS = {
+  robots: 'Los robots son de la partida del anfitrión',
+  super: 'La supernave se construye con las piezas de la partida del anfitrión',
+}
 
 const readSlot = (slot) => {
   if (slot == null) return null
@@ -99,7 +104,7 @@ export default function GuestGame({ code, slot, onExit }) {
         e.padEntered = null
         if (!paused && panelRef.current === null) {
           if (GUEST_SHOPS.has(id)) setPanel(id)
-          else if (id !== 'tolva' && id !== 'heal') toastQ.current.push('Esa sala es de la partida del anfitrión')
+          else if (id !== 'tolva' && id !== 'heal') toastQ.current.push(HOST_ROOMS[id] ?? 'Esa sala es de la partida del anfitrión')
         }
       }
       if (e.notices.length) toastQ.current.push(...e.notices.splice(0))
@@ -108,6 +113,7 @@ export default function GuestGame({ code, slot, onExit }) {
         ...s,
         lv: { ...s.lv },
         bays: s.bays.map((b) => ({ ...b })),
+        suits: [...(s.suits ?? ['white'])],
         clean: e.clean ?? 0,
         zoneClean: [...(e.zoneClean ?? [])],
         event: e.event ? { ...e.event } : null,
@@ -196,6 +202,7 @@ export default function GuestGame({ code, slot, onExit }) {
           {panelId === 'tools' && <ToolShop snap={snap} onBuy={(id) => send({ t: 'buy', kind: 'upgrade', id })} onClose={close} />}
           {panelId === 'weapons' && <Armory snap={snap} onBuy={() => send({ t: 'buy', kind: 'weapon' })} onClose={close} />}
           {panelId === 'vehicles' && <Vehicles snap={snap} onBuy={() => send({ t: 'buy', kind: 'vehicle' })} onClose={close} />}
+          {panelId === 'suits' && <Wardrobe snap={snap} onBuy={(id) => send({ t: 'buy', kind: 'suit', id })} onWear={(id) => send({ t: 'buy', kind: 'wear', id })} onClose={close} />}
         </div>
       )}
       {paused && (

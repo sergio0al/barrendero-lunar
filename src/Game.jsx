@@ -20,7 +20,6 @@ import { TIPS } from './game/tips'
 import { diaryFound, diaryUnread } from './game/diary'
 import { QUESTS } from './game/quests'
 import { STEPS } from './game/tutorial'
-import { SUITS } from './game/suits'
 import { ACHIEVEMENTS } from './game/achievements'
 import { BUYABLE, SUPER } from './game/vehicles'
 import { WEAPONS } from './game/aliens'
@@ -39,7 +38,7 @@ import Pause from './components/Pause'
 import { mapKeyOf, saveKeyOf } from './saves'
 import { HostLink, MAX_GUESTS } from './game/online'
 import { netError } from './game/net'
-import { buyUpgrade, buyVehicle as buyVehicleIn, buyWeapon as buyWeaponIn } from './game/shop'
+import { buySuit as buySuitIn, buyUpgrade, buyVehicle as buyVehicleIn, buyWeapon as buyWeaponIn, wearSuit as wearSuitIn } from './game/shop'
 
 const MAP_V = 4 // versión del mapa: si cambia, el mapa empieza de nuevo (se conservan dinero y mejoras)
 
@@ -314,23 +313,8 @@ export default function Game({ slot, onExit }) {
   const buyWeapon = () => shopDo(buyWeaponIn(store.current))
 
   // Vestuario: comprar un traje te lo pone; los comprados se cambian gratis
-  const buySuit = (id) => {
-    const s = store.current
-    const suit = SUITS.find((x) => x.id === id)
-    s.suits ??= ['white']
-    if (!suit || s.suits.includes(id) || s.coins < suit.cost) return
-    s.coins -= suit.cost
-    s.suits.push(id)
-    s.suit = id
-    say(`¡Estrenas el traje ${suit.name}!`)
-    refresh()
-  }
-  const wearSuit = (id) => {
-    const s = store.current
-    if (!(s.suits ?? ['white']).includes(id)) return
-    s.suit = id
-    refresh()
-  }
+  const buySuit = (id) => shopDo(buySuitIn(store.current, id))
+  const wearSuit = (id) => shopDo(wearSuitIn(store.current, id))
 
   // Supernave: con las 8 piezas se construye y pasa a ser tu vehículo
   const buildSuper = () => {
