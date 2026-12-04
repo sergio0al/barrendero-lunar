@@ -3,7 +3,7 @@
 // guardarlas; cada partida nueva tiene su propia semilla y las rocas salen en otros sitios.
 // Algunas llevan minerales: cuanto más raro, más paga. Se pican empujando contra ellas.
 import { BASE, MAP_H, MAP_W, START_ZONE, ZH, ZW, mod } from './map'
-import { CAVES, MOUTH_R, placeCaves } from './cave'
+import { CAVES, MOUTH_R, SITES, placeCaves } from './cave'
 
 // Rarezas: chance = % de las rocas grandes que salen de este tipo (suman 100).
 // reward = monedas al picarla (× capacidad del bidón × precio del polvo); hp = segundos picando
@@ -65,6 +65,7 @@ export function boulders(i) {
   const avoid = []
   if (i === START_ZONE) avoid.push([ZW / 2, ZH / 2, BASE.r * 3.4]) // base y la puerta de salida
   for (const c of CAVES) if (c.zone === i) avoid.push([c.fx * ZW, c.fy * ZH, MOUTH_R + 70])
+  for (const k in SITES) if (SITES[k].zone === i) avoid.push([SITES[k].fx * ZW, SITES[k].fy * ZH, 260]) // estación abandonada
   const free = (x, y, r, gap) =>
     x > r + 10 && y > r + 10 && x < ZW - r - 10 && y < ZH - r - 10 &&
     !avoid.some(([ax, ay, ar]) => Math.hypot(x - ax, y - ay) < ar + r) &&

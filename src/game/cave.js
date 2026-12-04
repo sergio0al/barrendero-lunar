@@ -15,11 +15,36 @@ const CLASSIC = [
 // Las cuevas de la partida actual (se cambian en su sitio con placeCaves)
 export const CAVES = CLASSIC.map((c) => ({ ...c }))
 
+// Estructuras en las que se entra (además de la base y las cuevas): la estación abandonada.
+// zone + fx, fy como las cuevas. Se colocan junto con las cuevas en placeCaves.
+const CLASSIC_SITES = { station: { zone: 128, fx: 0.5, fy: 0.45 } }
+export const SITES = { station: { ...CLASSIC_SITES.station } }
+
+function placeSites(R, caves) {
+  const used = [...caves]
+  for (const [id, [lo, hi]] of [['station', [4, 7]]]) {
+    let z = CLASSIC_SITES[id].zone
+    for (let k = 0; k < 4000; k++) {
+      const c = Math.floor(R() * ZONES)
+      const d = zoneDist(c, START_ZONE)
+      if (d < lo || d > hi || used.some((u) => zoneDist(u, c) < 2)) continue
+      z = c
+      break
+    }
+    used.push(z)
+    Object.assign(SITES[id], { zone: z, fx: 0.35 + R() * 0.3, fy: 0.35 + R() * 0.3 })
+  }
+}
+
 // Reparte las cuevas según la semilla de la partida: cada partida nueva las tiene en otro sitio.
 // Ni muy cerca ni muy lejos de la base, separadas entre sí; el jefe más fácil, en la más cercana.
 // seed = 0 → mapa clásico.
 export function placeCaves(seed) {
-  if (!seed) { CLASSIC.forEach((c, i) => Object.assign(CAVES[i], c)); return }
+  if (!seed) {
+    CLASSIC.forEach((c, i) => Object.assign(CAVES[i], c))
+    for (const k in SITES) Object.assign(SITES[k], CLASSIC_SITES[k])
+    return
+  }
   const R = rng(seed * 31 + 7)
   const picked = []
   for (let tries = 0; picked.length < CLASSIC.length && tries < 5000; tries++) {
@@ -33,6 +58,7 @@ export function placeCaves(seed) {
   picked.forEach((z, i) => Object.assign(CAVES[i], {
     zone: z, fx: 0.25 + R() * 0.5, fy: 0.25 + R() * 0.5, seed: 1 + Math.floor(R() * 1e6), boss: i,
   }))
+  placeSites(rng(seed * 17 + 3), picked)
 }
 export const MOUTH_R = 46
 export const ARENA_R = 520
@@ -141,6 +167,7 @@ function distSeg(px, py, s) {
 
 // ¿Cabe un cuerpo de radio `body` en (x, y) dentro de la cueva?
 export function caveWalk(cv, x, y, body = BODY) {
+  if (cv.walk) return cv.walk(x, y, body) // la estación abandonada tiene su propio plano
   return cv.segs.some((s) => distSeg(x, y, s) < s.w - body) || cv.rooms.some((r) => Math.hypot(x - r.x, y - r.y) < r.r - body)
 }
 

@@ -51,7 +51,8 @@ export default function Hud({ snap }) {
   const prevTarget = snap.goal > 0 ? goal(snap.goal - 1).target : 0
   const gProg = Math.max(0, Math.min(1, (snap.total - prevTarget) / (g.target - prevTarget)))
   const hp = snap.hp ?? MAX_HP
-  const where = snap.scene === 'cave' ? 'CUEVA' : snap.scene === 'base' ? 'BASE' : `SECTOR ${String(snap.sector).padStart(3, '0')}`
+  const station = snap.scene === 'cave' && snap.cave === 'station'
+  const where = station ? 'ESTACIÓN' : snap.scene === 'cave' ? 'CUEVA' : snap.scene === 'base' ? 'BASE' : `SECTOR ${String(snap.sector).padStart(3, '0')}`
 
   return (
     <div className="pointer-events-none absolute inset-0 font-game text-white select-none">
@@ -84,7 +85,10 @@ export default function Hud({ snap }) {
         </div>
         <div className={`${panel} px-4 py-2.5 text-[13px] font-semibold text-slate-300 leading-snug`}>
           <span className="ui-label block mb-1">Instrucciones</span>
-          {snap.scene === 'cave' ? (
+          {station ? (
+            snap.stationOn ? <>Estación reactivada. Lee los terminales que te falten y sal por la puerta con <Key k="E" />.</>
+              : <>Robots averiados y terminales con <b className="text-emerald-300">notas</b>. Llega a la <b className="text-sky-300">sala de control</b> (al norte) y reactívala con <Key k="E" />.</>
+          ) : snap.scene === 'cave' ? (
             <>Cofres, enemigos y un <b className="text-red-400">jefe</b> al fondo que suelta una pieza. Sal por la entrada con <Key k="E" />.</>
           ) : snap.scene === 'base' ? (
             <>Pisa la placa de cada sala para comprar. <b className="text-sky-300">Tolva</b>: descargar. <b className="text-green-400">Dormitorio</b>: curarte. Salas con <b className="text-amber-300">candado</b>: <Key k="E" /> en su puerta para comprarlas. Salida abajo.</>

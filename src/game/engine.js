@@ -22,6 +22,8 @@ const CRIT_CHANCE = 0.15
 const CRIT_MULT = 2
 const fmtDmg = (d) => String(Math.round(d * 10) / 10)
 import { setWorldSeed, boulders, drawBoulder, drawMineralTag, hitsBoulder, liveBoulders, localHit, mineralById, pushOut, setMined } from './boulders'
+import { SITE_R, doorXY, drawStation, padXY, siteXY } from './sites'
+import { drawStationLive, lampGlow, lampHoles, makeStation, renderStationTile } from './research'
 import { EVENT_GAP, EVENT_TTL, FIRST_EVENT, drawGift, kindById, pickKind } from './events'
 
 const COLS = ZW / CELL
@@ -118,6 +120,8 @@ export class Engine {
     if (!this.s.rooms) this.s.rooms = [] // salas de la base compradas
     setUnlocked(this.s.rooms)
     if (!this.s.mined) this.s.mined = [] // rocas con mineral ya picadas en esta luna
+    if (!this.s.notes) this.s.notes = [] // notas de la estación abandonada ya leídas
+    this.readNote = null // terminal que acabas de leer (lo recoge Game.jsx)
     setMined(this.s.mined)
     this.mineProg = new Map() // roca → segundos picando
     this.shards = [] // trozos de roca al romperse
@@ -411,8 +415,9 @@ export class Engine {
       const pr = BODY_R + 2 + this.vehicle().w * 0.4
       const [nx, ny, rock] = pushOut(this.s.px + (dx / len) * v, this.s.py + (dy / len) * v, pr)
       if (rock && rock.b.mineral !== 'stone') this.mine(rock, dt)
-      this.s.px = mod(nx, WORLD_W)
-      this.s.py = mod(ny, WORLD_H)
+      const [qx, qy] = this.pushSites(nx, ny, pr)
+      this.s.px = mod(qx, WORLD_W)
+      this.s.py = mod(qy, WORLD_H)
       this.s.sector = zoneAt(this.s.px, this.s.py)
     }
     this.sweepPlayer()
@@ -444,6 +449,99 @@ export class Engine {
     for (let k = 0; k < 24; k++) this.shards.push(this.shard(wx, wy, b.r, k % 3 ? m.color : '#94a3b8', 0.9))
   }
 
+  // ---------- mercado y estación abandonada ----------
+  // Los edificios no se atraviesan: si te metes dentro, te empuja hacia fuera
+  pushSites(x, y, pr) {
+    for (const id of ['station']) {
+      const [cx, cy] = siteXY(id)
+      const dx = wrapD(x - cx, WORLD_W), dy = wrapD(y - cy, WORLD_H)
+      const d = Math.hypot(dx, dy), min = SITE_R[id] + pr
+      if (d < min && d > 0.01) { x = cx + (dx / d) * min; y = cy + (dy / d) * min }
+    }
+    return [x, y]
+  }
+
+  // Junto a la puerta: «Pulsa E para entrar» · junto al teletransportador (reactivado): a la base
+  checkSites() {
+    const [sx, sy] = doorXY('station')
+    if (this.dist(sx, sy) < 60) {
+      const dark = !this.s.stationOn && !this.vehicle().light
+      this.prompt = { text: dark ? 'Pulsa E: entrar en la estación (¡está a oscuras!)' : 'Pulsa E para entrar en la estación abandonada', ok: true, site: 'station' }
+      return
+    }
+    const [px, py] = padXY()
+    if (this.dist(px, py) < 40) this.prompt = this.s.stationOn ? { text: 'Pulsa E: teletransporte a la base', ok: true, teleport: true } : { text: 'Teletransportador sin energía', ok: false }
+  }
+
+  enterSite() {
+    const s = this.s
+    this.startTrans('site', () => {
+      this.clearFight()
+      this.tip = this.brush = null
+      s.scene = 'cave'
+      s.cave = 'station'
+      this.loadCave('station')
+      s.cx = this.cave.start.x
+      s.cy = this.cave.start.y
+      this.pl.a = -Math.PI / 2
+      if (!s.stationOn) this.notices.push(weapon(s.lv.gun).dmg > 0 ? 'Estación abandonada: cuidado con los robots averiados' : 'Estación abandonada: sin arma, los robots averiados te harán daño')
+    })
+  }
+
+  // Dentro de la estación: salir, leer terminales y reactivar la sala de control
+  stationPrompt() {
+    const s = this.s, cv = this.cave
+    if (Math.hypot(s.cx - cv.start.x, s.cy - cv.start.y) < 70) return (this.prompt = { text: 'Pulsa E para salir de la estación', ok: true })
+    for (const tm of cv.terminals)
+      if (Math.hypot(s.cx - tm.x, s.cy - tm.y) < 62) return (this.prompt = { text: s.notes.includes(tm.note) ? 'Pulsa E: volver a leer el terminal' : 'Pulsa E: leer el terminal', ok: true, note: tm.note })
+    for (const [i, l] of cv.lockers.entries()) {
+      if (Math.hypot(s.cx - (l.x + l.w / 2), s.cy - (l.y + l.h)) > 56) continue
+      if (this.search?.i === i) return (this.prompt = { text: 'Rebuscando…', ok: false })
+      if (s.caveLoot.includes(`station-L${i}`)) return (this.prompt = { text: 'Taquilla vacía', ok: false })
+      return (this.prompt = { text: 'Pulsa E: rebuscar en la taquilla', ok: true, search: i })
+    }
+    const k = cv.control
+    if (Math.abs(s.cx - k.x) < 150 && s.cy > k.y && s.cy - k.y < 110) {
+      if (s.stationOn) return (this.prompt = { text: 'Sala de control funcionando', ok: false })
+      return (this.prompt = { text: 'Pulsa E: reactivar la sala de control', ok: true, power: true })
+    }
+    this.prompt = null
+  }
+
+  // Rebuscar en una taquilla: tarda un poco y te puedes ir antes (se cancela)
+  searchLocker(dt) {
+    const s = this.s, q = this.search, l = this.cave.lockers?.[q.i]
+    if (!l || this.pl.moving || Math.hypot(s.cx - (l.x + l.w / 2), s.cy - (l.y + l.h)) > 60) { this.search = null; return }
+    q.t += dt
+    if (q.t < q.dur) return
+    this.search = null
+    s.caveLoot.push(`station-L${q.i}`)
+    if (Math.random() < 0.2) {
+      const why = ['Solo hay un calcetín desparejado', 'Dentro hay un bocadillo de hace años. Mejor no', 'Vacía. Alguien llegó antes', 'Un manual de robots en blanco', 'Solo tornillos sueltos']
+      this.notices.push(why[Math.floor(Math.random() * why.length)])
+      return
+    }
+    const coins = Math.max(20, Math.round(this.capacity() * this.price() * (0.5 + Math.random() * 1.5)))
+    s.coins += coins
+    this.floats.push({ cave: true, x: l.x + l.w / 2, y: l.y - 10, t: 0, text: `+${fmt(coins)}` })
+    this.notices.push(`Rebuscando en la taquilla: +${fmt(coins)} monedas`)
+  }
+
+  powerStation() {
+    const s = this.s, cv = this.cave
+    const left = this.enemies.filter((e) => cv.inControl(e.x, e.y)).length
+    if (left) { this.notices.push(`Quedan ${left} robot${left > 1 ? 's' : ''} en la sala: acaba con ellos para reactivarla`); return }
+    s.stationOn = true
+    cv.spawns = []
+    s.caves = CAVES.map((_, i) => i) // la red de radar muestra todas las cuevas
+    const coins = Math.max(300, Math.round(this.capacity() * this.price() * 10))
+    s.coins += coins
+    this.stat('stationOn')
+    this.floats.push({ cave: true, x: cv.control.x, y: cv.control.y - 40, t: 0, text: `+${fmt(coins)}` })
+    this.notices.push(`¡Sala de control reactivada! +${fmt(coins)} monedas`)
+    this.notices.push('El radar ya muestra todas las cuevas y el teletransportador de la entrada te lleva a la base')
+  }
+
   shard(x, y, r, color, life) {
     const a = Math.random() * Math.PI * 2, v = 80 + Math.random() * 160
     return { x: x + Math.cos(a) * r * 0.5, y: y + Math.sin(a) * r * 0.5, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0, life, color, s: 2 + Math.random() * 3 }
@@ -463,8 +561,9 @@ export class Engine {
   // ---------- animación de entrar / salir de la base ----------
   // Primera mitad: el barrendero sigue andando solo hacia la puerta y la pantalla se cierra
   // en un círculo sobre él. Se cambia de escena y la segunda mitad abre el círculo.
-  startTrans(kind) {
-    this.trans = { kind, t: 0, phase: 'close' }
+  // kind 'enter' | 'exit' = base (anda solo); cualquier otro: go() cambia de escena a mitad de la cortinilla
+  startTrans(kind, go) {
+    this.trans = { kind, t: 0, phase: 'close', go }
     this.keys.clear()
     this.tip = this.brush = null
   }
@@ -475,7 +574,8 @@ export class Engine {
     const s = this.s
     tr.t += dt
     // andar solo: hacia el centro de la base al entrar, pasillo abajo al salir
-    if (tr.phase === 'close') {
+    if (tr.go) p.moving = false
+    else if (tr.phase === 'close') {
       p.moving = true
       p.walk += dt * 10
       if (tr.kind === 'enter') {
@@ -500,7 +600,8 @@ export class Engine {
     }
     if (tr.t < TRANS_T) return
     if (tr.phase === 'close') {
-      if (tr.kind === 'enter') this.enterBase()
+      if (tr.go) tr.go()
+      else if (tr.kind === 'enter') this.enterBase()
       else this.exitBase()
       tr.phase = 'open'
       tr.t = 0
@@ -997,7 +1098,8 @@ export class Engine {
   }
 
   loadCave(i) {
-    this.cave = generateCave(CAVES[i].seed)
+    this.cave = i === 'station' ? makeStation() : generateCave(CAVES[i].seed)
+    if (i === 'station' && this.s.stationOn) this.cave.spawns = [] // reactivada: los robots se apagaron
     this.caveTiles = new Map()
     this.caveSpawned = new Set()
     this.clearFight()
@@ -1016,10 +1118,10 @@ export class Engine {
 
   exitCave() {
     const s = this.s
-    const [x, y] = this.caveXY(CAVES[s.cave])
+    const [x, y] = s.cave === 'station' ? doorXY('station') : this.caveXY(CAVES[s.cave])
     s.scene = 'moon'
     s.px = x
-    s.py = y + MOUTH_R * 1.6
+    s.py = y + (s.cave === 'station' ? 30 : MOUTH_R * 1.6)
     s.sector = zoneAt(s.px, s.py)
     this.pl.a = Math.PI / 2
     this.cave = null
@@ -1031,7 +1133,7 @@ export class Engine {
   // Pieza que espera en el suelo (jefe derrotado pero pieza sin recoger)
   partDrop() {
     const s = this.s
-    if (s.scene !== 'cave' || !this.cave) return null
+    if (s.scene !== 'cave' || !this.cave || this.cave.kind) return null
     const B = BOSSES[CAVES[s.cave].boss]
     if (!(s.bosses || []).includes(CAVES[s.cave].boss) || s.parts.includes(B.part)) return null
     const at = this.dropAt || this.cave.arena
@@ -1057,7 +1159,9 @@ export class Engine {
       d = Math.atan2(Math.sin(d), Math.cos(d))
       p.a += d * Math.min(1, dt * 9) // giro suave
       const len = Math.hypot(dx, dy)
-      const v = Math.min(360, this.vehicle().v * 0.5) * this.speedMul * dt
+      // en la estación vas a pie: algo más rápido que la nave en las cuevas, pero con cuidado
+      const v = (cv.kind ? 175 : Math.min(360, this.vehicle().v * 0.5)) * this.speedMul * dt
+      if (cv.kind) p.walk += dt * 11
       const nx = s.cx + (dx / len) * v, ny = s.cy + (dy / len) * v
       if (ok(nx, ny)) { s.cx = nx; s.cy = ny }
       else if (ok(nx, s.cy)) s.cx = nx
@@ -1081,6 +1185,10 @@ export class Engine {
       this.dropAt = null
       const pt = PARTS.find((q) => q.id === drop.id)
       this.notices.push(`¡Pieza recogida: ${pt.name}! (${s.parts.length}/${PARTS.length})`)
+    }
+    if (cv.kind) {
+      if (this.search) this.searchLocker(dt)
+      return this.stationPrompt()
     }
     // entrar en la arena del jefe
     const bi = CAVES[s.cave].boss
@@ -1365,7 +1473,7 @@ export class Engine {
     this.blasts = this.blasts.filter((b) => b.t < 1)
     this.walk(dt)
     this.updateShards(dt)
-    if (s.scene === 'moon') this.checkCaves()
+    if (s.scene === 'moon') { this.checkCaves(); if (!this.prompt) this.checkSites() }
     else if (s.scene === 'base') { this.checkLocks(); updateCrew(this.crew, dt, new Set(Object.keys(this.questMarks())), s.ix, s.iy) }
     this.updateQuests(dt)
     if (this.ePressed) {
@@ -1373,6 +1481,11 @@ export class Engine {
       if (!this.paused && this.prompt?.ok) {
         if (this.prompt.talk) this.talkTo = this.prompt.talk
         else if (this.prompt.unlock) this.buyRoom(this.prompt.unlock)
+        else if (this.prompt.site) this.enterSite()
+        else if (this.prompt.teleport) this.startTrans('site', () => this.enterBase())
+        else if (this.prompt.note != null) { this.readNote = this.prompt.note; if (!s.notes.includes(this.prompt.note)) s.notes.push(this.prompt.note) }
+        else if (this.prompt.power) this.powerStation()
+        else if (this.prompt.search != null) this.search = { i: this.prompt.search, t: 0, dur: 1.2 }
         else if (s.scene === 'moon') this.enterCave(this.prompt.cave)
         else if (s.scene === 'cave') this.exitCave()
         this.prompt = null
@@ -1578,12 +1691,13 @@ export class Engine {
         if (tx < 0 || ty < 0 || tx * TILE > cv.w || ty * TILE > cv.h) continue
         const key = tx + ',' + ty
         need.add(key)
-        if (!this.caveTiles.has(key)) this.caveTiles.set(key, renderCaveTile(cv, P, tx, ty))
+        if (!this.caveTiles.has(key)) this.caveTiles.set(key, cv.kind ? renderStationTile(cv, TILE, tx, ty) : renderCaveTile(cv, P, tx, ty))
         g.drawImage(this.caveTiles.get(key), tx * TILE + ox, ty * TILE + oy)
       }
     if (this.caveTiles.size > 16) for (const k of [...this.caveTiles.keys()]) if (!need.has(k)) this.caveTiles.delete(k)
     g.save()
     g.translate(ox, oy)
+    if (cv.kind) drawStationLive(g, cv, t, s.notes, s.stationOn, s.caveLoot, this.search)
     cv.chests.forEach((c, k) => drawChest(g, c.x, c.y, t, s.caveLoot.includes(`${s.cave}-${k}`)))
     for (const m of this.marks) {
       const k = 1 - m.t / m.total
@@ -1603,7 +1717,7 @@ export class Engine {
       g.save(); g.translate(drop.x, drop.y - 6 - Math.sin(t * 3) * 6); g.scale(1.6, 1.6); drawPart(g, drop.id, 0, 0, t); g.restore()
     }
     g.restore()
-    this.drawHero(g, t, true, true)
+    this.drawHero(g, t, !cv.kind, true)
     for (const b of this.blasts) if (b.cave) drawBlast(g, this.W / 2 + b.x - s.cx, this.H / 2 + b.y - s.cy, b.r, b.t, b.color)
     // oscuridad con un agujero de luz
     const A = cv.arena
@@ -1617,7 +1731,8 @@ export class Engine {
     const L = (this.vehicle().light || 120) * (inArena ? 1.7 : 1) * (1 + Math.sin(t * 7) * 0.015)
     d.globalCompositeOperation = 'source-over'
     d.clearRect(0, 0, this.W, this.H)
-    d.fillStyle = inArena ? 'rgba(4,5,12,0.7)' : 'rgba(4,5,12,0.86)' // muy oscuro, pero no negro del todo
+    // muy oscuro, pero no negro del todo (la estación con la luz devuelta, casi nada)
+    d.fillStyle = cv.kind && s.stationOn ? 'rgba(4,5,12,0.1)' : inArena ? 'rgba(4,5,12,0.7)' : 'rgba(4,5,12,0.86)'
     d.fillRect(0, 0, this.W, this.H)
     d.globalCompositeOperation = 'destination-out'
     const hole = d.createRadialGradient(this.W / 2, this.H / 2, L * 0.25, this.W / 2, this.H / 2, L)
@@ -1626,7 +1741,9 @@ export class Engine {
     hole.addColorStop(1, 'rgba(0,0,0,0)')
     d.fillStyle = hole
     d.beginPath(); d.arc(this.W / 2, this.H / 2, L, 0, Math.PI * 2); d.fill()
+    if (cv.lamps && !s.stationOn) lampHoles(d, cv, t, ox, oy, this.W, this.H)
     g.drawImage(this.dark, 0, 0)
+    if (cv.lamps) lampGlow(g, cv, t, ox, oy, this.W, this.H)
     const glow = g.createRadialGradient(this.W / 2, this.H / 2, 0, this.W / 2, this.H / 2, L)
     glow.addColorStop(0, 'rgba(254,240,138,0.10)')
     glow.addColorStop(1, 'rgba(254,240,138,0)')
@@ -1764,6 +1881,14 @@ export class Engine {
       drawPlayer(g, cx, cy, p.a, p.walk, false, null, this.s.bucket / this.capacity(), p.moving, t, look)
       return
     }
+    // en la estación vas a pie y solo llevas el arma, con las dos manos
+    if (inCave && !onVehicle) {
+      const gun = weapon(this.s.lv.gun)
+      const gx = cx + Math.cos(p.a) * 17, gy = cy + Math.sin(p.a) * 17
+      drawPlayer(g, cx, cy, p.a, p.walk, false, gun.dmg > 0 ? { x: gx, y: gy } : null, this.s.bucket / this.capacity(), p.moving, t, look)
+      if (gun.dmg > 0) drawWeapon(g, gun.id, gx, gy, p.a, 1)
+      return
+    }
     if (onVehicle) drawVehicle(g, veh.id, cx, cy, p.a, t, !inCave) // en la cueva no se barre: sin cepillo
     let tx, ty
     if (onVehicle && this.tip && !inCave) [tx, ty] = this.toScreen(this.tip.x, this.tip.y)
@@ -1857,6 +1982,11 @@ export class Engine {
     // base
     const [bx, by] = this.toScreen(BASE.x, BASE.y)
     if (this.onScreen(bx, by, BASE.r * 3)) drawBase(g, bx, by, BASE.r, t, this.inBase)
+    // estación abandonada
+    {
+      const [sx, sy] = this.toScreen(...siteXY('station'))
+      if (this.onScreen(sx, sy, 300)) drawStation(g, sx, sy, t, !!this.s.stationOn)
+    }
     // regalo
     if (this.event) {
       const [ex, ey] = this.toScreen(zoneX(this.event.zone) + this.event.x, zoneY(this.event.zone) + this.event.y)

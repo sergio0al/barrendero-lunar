@@ -24,6 +24,10 @@ export const ENEMIES = {
   spitter: { name: 'Escupidor', hp: 2, dmg: 10, hitCd: 0.8, v: 120, r: 13, coins: 16, ranged: true },
   // corre hacia ti y explota: dispárale antes de que llegue
   bomber: { name: 'Chispa', hp: 1, dmg: 0, hitCd: 9, v: 270, r: 11, coins: 12, bomb: true },
+  // robots averiados de la estación abandonada
+  scrapbot: { name: 'Robot averiado', hp: 2, dmg: 18, hitCd: 0.7, v: 150, r: 13, coins: 14 },
+  loader: { name: 'Robot de carga', hp: 9, dmg: 36, hitCd: 1.1, v: 62, r: 24, coins: 70 },
+  sentry: { name: 'Centinela', hp: 4, dmg: 12, hitCd: 0.9, v: 55, r: 16, coins: 30, ranged: true },
 }
 
 // Crea un enemigo del tipo dado (más vida en lunas avanzadas)
@@ -69,6 +73,47 @@ export function drawWeapon(g, id, x, y, a, k = 1) {
 
 // --- dibujos de los enemigos (vista desde arriba, mirando hacia +x) ---
 const designs = {
+  // robot de mantenimiento con ruedas y pinzas; el ojo parpadea en rojo
+  scrapbot(g, r, t, hit) {
+    g.fillStyle = '#1f2937'
+    for (const s of [-1, 1]) { g.beginPath(); g.roundRect(-r * 0.9, s * r * 0.75 - 4, r * 1.6, 8, 3); g.fill() } // orugas
+    g.fillStyle = hit ? '#fecaca' : '#94a3b8'
+    g.beginPath(); g.roundRect(-r * 0.8, -r * 0.7, r * 1.5, r * 1.4, 4); g.fill()
+    g.strokeStyle = '#0f172a'; g.lineWidth = 2; g.stroke()
+    g.fillStyle = '#f59e0b'; g.fillRect(-r * 0.6, -r * 0.5, 4, r) // franja amarilla
+    // pinzas
+    const open = 3 + Math.sin(t * 10) * 2
+    g.strokeStyle = '#475569'; g.lineWidth = 3; g.lineCap = 'round'
+    for (const s of [-1, 1]) { g.beginPath(); g.moveTo(r * 0.6, s * 4); g.lineTo(r * 1.25, s * (4 + open)); g.stroke() }
+    g.lineCap = 'butt'
+    g.fillStyle = Math.sin(t * 9) > -0.2 ? '#ef4444' : '#7f1d1d'
+    g.beginPath(); g.arc(r * 0.35, 0, 3.2, 0, Math.PI * 2); g.fill()
+  },
+  // robot de carga: grande, lento y duro, con horquillas delante
+  loader(g, r, t, hit) {
+    g.fillStyle = '#1f2937'
+    for (const s of [-1, 1]) { g.beginPath(); g.roundRect(-r, s * r * 0.8 - 6, r * 1.8, 12, 4); g.fill() }
+    g.fillStyle = hit ? '#fecaca' : '#eab308'
+    g.beginPath(); g.roundRect(-r * 0.85, -r * 0.75, r * 1.6, r * 1.5, 6); g.fill()
+    g.strokeStyle = '#0f172a'; g.lineWidth = 2.5; g.stroke()
+    g.fillStyle = '#111827'
+    for (let k = 0; k < 3; k++) g.fillRect(-r * 0.6 + k * 9, -r * 0.6, 5, r * 1.2) // rejilla
+    g.fillStyle = '#475569'
+    for (const s of [-1, 1]) g.fillRect(r * 0.75, s * r * 0.4 - 3, r * 0.7, 6) // horquillas
+    g.fillStyle = Math.sin(t * 6) > 0 ? '#ef4444' : '#7f1d1d'
+    g.beginPath(); g.arc(r * 0.45, 0, 5, 0, Math.PI * 2); g.fill()
+  },
+  // torreta lenta que dispara desde lejos
+  sentry(g, r, t, hit) {
+    g.fillStyle = '#334155'
+    for (let k = 0; k < 3; k++) { const a = (k / 3) * Math.PI * 2 + Math.PI; g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.cos(a - 0.2) * r * 1.2, Math.sin(a - 0.2) * r * 1.2); g.lineTo(Math.cos(a + 0.2) * r * 1.2, Math.sin(a + 0.2) * r * 1.2); g.fill() }
+    g.fillStyle = hit ? '#fecaca' : '#cbd5e1'
+    g.beginPath(); g.arc(0, 0, r * 0.8, 0, Math.PI * 2); g.fill()
+    g.strokeStyle = '#0f172a'; g.lineWidth = 2; g.stroke()
+    g.fillStyle = '#1e293b'; g.fillRect(r * 0.3, -3.5, r * 0.95, 7) // cañón
+    g.fillStyle = Math.sin(t * 5) > 0 ? '#f43f5e' : '#881337'
+    g.beginPath(); g.arc(0, 0, r * 0.32, 0, Math.PI * 2); g.fill()
+  },
   // pequeño y rápido: bichito verde de tres ojos
   runner(g, r, t, hit) {
     g.strokeStyle = '#166534'; g.lineWidth = 2; g.lineCap = 'round'

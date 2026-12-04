@@ -1,5 +1,6 @@
 import { BIG, DONE_AT, MAP_W, START_ZONE, SUB, ZH, ZONES, ZW, bigZone } from '../game/map'
 import { CAVES } from '../game/cave'
+import { SITES } from '../game/cave'
 import { panel } from './Hud'
 import { moon } from '../game/moons'
 
@@ -30,6 +31,12 @@ const icons = {
       <rect x="7" y="1" width="2" height="4" fill="#0f172a" />
       <rect x="5" y="8" width="2" height="2" fill="#0f172a" />
       <rect x="9" y="8" width="2" height="2" fill="#0f172a" />
+    </svg>
+  ),
+  station: (on) => (
+    <svg viewBox="0 0 16 16" className={`size-4 ${on ? '' : 'animate-pulse'}`}>
+      <path d="M5 1 H11 L15 5 V11 L11 15 H5 L1 11 V5 Z" fill={on ? '#5eead4' : '#475569'} stroke="#0f172a" strokeWidth="1.4" />
+      <circle cx="8" cy="8" r="2.4" fill={on ? '#0f172a' : '#ef4444'} />
     </svg>
   ),
   gift: (
@@ -97,6 +104,7 @@ export default function Minimap({ snap }) {
           ))}
         </div>
         {[...bots].map((z) => mark('b' + z, pos(z, 0.78, 0.25), icons.robot, 'Aquí trabaja un robot'))}
+        {mark('st', pos(SITES.station.zone, SITES.station.fx, SITES.station.fy), icons.station(!!snap.stationOn), snap.stationOn ? 'Estación (reactivada)' : 'Estación abandonada')}
         {snap.event && mark('ev', pos(snap.event.zone), icons.gift, '¡Regalo!')}
         {CAVES.map((c, i) => {
           const found = (snap.caves ?? []).includes(i)

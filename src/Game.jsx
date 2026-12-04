@@ -28,6 +28,7 @@ import { CAVES } from './game/cave'
 import { setWorldSeed } from './game/boulders'
 import { LOCKABLE } from './game/interior'
 import { SPAWN } from './game/engine'
+import StationNote from './components/StationNote'
 import Pause from './components/Pause'
 import { mapKeyOf, saveKeyOf } from './saves'
 
@@ -79,6 +80,7 @@ export default function Game({ slot, onExit }) {
   const [shop, setShop] = useState(null)
   const shopRef = useRef(null)
   const [talk, setTalk] = useState(null) // astronauta con el que hablas
+  const [note, setNote] = useState(null) // nota de la estación abandonada que estás leyendo
   const tutCtx = useRef({}) // datos del paso del tutorial (desde dónde empezaste a andar…)
   const [toast, setToast] = useState(null)
 
@@ -99,6 +101,7 @@ export default function Game({ slot, onExit }) {
       ach: [...(store.current.ach ?? [])],
       suits: [...(store.current.suits ?? ['white'])],
       bosses: [...(store.current.bosses ?? [])],
+      notes: [...(store.current.notes ?? [])],
       stats: { ...(store.current.stats ?? {}) },
     })
   }
@@ -127,6 +130,12 @@ export default function Game({ slot, onExit }) {
         const name = e.talkTo
         e.talkTo = null
         if (shopRef.current === null) { setTalk(name); setShop('quest') }
+      }
+      // estación abandonada: has leído un terminal
+      if (e?.readNote != null) {
+        const id = e.readNote
+        e.readNote = null
+        if (shopRef.current === null) { setNote(id); setShop('note') }
       }
       // al pisar la plataforma de una sala de la base se abre su tienda
       if (e?.padEntered) {
@@ -416,6 +425,7 @@ export default function Game({ slot, onExit }) {
       {shop === 'tools' && <ToolShop snap={snap} onBuy={buy} onClose={close} />}
       {shop === 'weapons' && <Armory snap={snap} onBuy={buyWeapon} onClose={close} />}
       {shop === 'quest' && <QuestDialog snap={snap} npc={talk} onAccept={acceptQuest} onDecline={declineQuest} onClaim={claimQuest} onAbandon={abandonQuest} onClose={close} />}
+      {shop === 'note' && <StationNote snap={snap} note={note} onClose={close} />}
       {shop === 'suits' && <Wardrobe snap={snap} onBuy={buySuit} onWear={wearSuit} onClose={close} />}
       {shop === 'super' && <SuperShip snap={snap} onBuild={buildSuper} onClose={close} />}
       {shop === 'achievements' && <Achievements snap={snap} onClose={close} />}
