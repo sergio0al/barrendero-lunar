@@ -5,7 +5,9 @@
 //   manda al anfitrión dónde está y si dispara, y el anfitrión barre, pica y dispara por él.
 // - Cada invitado trae su "ficha" (dinero, bidón, vida, mejoras, traje) de su propia partida: lo que gana
 //   es suyo. El anfitrión la lleva mientras juega (mate.p) y se la devuelve en cada foto para que la guarde.
-import { Engine, SPAWN } from './engine'
+import { Engine, FIGHT, SPAWN } from './engine'
+import { CAVES, MOUTH_R, caveWalk } from './cave'
+import { doorXY } from './sites'
 import { ENTRY, padAt } from './interior'
 import { hostRoom, joinRoom } from './net'
 import { freeId, makeMate, nearestAim, playerSuit } from './coop'
@@ -41,6 +43,9 @@ const off = (p, tip) => (tip ? [wrapD(tip.x - p.x, WORLD_W), wrapD(tip.y - p.y, 
 // Cómo se ve un jugador: dónde está, hacia dónde mira, su equipo, su traje y dónde lleva la herramienta
 const pose = (id, p, extra) => ({ id, x: p.x, y: p.y, a: p.a, walk: p.walk, moving: p.moving, aimA: p.aimA, ...extra })
 const look = (lv) => ({ size: lv.size, gun: lv.gun || 0, veh: lv.veh || 0 })
+const NOFIGHT = { enemies: [], bullets: [], orbs: [], blasts: [], floats: [], boss: null, rings: [], marks: [], bossDeath: null, dropAt: null }
+// de 'cave:3' / 'cave:station' a la cueva (3 / 'station')
+const caveId = (loc) => { const v = loc.slice(5); return v === 'station' ? v : Number(v) }
 
 // Junta rectángulos que se solapan (o casi) para mandar menos trozos
 function mergeRects(list) {
@@ -68,6 +73,7 @@ export class HostLink {
     this.stateT = 0
     this.seq = 0
     this.moon = eng.s.moon
+    this.caves = new Map() // 'cave:<id>' → cueva con invitados en la que no estás tú (FIGHT)
     eng.net = this
     eng.dustRects = new Map()
     eng.dustClears = new Set()
@@ -151,6 +157,83 @@ export class HostLink {
     e.dustClears = null
   }
 
+  // ---- cuevas: cada uno entra por su cuenta; los que están en la misma ven lo mismo ----
+  // Tú entras en una cueva: si hay invitados dentro, te llevas la suya (con sus enemigos y su jefe)
+  takeCave(id) {
+    const inst = this.caves.get('cave:' + id)
+    this.caves.delete('cave:' + id)
+    return inst
+  }
+
+  // Tú sales de una cueva: si se quedan invitados dentro, la cueva sigue tal cual
+  keepCave(id) {
+    const e = this.eng
+    if (!e.mates.some((m) => m.p && m.loc === 'cave:' + id)) return
+    const inst = { id }
+    for (const k of FIGHT) inst[k] = e[k]
+    inst.blasts = e.blasts.filter((b) => b.cave)
+    inst.floats = e.floats.filter((f) => f.cave)
+    this.caves.set('cave:' + id, inst)
+  }
+
+  // Mueve las cuevas en las que hay invitados y no estás tú
+  tickCaves(dt) {
+    const e = this.eng, s = e.s
+    if (e.final) return
+    const mine = s.scene === 'cave' ? 'cave:' + s.cave : null
+    const want = new Set()
+    for (const m of e.mates) if (m.p && m.input && m.loc?.startsWith('cave:') && m.loc !== mine) want.add(m.loc)
+    for (const key of this.caves.keys()) if (!want.has(key)) this.caves.delete(key) // se han ido todos
+    for (const key of want) {
+      let inst = this.caves.get(key)
+      if (!inst) { inst = e.newCave(caveId(key)); this.caves.set(key, inst) }
+      this.runCave(inst, dt)
+    }
+  }
+
+  // Se cambian un momento las cosas de tu escena por las de esa cueva, se mueven y se devuelven
+  runCave(inst, dt) {
+    const e = this.eng, s = e.s
+    const saved = {}
+    for (const k of FIGHT) { saved[k] = e[k]; e[k] = inst[k] }
+    const scene = s.scene, cave = s.cave
+    s.scene = 'cave'
+    s.cave = inst.id
+    e.ghost = true
+    try {
+      e.updateBossDeath(dt)
+      e.updateCombat(dt)
+      e.caveMateChecks()
+      for (const b of e.blasts) b.t += dt * 2.5
+      e.blasts = e.blasts.filter((b) => b.t < 1)
+      for (const f of e.floats) f.t += dt
+      e.floats = e.floats.filter((f) => f.t < (f.life ?? 1.4))
+    } finally {
+      for (const k of FIGHT) { inst[k] = e[k]; e[k] = saved[k] }
+      s.scene = scene
+      s.cave = cave
+      e.ghost = false
+    }
+  }
+
+  // Lo que se ve de una pelea (la de la Luna o la de una cueva), para mandarlo
+  fightOf(f, cave) {
+    for (const en of f.enemies) en.nid ??= ++this.seq
+    const here = (o) => !!o.cave === cave
+    return {
+      enemies: plain(f.enemies),
+      bullets: f.bullets.map((b) => [b.x, b.y, b.a, b.speed, b.color, b.life]),
+      orbs: f.orbs.map((o) => ({ x: o.x, y: o.y, vx: o.vx, vy: o.vy, r: o.r, color: o.color, fin: !!o.fin, life: o.life })),
+      blasts: f.blasts.filter(here).map((b) => ({ ...b })),
+      floats: f.floats.filter(here).map((x) => ({ ...x })),
+      boss: cave && f.boss ? plain(f.boss) : null,
+      rings: cave ? f.rings.map((w) => ({ x: w.x, y: w.y, r: w.r, color: w.color })) : [],
+      marks: cave ? f.marks.map((m) => ({ x: m.x, y: m.y, r: m.r, t: m.t, total: m.total, color: m.color })) : [],
+      bossDeath: cave && f.bossDeath ? plain(f.bossDeath) : null,
+      dropAt: cave ? f.dropAt : null,
+    }
+  }
+
   // La partida, sin lo que es de cada jugador
   state() {
     const s = plain(this.eng.s)
@@ -199,11 +282,21 @@ export class HostLink {
     const rects = this.packDust()
     const clears = [...e.dustClears]
     e.dustClears.clear()
-    for (const en of e.enemies) en.nid ??= ++this.seq
     // dónde está cada uno (loc) y en qué coordenadas: las de la Luna o las del interior en el que esté
-    const inBase = s.scene === 'base'
-    const me = { x: inBase ? s.ix : s.px, y: inBase ? s.iy : s.py, a: e.pl.a, walk: e.pl.walk, moving: e.pl.moving, aimA: e.aimA }
-    const hostLoc = e.trans ? 'trans' : inBase ? 'base' : s.scene === 'cave' ? 'cave' : 'moon'
+    const hostLoc = e.loc()
+    const [mx, my] = s.scene === 'base' ? [s.ix, s.iy] : s.scene === 'cave' ? [s.cx, s.cy] : [s.px, s.py]
+    const me = { x: mx, y: my, a: e.pl.a, walk: e.pl.walk, moving: e.pl.moving, aimA: e.aimA }
+    // la pelea que ve cada uno: la de la Luna si estáis los dos fuera, la de su cueva si está en una
+    const fights = new Map()
+    const fightFor = (loc) => {
+      if (!fights.has(loc)) {
+        let f = null
+        if (loc === 'moon' && hostLoc === 'moon') f = this.fightOf(e, false)
+        else if (loc?.startsWith('cave:')) { const src = hostLoc === loc ? e : this.caves.get(loc); if (src) f = this.fightOf(src, true) }
+        fights.set(loc, f)
+      }
+      return fights.get(loc)
+    }
     const players = [pose(1, me, { loc: hostLoc, suit: s.suit, lv: look(s.lv), tipOff: hostLoc === 'moon' ? off(me, e.tip) : null, fill: s.bucket / e.capacity() })]
     for (const m of e.mates) {
       if (m.p) {
@@ -217,14 +310,9 @@ export class HostLink {
       wait: this.waitReason(),
       hp: s.hp, bucket: s.bucket, coins: s.coins, total: s.total,
       buffs: { ...e.buffs },
-      enemies: plain(e.enemies),
-      bullets: e.bullets.map((b) => [b.x, b.y, b.a, b.speed, b.color, b.life]),
-      orbs: e.orbs.map((o) => ({ x: o.x, y: o.y, vx: o.vx, vy: o.vy, r: o.r, color: o.color, fin: !!o.fin, life: o.life })),
       crystals: e.crystals.map((c) => ({ x: c.x, y: c.y })),
       robots: e.robots.map((rb) => ({ bay: rb.bay, zone: rb.zone, x: rb.x, y: rb.y, a: rb.a })),
       event: e.event ? { ...e.event } : null,
-      blasts: e.blasts.filter((b) => !b.cave).map((b) => ({ ...b })),
-      floats: e.floats.filter((f) => !f.cave).map((f) => ({ ...f })),
     }
     for (const g of this.guests.values()) {
       const m = g.mate
@@ -248,6 +336,7 @@ export class HostLink {
       const msg = {
         ...common,
         players: players.filter((p) => p.id !== g.id),
+        fight: fightFor(m.loc),
         dust: rects.filter((r) => g.sent.has(r.i) && !fresh.has(r.i)),
         clears: clears.filter((i) => g.sent.has(i) && !fresh.has(i)),
         zones,
@@ -336,6 +425,8 @@ export class GuestEngine extends Engine {
     // te han derrotado: vuelves a la puerta de la base
     if (you.deaths !== this.deaths) {
       this.deaths = you.deaths
+      if (s.scene === 'cave') { s.scene = 'moon'; this.cave = null; this.caveTiles = null; this.clearFight() }
+      this.trans = null
       s.px = SPAWN.x
       s.py = SPAWN.y
       this.tip = this.brush = null
@@ -355,22 +446,29 @@ export class GuestEngine extends Engine {
     for (const id of this.mateMap.keys()) if (!seen.has(id)) this.mateMap.delete(id)
     if (!seen.has(1)) this.host = null
     this.mates = [...this.mateMap.values()]
-    // enemigos: se mueven suavemente hacia donde dice el anfitrión
+    // la pelea de donde estás (Luna o cueva): los enemigos y el jefe se mueven suavemente hacia donde dice el anfitrión
+    const f = d.fight ?? NOFIGHT
     const live = new Map()
-    for (const en of d.enemies) {
+    for (const en of f.enemies) {
       const old = this.enemyMap.get(en.nid)
       const x = old ? old.x : en.x, y = old ? old.y : en.y
       live.set(en.nid, Object.assign(old || {}, en, { x, y, tx: en.x, ty: en.y }))
     }
     this.enemyMap = live
     this.enemies = [...live.values()]
-    this.bullets = d.bullets.map(([x, y, a, speed, color, life]) => ({ x, y, a, speed, color, life }))
-    this.orbs = d.orbs
+    this.bullets = f.bullets.map(([x, y, a, speed, color, life]) => ({ x, y, a, speed, color, life }))
+    this.orbs = f.orbs
+    this.blasts = f.blasts
+    this.floats = f.floats
+    this.rings = f.rings
+    this.marks = f.marks
+    this.bossDeath = f.bossDeath
+    this.dropAt = f.dropAt
+    const old = this.boss
+    this.boss = f.boss ? Object.assign(f.boss, { tx: f.boss.x, ty: f.boss.y }, old ? { x: old.x, y: old.y } : {}) : null
     this.crystals = d.crystals
     this.robots = d.robots
     this.event = d.event
-    this.blasts = d.blasts
-    this.floats = d.floats
     // polvo
     for (const z of d.zones) {
       const zz = this.zone(z.i)
@@ -395,28 +493,35 @@ export class GuestEngine extends Engine {
   }
 
   // ---- bucle del invitado ----
-  // Dónde estás tú: 'moon', 'base' o 'trans' (entrando/saliendo)
-  loc() {
-    return this.trans ? 'trans' : this.s.scene === 'base' ? 'base' : 'moon'
-  }
-
   update(dt) {
     const s = this.s
     if (this.trans) this.walkTrans(dt) // entrando o saliendo de la base (llama a enterBase / exitBase)
     else if (s.scene === 'base') this.walkBase(dt)
-    else if (!this.wait && this.host) this.guestWalk(dt)
+    else if (this.wait) this.pl.moving = false
+    else if (s.scene === 'cave') this.guestCave(dt)
+    else if (this.host) this.guestWalk(dt)
     else this.pl.moving = false
+    // E: entrar en una cueva o en la estación, o salir
+    if (this.ePressed && !this.paused && !this.trans && this.prompt?.ok) {
+      const pr = this.prompt
+      if (pr.cave != null) this.startTrans('site', () => this.enterCave(pr.cave))
+      else if (pr.site) this.startTrans('site', () => { this.enterCave('station'); s.cy = this.cave.start.y; this.pl.a = -Math.PI / 2 })
+      else if (pr.exit) this.startTrans('site', () => this.exitCave())
+      this.prompt = null
+    }
+    if (this.trans || s.scene === 'base') this.prompt = null
     if (!this.pl.moving || this.trans) this.staminaMul(dt, false)
     // apuntar: con el ratón o al enemigo más cercano (como el jugador 1)
     if (this.firing && this.aim) this.aimA = Math.atan2(this.aim[1] - this.H / 2, this.aim[0] - this.W / 2)
-    else this.aimA = nearestAim(this, { x: s.px, y: s.py }) ?? this.pl.a
+    else this.aimA = nearestAim(this, s.scene === 'cave' ? { x: s.cx, y: s.cy } : { x: s.px, y: s.py }) ?? this.pl.a
     this.sendT -= dt
     if (this.sendT <= 0) {
       this.sendT = INPUT_EVERY
       const fire = !this.paused && !this.wait && (this.firing || this.keys.has('fire'))
       const pt = (q) => (q ? { x: q.x, y: q.y } : null)
-      const loc = this.loc(), inBase = loc === 'base'
-      this.link.send({ t: 'in', loc, x: inBase ? s.ix : s.px, y: inBase ? s.iy : s.py, a: this.pl.a, walk: this.pl.walk, moving: this.pl.moving, fire: fire && loc === 'moon', aimA: this.aimA, tip: loc === 'moon' ? pt(this.tip) : null, brush: loc === 'moon' ? pt(this.brush) : null })
+      const loc = this.loc(), inCave = loc.startsWith('cave:')
+      const [x, y] = loc === 'base' ? [s.ix, s.iy] : inCave ? [s.cx, s.cy] : [s.px, s.py]
+      this.link.send({ t: 'in', loc, x, y, a: this.pl.a, walk: this.pl.walk, moving: this.pl.moving, fire: fire && (loc === 'moon' || inCave), aimA: this.aimA, tip: loc === 'moon' ? pt(this.tip) : null, brush: loc === 'moon' ? pt(this.brush) : null })
     }
     // lo de los demás se mueve suave entre foto y foto; solo se ven los que están en el mismo sitio que tú
     const here = this.loc()
@@ -426,6 +531,7 @@ export class GuestEngine extends Engine {
       if (m.loc === 'base') { m.ix = m.x; m.iy = m.y }
     }
     for (const en of this.enemies) chase(en, dt)
+    if (this.boss?.tx != null) chase(this.boss, dt)
     for (const b of this.bullets) { b.x = mod(b.x + Math.cos(b.a) * b.speed * dt, WORLD_W); b.y = mod(b.y + Math.sin(b.a) * b.speed * dt, WORLD_H) }
     for (const o of this.orbs) { o.x = mod(o.x + o.vx * dt, WORLD_W); o.y = mod(o.y + o.vy * dt, WORLD_H) }
     for (const b of this.blasts) b.t += dt * 2.5
@@ -485,6 +591,44 @@ export class GuestEngine extends Engine {
     this.sweepPlayer() // barre en tu pantalla al momento; lo de verdad lo hace el anfitrión
     // ¿has entrado en la base? (cada uno entra por su cuenta)
     if (Math.hypot(wrapD(s.px - BASE.x, WORLD_W), wrapD(s.py - BASE.y, WORLD_H)) < BASE.r * 0.8) this.startTrans('enter')
+    this.prompt = this.moonPrompt()
+  }
+
+  // Bocas de cueva (las que ya se han descubierto en esta Luna) y puerta de la estación
+  moonPrompt() {
+    const s = this.s
+    for (const [i, c] of CAVES.entries()) {
+      if (!s.caves.includes(i)) continue
+      const [x, y] = this.caveXY(c)
+      if (this.dist(x, y) < MOUTH_R) return this.vehicle().light ? { text: 'Pulsa E para entrar en la cueva', ok: true, cave: i } : { text: 'Está oscuro: necesitas una nave con luz (Aerodeslizador o mejor)', ok: false }
+    }
+    const [sx, sy] = doorXY('station')
+    if (this.dist(sx, sy) < 60) return { text: 'Pulsa E para entrar en la estación abandonada', ok: true, site: true }
+    return null
+  }
+
+  // Dentro de una cueva o de la estación: andas tú; los enemigos, el jefe, los cofres y la pieza los lleva el anfitrión
+  guestCave(dt) {
+    const s = this.s, cv = this.cave, p = this.pl, A = cv.arena
+    if (!caveWalk(cv, s.cx, s.cy)) { s.cx = cv.start.x; s.cy = cv.start.y + 40 }
+    const locked = this.boss && Math.hypot(s.cx - A.x, s.cy - A.y) < A.r - 18
+    const ok = (x, y) => caveWalk(cv, x, y) && (!locked || Math.hypot(x - A.x, y - A.y) < A.r - 18)
+    const [dx, dy] = this.moveDir()
+    p.moving = !this.paused && !!(dx || dy)
+    if (p.moving) {
+      let d = Math.atan2(dy, dx) - p.a
+      d = Math.atan2(Math.sin(d), Math.cos(d))
+      p.a += d * Math.min(1, dt * 9)
+      const len = Math.hypot(dx, dy)
+      const v = 175 * this.speedMul * this.staminaMul(dt, true) * dt
+      p.walk += dt * 11
+      const nx = s.cx + (dx / len) * v, ny = s.cy + (dy / len) * v
+      if (ok(nx, ny)) { s.cx = nx; s.cy = ny }
+      else if (ok(nx, s.cy)) s.cx = nx
+      else if (ok(s.cx, ny)) s.cy = ny
+    }
+    const near = Math.hypot(s.cx - cv.start.x, s.cy - cv.start.y) < (cv.kind ? 70 : 80)
+    this.prompt = near ? { text: cv.kind ? 'Pulsa E para salir de la estación' : 'Pulsa E para salir de la cueva', ok: true, exit: true } : null
   }
 
   // En la partida de otro no se cobran robots con el ratón: solo se dispara

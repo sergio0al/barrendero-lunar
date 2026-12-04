@@ -79,6 +79,11 @@ function updateRemote(eng, m, dt) {
   const inp = m.input
   m.loc = inp?.loc ?? 'moon'
   if (m.loc === 'base') { m.ix = inp.x; m.iy = inp.y; m.a = inp.a; m.walk = inp.walk; m.moving = inp.moving; m.fill = m.p.bucket / eng.capacity(m.p) }
+  // en una cueva: x, y son las de la cueva (los disparos y los golpes los lleva la cueva, ver updateCombat)
+  if (inp && m.loc.startsWith('cave:')) {
+    Object.assign(m, { hidden: true, x: inp.x, y: inp.y, a: inp.a, walk: inp.walk, moving: inp.moving, aimA: inp.aimA, tip: null, brush: null, fill: m.p.bucket / eng.capacity(m.p) })
+    return
+  }
   if (eng.final || !inp || m.loc !== 'moon') { m.hidden = true; if (m.loc !== 'base') m.moving = false; m.tip = m.brush = null; return }
   if (m.hidden) { m.hidden = false; m.tip = null }
   m.x = inp.x; m.y = inp.y; m.a = inp.a; m.walk = inp.walk; m.moving = inp.moving; m.aimA = inp.aimA
@@ -128,7 +133,7 @@ function sweepMate(eng, m) {
 // Ángulo hacia el enemigo más cercano (a menos de 700 px), o null
 export function nearestAim(eng, p) {
   let target = null, best = 700
-  for (const e of eng.enemies) {
+  for (const e of eng.boss ? [...eng.enemies, eng.boss] : eng.enemies) {
     const ex = wrapD(e.x - p.x, WORLD_W), ey = wrapD(e.y - p.y, WORLD_H)
     const d = Math.hypot(ex, ey)
     if (d < best) { best = d; target = Math.atan2(ey, ex) }
@@ -137,7 +142,7 @@ export function nearestAim(eng, p) {
 }
 
 // Dispara hacia m.aimA con su arma (la de la partida si es local); las monedas de lo que derribe son para él
-function fireMate(eng, m, dt, want) {
+export function fireMate(eng, m, dt, want) {
   const p = m.p ?? eng.s
   const gun = weapon(p.lv.gun)
   m.fireCd -= dt

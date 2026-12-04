@@ -17,7 +17,7 @@ import { suitById } from './suits'
 import { drawCrew, drawStray, makeCrew, updateCrew } from './crew'
 import { LOST_EVERY, LOST_LEAVE, LOST_TALK, VISITORS, hasSkill, visitorById } from './visitors'
 import { FIRST_QUEST, QUEST_GAP, makeQuest, questDone } from './quests'
-import { freeId, makeMate, mateTip, moonPlayers, playerSuit, updateMate } from './coop'
+import { fireMate, freeId, makeMate, mateTip, moonPlayers, playerSuit, updateMate } from './coop'
 
 // Críticos: cada impacto tiene esta probabilidad de hacer CRIT_MULT veces el daño
 const CRIT_CHANCE = 0.15
@@ -53,6 +53,10 @@ function plate(g, x, y, w, h, fill, stroke) {
 
 // Punto de aparición: justo fuera de la puerta de la base
 // (se lee de BASE cada vez: la base cambia de sitio con el tamaño del mapa)
+// Lo que hay en una cueva mientras se juega en ella (online: el anfitrión lleva a la vez las cuevas
+// en las que hay invitados, y se las cambia por las suyas un momento para moverlas; ver online.js)
+export const FIGHT = ['cave', 'caveSpawned', 'enemies', 'bullets', 'orbs', 'rings', 'marks', 'boss', 'bossDeath', 'dropAt', 'blasts', 'floats']
+
 export const SPAWN = { get x() { return BASE.x }, get y() { return BASE.y + BASE.r * 1.9 } }
 
 export class Engine {
@@ -939,6 +943,12 @@ export class Engine {
   }
 
   // ---------- combate (en la Luna y en las cuevas) ----------
+  // Dónde estás: 'moon', 'base', 'cave:<cueva>' (cueva o estación) o 'trans' (entrando/saliendo)
+  loc() {
+    const s = this.s
+    return this.trans ? 'trans' : s.scene === 'base' ? 'base' : s.scene === 'cave' ? 'cave:' + s.cave : 'moon'
+  }
+
   dist(x, y) {
     return Math.hypot(wrapD(x - this.s.px, WORLD_W), wrapD(y - this.s.py, WORLD_H))
   }
@@ -1048,17 +1058,58 @@ export class Engine {
     this.marks = []
     s.bosses = [...(s.bosses || []), b.i]
     this.dropAt = { x: b.x, y: b.y } // la pieza cae donde muere el jefe: hay que ir a cogerla
-    const coins = Math.round(400 * this.price() * (1 + s.moon))
-    s.coins += coins
-    this.stat('bossKills')
-    this.floats.push({ cave: true, x: b.x, y: b.y - 40, t: 0, text: `+${coins}` })
-    this.notices.push(`¡Has derrotado a ${B.name}! Ha soltado una pieza de la nave: ¡recógela!`)
+    // cobra cada uno de los que están en la cueva (online: también los invitados, con su ficha)
+    let shown = 0
+    for (const pl of this.cavePlayers()) {
+      const p = pl.p ?? s
+      const coins = Math.round(400 * this.price(p) * (1 + s.moon))
+      p.coins += coins
+      shown ||= coins
+    }
+    if (!this.ghost) this.stat('bossKills')
+    this.floats.push({ cave: true, x: b.x, y: b.y - 40, t: 0, text: `+${shown}` })
+    this.caveNotice(`¡${B.name} derrotado! Ha soltado una pieza de la nave: ¡recógela!`, true)
   }
 
+  // Jugadores en la cueva en la que se está jugando: tú (si estás) y los invitados que hay dentro
+  cavePlayers() {
+    const s = this.s, here = 'cave:' + s.cave
+    const out = this.ghost ? [] : [{ id: 1, x: s.cx, y: s.cy }]
+    for (const m of this.mates) if (m.p && m.loc === here) out.push(m)
+    return out
+  }
+
+  // Aviso para todos los de la cueva (all: también para ti aunque no estés dentro: cosas de tu Luna)
+  caveNotice(text, all = false) {
+    if (!this.ghost || all) this.notices.push(text)
+    const here = 'cave:' + this.s.cave
+    for (const m of this.mates) if (m.p && m.loc === here) this.tell(m.p, text)
+  }
+
+  // Invitados online: su vida se recupera sola; si se queda a 0, pierden su bidón y vuelven a la base
+  updateMatesHp(dt) {
+    for (const m of this.mates) {
+      const p = m.p
+      if (!p) continue
+      m.regenWait = (m.regenWait ?? 0) - dt
+      if (m.regenWait <= 0) p.hp = Math.min(MAX_HP, p.hp + 4 * dt * (hasSkill(this.s, 'heal') ? 2 : 1))
+      if (p.hp <= 0) {
+        p.hp = MAX_HP
+        p.bucket = 0
+        m.deaths = (m.deaths ?? 0) + 1
+        this.tell(p, '¡Te han derrotado! Pierdes el polvo del bidón y vuelves a la base')
+      }
+    }
+  }
+
+  // ghost (this.ghost): una cueva con invitados en la que no estás tú (online); solo se mueve lo de ellos
   updateCombat(dt) {
     const s = this.s
     const sp = this.space()
     const gun = weapon(s.lv.gun)
+    const ghost = this.ghost
+    // enemigos: van a por el jugador más cercano (cada uno tiene su vida)
+    const players = s.scene === 'moon' ? moonPlayers(this) : this.cavePlayers()
     // aparecen enemigos: en la Luna al azar, en la cueva los que hay colocados al acercarte
     if (this.final) {
       // durante el jefe final solo hay los enemigos que llama él
@@ -1072,13 +1123,11 @@ export class Engine {
     } else {
       this.cave.spawns.forEach((p, k) => {
         // durante la pelea con el jefe no entran enemigos de fuera (solo los que llama él)
-        if (this.boss || this.caveSpawned.has(k) || Math.hypot(p.x - sp.px, p.y - sp.py) > 650) return
+        if (this.boss || this.caveSpawned.has(k) || !players.some((q) => Math.hypot(p.x - q.x, p.y - q.y) <= 650)) return
         this.caveSpawned.add(k)
         this.enemies.push(makeEnemy(p.type, p.x, p.y, s.moon))
       })
     }
-    // enemigos: van a por el jugador más cercano y le pegan al tocarle (la vida es compartida)
-    const players = s.scene === 'moon' ? moonPlayers(this) : [{ x: sp.px, y: sp.py }]
     for (const e of this.enemies) {
       const T = ENEMIES[e.type]
       if (e.hp <= 0.001) continue
@@ -1136,15 +1185,18 @@ export class Engine {
     if (this.boss) {
       const b = this.boss
       const A = this.cave.arena
+      // va a por el que tenga más cerca
+      let tg = players[0]
+      for (const q of players) if (Math.hypot(q.x - b.x, q.y - b.y) < Math.hypot(tg.x - b.x, tg.y - b.y)) tg = q
       updateBoss(b, dt, {
-        px: sp.px, py: sp.py, arena: A,
+        px: tg.x, py: tg.y, arena: A,
         shoot: (x, y, a, speed, r, dmg, color) => this.orbs.push({ x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, r, dmg: dmg * BOSS_DMG, color, life: 4 }),
         ring: (x, y, max, speed, dmg, color) => this.rings.push({ x, y, r: 10, max, speed, dmg: dmg * BOSS_DMG, color, hit: false }),
         mark: (x, y, r, delay, dmg, color) => this.marks.push({ x, y, r, t: delay, total: delay, dmg: dmg * BOSS_DMG, color }),
         spawn: (type, x, y) => { if (this.enemies.length < 12 && caveWalk(this.cave, x, y, 12)) this.enemies.push(makeEnemy(type, x, y, s.moon)) },
       })
       b.cd = (b.cd || 0) - dt
-      if (Math.hypot(b.x - sp.px, b.y - sp.py) < BOSSES[b.i].r + BODY_R && b.cd <= 0) { b.cd = 1; this.hurt(BOSSES[b.i].contact ?? CONTACT_DMG) }
+      for (const q of players) if (Math.hypot(b.x - q.x, b.y - q.y) < BOSSES[b.i].r + BODY_R && b.cd <= 0) { b.cd = 1; this.hurt(BOSSES[b.i].contact ?? CONTACT_DMG, q) }
     }
     if (this.final) this.updateFinalFight(dt, sp)
     // disparos enemigos (jefes en la cueva; escupidores en la Luna y en la cueva)
@@ -1163,41 +1215,33 @@ export class Engine {
       if (w.delay > 0) { w.delay -= dt; continue } // todavía avisando
       const r0 = w.r
       w.r += w.speed * dt
-      const [rdx, rdy] = sp.d(w.x, w.y, sp.px, sp.py)
-      const rd = Math.hypot(rdx, rdy)
-      // te da si la onda te ha pasado por encima en este paso (y no estás en un hueco)
-      if (!w.hit && rd > r0 - 20 && rd < w.r + 20) {
-        const ra = Math.atan2(rdy, rdx)
-        const safe = w.gaps?.some((gp) => Math.abs(Math.atan2(Math.sin(ra - gp.a), Math.cos(ra - gp.a))) < gp.w / 2)
-        if (!safe) { w.hit = true; this.hurt(w.dmg) }
+      for (const q of players) {
+        const key = q.id ?? 1
+        if (w.hitBy?.includes(key)) continue
+        const [rdx, rdy] = sp.d(w.x, w.y, q.x, q.y)
+        const rd = Math.hypot(rdx, rdy)
+        // te da si la onda te ha pasado por encima en este paso (y no estás en un hueco)
+        if (rd > r0 - 20 && rd < w.r + 20) {
+          const ra = Math.atan2(rdy, rdx)
+          const safe = w.gaps?.some((gp) => Math.abs(Math.atan2(Math.sin(ra - gp.a), Math.cos(ra - gp.a))) < gp.w / 2)
+          if (!safe) { (w.hitBy ||= []).push(key); this.hurt(w.dmg, q) }
+        }
       }
     }
     this.rings = this.rings.filter((w) => w.r < w.max)
     for (const m of this.marks) {
       m.t -= dt
-      const [mdx, mdy] = sp.d(m.x, m.y, sp.px, sp.py)
-      if (m.t <= 0 && Math.hypot(mdx, mdy) < m.r + BODY_R * 0.5) this.hurt(m.dmg)
+      if (m.t <= 0) for (const q of players) if (Math.hypot(...sp.d(m.x, m.y, q.x, q.y)) < m.r + BODY_R * 0.5) this.hurt(m.dmg, q)
       if (m.t <= 0 && m.fin) { this.blasts.push({ x: m.x, y: m.y, r: m.r * 1.3, t: 0, cave: false, color: m.color }); if (this.final) this.final.kick = Math.max(this.final.kick, m.meteor ? 7 : 4) }
     }
     this.marks = this.marks.filter((m) => m.t > 0)
     // vida: se recupera sola si llevas un rato sin recibir daño
-    this.regenWait -= dt
-    if (this.regenWait <= 0 && !(this.boss && BOSSES[this.boss.i].hard) && !this.final) s.hp = Math.min(MAX_HP, s.hp + 4 * dt * (hasSkill(s, 'heal') ? 2 : 1))
-    this.hurtFlash = Math.max(0, this.hurtFlash - dt * 2)
-    // invitados online: su vida se recupera igual; si se queda a 0, pierde su bidón y vuelve a la base
-    for (const m of this.mates) {
-      const p = m.p
-      if (!p) continue
-      m.regenWait = (m.regenWait ?? 0) - dt
-      if (m.regenWait <= 0) p.hp = Math.min(MAX_HP, p.hp + 4 * dt * (hasSkill(s, 'heal') ? 2 : 1))
-      if (p.hp <= 0) {
-        p.hp = MAX_HP
-        p.bucket = 0
-        m.deaths = (m.deaths ?? 0) + 1
-        this.tell(p, '¡Te han derrotado! Pierdes el polvo del bidón y vuelves a la base')
-      }
+    if (!ghost) {
+      this.regenWait -= dt
+      if (this.regenWait <= 0 && !(this.boss && BOSSES[this.boss.i].hard) && !this.final) s.hp = Math.min(MAX_HP, s.hp + 4 * dt * (hasSkill(s, 'heal') ? 2 : 1))
+      this.hurtFlash = Math.max(0, this.hurtFlash - dt * 2)
     }
-    if (s.hp <= 0) {
+    if (!ghost && s.hp <= 0) {
       s.hp = MAX_HP
       s.bucket = 0
       this.stat('deaths')
@@ -1208,9 +1252,11 @@ export class Engine {
       return
     }
     // disparar: ratón (apuntas tú) o espacio (apunta al enemigo más cercano). Balas ilimitadas, pero despacio.
+    // invitados dentro de la cueva: disparan con su arma (en la Luna lo hace updateMate)
+    if (s.scene === 'cave') for (const q of players) if (q.p) fireMate(this, q, dt, q.input?.fire)
     this.fireCd -= dt
-    const wantFire = this.firing || this.keys.has('fire')
-    if (gun.dmg > 0) {
+    const wantFire = !ghost && (this.firing || this.keys.has('fire'))
+    if (ghost) { /* tú no estás en esta cueva */ } else if (gun.dmg > 0) {
       let target = null
       if (this.firing && this.aim) target = Math.atan2(this.aim[1] - this.H / 2, this.aim[0] - this.W / 2)
       else {
@@ -1353,12 +1399,18 @@ export class Engine {
     })
   }
 
+  // Una cueva recién abierta (sin nadie dentro todavía)
+  newCave(i) {
+    const cave = i === 'station' ? makeStation() : generateCave(CAVES[i].seed)
+    if (i === 'station' && this.s.stationOn) cave.spawns = [] // reactivada: los robots se apagaron
+    return { id: i, cave, caveSpawned: new Set(), enemies: [], bullets: [], orbs: [], rings: [], marks: [], boss: null, bossDeath: null, dropAt: null, blasts: [], floats: [] }
+  }
+
+  // Al entrar: si hay invitados dentro (online), te metes en la suya, con sus enemigos y su jefe
   loadCave(i) {
-    this.cave = i === 'station' ? makeStation() : generateCave(CAVES[i].seed)
-    if (i === 'station' && this.s.stationOn) this.cave.spawns = [] // reactivada: los robots se apagaron
+    const inst = this.net?.takeCave(i) ?? this.newCave(i)
+    for (const k of FIGHT) this[k] = inst[k]
     this.caveTiles = new Map()
-    this.caveSpawned = new Set()
-    this.clearFight()
   }
 
   enterCave(i) {
@@ -1376,6 +1428,8 @@ export class Engine {
   exitCave() {
     const s = this.s
     const [x, y] = s.cave === 'station' ? doorXY('station') : this.caveXY(CAVES[s.cave])
+    this.net?.keepCave(s.cave) // si se quedan invitados dentro, la cueva sigue
+    this.floats = []
     s.scene = 'moon'
     s.px = x
     s.py = y + (s.cave === 'station' ? 30 : MOUTH_R * 1.6)
@@ -1404,7 +1458,9 @@ export class Engine {
     const s = this.s
     const cv = this.cave
     const A = cv.arena
-    const ok = (x, y) => caveWalk(cv, x, y) && (!this.boss || Math.hypot(x - A.x, y - A.y) < A.r - 18)
+    // si estás en la arena con el jefe, no sales (si lo ha despertado otro estando tú fuera, puedes entrar)
+    const locked = this.boss && Math.hypot(s.cx - A.x, s.cy - A.y) < A.r - 18
+    const ok = (x, y) => caveWalk(cv, x, y) && (!locked || Math.hypot(x - A.x, y - A.y) < A.r - 18)
     // si estás dentro de la roca (p. ej. partida guardada con una versión antigua), vuelves a la entrada
     if (!caveWalk(cv, s.cx, s.cy)) { s.cx = cv.start.x; s.cy = cv.start.y + 40 }
     const [dx, dy] = this.moveDir()
@@ -1439,22 +1495,51 @@ export class Engine {
       s.parts.push(drop.id)
       this.dropAt = null
       const pt = PARTS.find((q) => q.id === drop.id)
-      this.notices.push(`¡Pieza recogida: ${pt.name}! (${s.parts.length}/${PARTS.length})`)
+      this.caveNotice(`¡Pieza recogida: ${pt.name}! (${s.parts.length}/${PARTS.length})`)
     }
     if (cv.kind) {
       if (this.search) this.searchLocker(dt)
       return this.stationPrompt()
     }
-    // entrar en la arena del jefe
-    const bi = CAVES[s.cave].boss
-    if (!this.boss && !(s.bosses || []).includes(bi) && Math.hypot(s.cx - A.x, s.cy - A.y) < A.r - 90) {
-      const a = Math.atan2(s.cy - A.y, s.cx - A.x) + Math.PI
-      this.boss = makeBoss(bi, A.x + Math.cos(a) * A.r * 0.4, A.y + Math.sin(a) * A.r * 0.4, s.moon)
-      this.enemies = []
-      this.notices.push(`¡JEFE: ${BOSSES[bi].name}!`)
-      if (!(s.seenBoss ||= []).includes(bi)) s.seenBoss.push(bi) // para el diario
-    }
+    this.bossCheck(s.cx, s.cy)
     this.prompt = Math.hypot(s.cx - cv.start.x, s.cy - cv.start.y) < 80 ? { text: 'Pulsa E para salir de la cueva', ok: true } : null
+  }
+
+  // Alguien entra en la arena del jefe (x, y): se despierta
+  bossCheck(x, y) {
+    const s = this.s, A = this.cave.arena
+    const bi = CAVES[s.cave].boss
+    if (this.boss || (s.bosses || []).includes(bi) || Math.hypot(x - A.x, y - A.y) >= A.r - 90) return
+    const a = Math.atan2(y - A.y, x - A.x) + Math.PI
+    this.boss = makeBoss(bi, A.x + Math.cos(a) * A.r * 0.4, A.y + Math.sin(a) * A.r * 0.4, s.moon)
+    this.enemies = []
+    this.caveNotice(`¡JEFE: ${BOSSES[bi].name}!`)
+    if (!(s.seenBoss ||= []).includes(bi)) s.seenBoss.push(bi) // para el diario
+  }
+
+  // Invitados online dentro de la cueva: abren cofres (cobran ellos), recogen la pieza (es de esta Luna) y despiertan al jefe
+  caveMateChecks() {
+    const s = this.s, cv = this.cave, here = 'cave:' + s.cave
+    for (const m of this.mates) {
+      if (!m.p || m.loc !== here) continue
+      cv.chests.forEach((c, k) => {
+        const key = `${s.cave}-${k}`
+        if (s.caveLoot.includes(key) || Math.hypot(m.x - c.x, m.y - c.y) > 36) return
+        s.caveLoot.push(key)
+        const coins = Math.max(150, Math.round(this.capacity(m.p) * this.price(m.p) * 4 + 100 * (1 + s.moon)))
+        m.p.coins += coins
+        this.floats.push({ cave: true, x: c.x, y: c.y - 24, t: 0, text: `+${coins}` })
+        this.tell(m.p, `¡Cofre! +${coins} monedas`)
+      })
+      const drop = this.partDrop()
+      if (drop && !this.bossDeath && Math.hypot(m.x - drop.x, m.y - drop.y) < 40) {
+        s.parts.push(drop.id)
+        this.dropAt = null
+        const pt = PARTS.find((q) => q.id === drop.id)
+        this.caveNotice(`El jugador ${m.id} ha recogido una pieza: ${pt.name} (${s.parts.length}/${PARTS.length})`, true)
+      }
+      if (!cv.kind) this.bossCheck(m.x, m.y)
+    }
   }
 
   // ---------- jefe final (al limpiar la luna entera) ----------
@@ -1954,6 +2039,8 @@ export class Engine {
     this.returnFull(dt)
     this.sell(dt)
     if ((s.scene === 'moon' || s.scene === 'cave') && !this.paused) this.updateCombat(dt)
+    if (s.scene === 'cave' && this.cave && !this.paused) this.caveMateChecks()
+    this.updateMatesHp(dt)
     this.updateEvents(dt)
     const every = stats.autoEvery(s.lv.auto)
     if (every > 0) {
@@ -1984,6 +2071,7 @@ export class Engine {
     this.particles = this.particles.filter((p) => p.t < 1)
     for (const f of this.floats) f.t += dt
     this.floats = this.floats.filter((f) => f.t < (f.life ?? 1.4))
+    this.net?.tickCaves(dt) // online: las cuevas en las que hay invitados sin ti
     this.net?.tick(dt) // online: manda el estado a los invitados
   }
 
@@ -2193,6 +2281,9 @@ export class Engine {
       g.fillStyle = beam; g.beginPath(); g.arc(drop.x, drop.y, 90, 0, Math.PI * 2); g.fill()
       g.save(); g.translate(drop.x, drop.y - 6 - Math.sin(t * 3) * 6); g.scale(1.6, 1.6); drawPart(g, drop.id, 0, 0, t); g.restore()
     }
+    // los demás jugadores que están en esta misma cueva (online)
+    const here = this.loc()
+    for (const m of this.mates) if (m.loc === here) this.drawMateInside(g, m, m.x, m.y, t, true)
     g.restore()
     this.drawHero(g, t, false, true) // a pie, solo con el arma
     for (const b of this.blasts) if (b.cave) drawBlast(g, this.W / 2 + b.x - s.cx, this.H / 2 + b.y - s.cy, b.r, b.t, b.color)
@@ -2422,8 +2513,13 @@ export class Engine {
   }
 
   // Otro jugador dentro de un interior (base o cueva), en coordenadas de ese interior (ya trasladadas)
-  drawMateInside(g, m, x, y, t) {
+  drawMateInside(g, m, x, y, t, armed = false) {
     drawPlayer(g, x, y, m.a, m.walk, false, null, m.fill ?? 0, m.moving, t, suitById(m.suit ?? playerSuit(m.id, this.s.suit)))
+    const gun = weapon((m.lv ?? m.p?.lv)?.gun || 0)
+    if (armed && gun.dmg > 0) {
+      const side = m.a - Math.PI / 2
+      drawWeapon(g, gun.id, x + Math.cos(side) * 12, y + Math.sin(side) * 12, m.aimA ?? m.a, 1)
+    }
     plate(g, x, y - BODY_R - 30, 30, 16, 'rgba(15,23,42,0.85)', '#60a5fa')
     g.fillStyle = '#bfdbfe'
     g.font = 'bold 11px sans-serif'
