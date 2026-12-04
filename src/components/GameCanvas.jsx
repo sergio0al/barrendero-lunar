@@ -2,14 +2,16 @@ import { useEffect, useRef } from 'react'
 import { Engine } from '../game/engine'
 import { uiScale } from '../ui'
 
-export default function GameCanvas({ store, engineRef, mapKey }) {
+// create (opcional): crea otro tipo de motor (p. ej. el del invitado online)
+export default function GameCanvas({ store, engineRef, mapKey, create }) {
   const bg = useRef(null)
   const dust = useRef(null)
   const ov = useRef(null)
   const aimId = useRef(null) // dedo (o ratón) que está disparando
 
   useEffect(() => {
-    const engine = new Engine({ bg: bg.current, dust: dust.current, ov: ov.current }, store, mapKey)
+    const canvases = { bg: bg.current, dust: dust.current, ov: ov.current }
+    const engine = create ? create(canvases, store) : new Engine(canvases, store, mapKey)
     engineRef.current = engine
     if (import.meta.env.DEV) window.__engine = engine // para depurar desde la consola
     engine.start()
@@ -23,7 +25,7 @@ export default function GameCanvas({ store, engineRef, mapKey }) {
       engine.stop()
       ro.disconnect()
     }
-  }, [store, engineRef, mapKey])
+  }, [store, engineRef, mapKey, create])
 
   // de la pantalla a las coordenadas del juego (que pueden ser más grandes si la pantalla es pequeña)
   const pos = (e) => {

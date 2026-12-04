@@ -37,6 +37,8 @@ import { SPAWN } from './game/engine'
 import StationNote from './components/StationNote'
 import Pause from './components/Pause'
 import { mapKeyOf, saveKeyOf } from './saves'
+import { HostLink, MAX_GUESTS } from './game/online'
+import { netError } from './game/net'
 
 const MAP_V = 4 // versión del mapa: si cambia, el mapa empieza de nuevo (se conservan dinero y mejoras)
 
@@ -92,6 +94,21 @@ export default function Game({ slot, onExit }) {
   const [shop, setShop] = useState(null)
   const shopRef = useRef(null)
   const [coop, setCoop] = useState(false) // jugador 2 local (mismo teclado)
+  // sala online abierta por ti (anfitrión): { code, n } · o { error }
+  const hostRef = useRef(null)
+  const [online, setOnline] = useState(null)
+  const startHost = () => {
+    const e = engineRef.current
+    if (!e || hostRef.current) return
+    setOnline({ code: null, n: 0 })
+    hostRef.current = new HostLink(e, {
+      onCode: (code) => setOnline((o) => ({ ...o, code })),
+      onChange: (n) => setOnline((o) => (o ? { ...o, n } : o)),
+      onError: (err) => { hostRef.current?.close(); hostRef.current = null; setOnline({ error: netError(err) }) },
+    })
+  }
+  const stopHost = () => { hostRef.current?.close(); hostRef.current = null; setOnline(null) }
+  useEffect(() => () => { hostRef.current?.close(); hostRef.current = null }, [])
   const [talk, setTalk] = useState(null) // astronauta con el que hablas
   const [note, setNote] = useState(null) // nota de la estación abandonada que estás leyendo
   const tutCtx = useRef({}) // datos del paso del tutorial (desde dónde empezaste a andar…)
@@ -281,7 +298,7 @@ export default function Game({ slot, onExit }) {
       if (cur === 'admin') { if (k === 'escape') setShop(null); return }
       if (k === 'l' && !e.repeat) setShop((v) => (v === 'achievements' ? null : v === null ? 'achievements' : v))
       // con el jugador 2, las flechas son suyas: no cierran la ventana del jugador 1
-      else if (cur && (k === 'escape' || (MOVE_KEYS.has(k) && !e.repeat && !(engineRef.current?.mates.length && k.startsWith('arrow'))))) setShop(null)
+      else if (cur && (k === 'escape' || (MOVE_KEYS.has(k) && !e.repeat && !(engineRef.current?.mates.some((m) => !m.remote) && k.startsWith('arrow'))))) setShop(null)
       else if (!cur && k === 'escape') setShop('pause')
     }
     window.addEventListener('keydown', onKey)
@@ -492,6 +509,11 @@ export default function Game({ slot, onExit }) {
           </div>
         )}
         {tip && shop === null && !snap.final && <TipCard tip={tip} onClose={closeTip} />}
+        {online?.code && shop === null && (
+          <div className="absolute top-3 left-1/2 -translate-x-1/2 bg-sky-900/90 border border-sky-400/60 px-3 py-1 font-game text-xs font-bold tracking-widest text-sky-100">
+            SALA {online.code} · {online.n} {online.n === 1 ? 'INVITADO' : 'INVITADOS'}
+          </div>
+        )}
       </div>
       {/* ventanas (tiendas, diario, pausa…), también encogidas */}
       {shop !== null && (
@@ -507,7 +529,7 @@ export default function Game({ slot, onExit }) {
           {shop === 'suits' && <Wardrobe snap={snap} onBuy={buySuit} onWear={wearSuit} onClose={close} />}
           {shop === 'super' && <SuperShip snap={snap} onBuild={buildSuper} onClose={close} />}
           {shop === 'achievements' && <Achievements snap={snap} onClose={close} />}
-          {shop === 'pause' && <Pause slot={slot} onResume={close} onExit={saveAndExit} coop={coop} onCoop={() => { const on = !coop; engineRef.current?.setCoop(on); setCoop(on) }} />}
+          {shop === 'pause' && <Pause slot={slot} onResume={close} onExit={saveAndExit} coop={coop} onCoop={() => { const on = !coop; engineRef.current?.setCoop(on); setCoop(on) }} online={online} maxGuests={MAX_GUESTS} onHost={startHost} onStopHost={stopHost} />}
           {shop === 'admin' && <Admin snap={snap} flags={flags} act={act} onClose={close} />}
         </div>
       )}

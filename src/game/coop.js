@@ -1,6 +1,6 @@
 // Cooperativo: compañeros del barrendero (jugador 2, 3...).
-// De momento el jugador 2 es local (mismo teclado): flechas para moverse y Enter para disparar.
-// El jugador 1 sigue llevando la cámara; el compañero no puede salir de la pantalla.
+// - Local (mismo teclado): flechas para moverse y Enter para disparar; no puede salir de la pantalla del jugador 1.
+// - Online (remote): lo mueve otro navegador (ver online.js); aquí solo se barre, se pica y se dispara por él.
 // Comparten la partida: bidón, dinero, mejoras y vida.
 import { stats } from './config'
 import { WORLD_H, WORLD_W, mod, wrapD } from './map'
@@ -9,19 +9,33 @@ import { weapon } from './aliens'
 import { BODY_R } from './player'
 import { hasSkill } from './visitors'
 
-export const MATE_EDGE = 40 // margen con el borde de la pantalla
+export const MATE_EDGE = 40 // margen con el borde de la pantalla (compañero local)
 
-// El compañero lleva otro traje para distinguirlo
-export const mateSuit = (mySuit) => (mySuit === 'blue' ? 'orange' : 'blue')
+// Traje de cada jugador: el 1 lleva el suyo; los demás, uno distinto para que se distingan
+const MATE_SUITS = ['blue', 'orange', 'green', 'pink', 'purple']
+export function playerSuit(id, hostSuit) {
+  if (id === 1) return hostSuit
+  const list = MATE_SUITS.filter((x) => x !== hostSuit)
+  return list[(id - 2) % list.length]
+}
 
 export function makeMate(id = 2) {
   return { id, x: 0, y: 0, a: -Math.PI / 2, walk: 0, moving: false, tip: null, fireCd: 0, aimA: 0, hidden: true }
 }
 
-// ¿Está el compañero en juego? Solo en la superficie (ni en la base, ni en cuevas, ni contra el jefe final)
+// Número libre más bajo para un jugador nuevo (el 1 es siempre el anfitrión)
+export function freeId(mates) {
+  const used = new Set(mates.map((m) => m.id))
+  let id = 2
+  while (used.has(id)) id++
+  return id
+}
+
+// ¿Están los compañeros en juego? Solo en la superficie (ni en la base, ni en cuevas, ni contra el jefe final)
 export const mateActive = (eng) => eng.s.scene === 'moon' && !eng.trans && !eng.final
 
 export function updateMate(eng, m, dt) {
+  if (m.remote) return updateRemote(eng, m, dt)
   const s = eng.s
   if (!mateActive(eng)) { m.hidden = true; m.moving = false; return }
   if (m.hidden) {
@@ -55,10 +69,26 @@ export function updateMate(eng, m, dt) {
   m.x = mod(s.px + ox, WORLD_W)
   m.y = mod(s.py + oy, WORLD_H)
   sweepMate(eng, m)
-  fireMate(eng, m, dt)
+  m.aimA = nearestAim(eng, m) ?? m.a
+  fireMate(eng, m, dt, K.has('p2fire'))
 }
 
-// Dónde está la herramienta del compañero (siempre a pie)
+// Compañero online: su navegador manda dónde está y qué hace; aquí se barre, se pica y se dispara por él
+function updateRemote(eng, m, dt) {
+  const inp = m.input
+  if (!mateActive(eng) || !inp) { m.hidden = true; m.moving = false; return }
+  if (m.hidden) { m.hidden = false; m.tip = null }
+  m.x = inp.x; m.y = inp.y; m.a = inp.a; m.walk = inp.walk; m.moving = inp.moving; m.aimA = inp.aimA
+  if (m.moving) {
+    // empujando contra una roca con mineral: la pica (la roca está justo delante)
+    const [, , rock] = pushOut(m.x + Math.cos(m.a) * 4, m.y + Math.sin(m.a) * 4, BODY_R + 2)
+    if (rock && rock.b.mineral !== 'stone') eng.mine(rock, dt)
+  }
+  sweepMate(eng, m)
+  fireMate(eng, m, dt, inp.fire)
+}
+
+// Dónde está la herramienta de un compañero (siempre a pie)
 export function mateTip(eng, m) {
   const r = eng.toolRadius()
   const fx = Math.cos(m.a), fy = Math.sin(m.a)
@@ -71,6 +101,8 @@ export function mateTip(eng, m) {
 function sweepMate(eng, m) {
   const tip = mateTip(eng, m)
   const r = eng.toolRadius()
+  // si ha dado un salto grande (se ha cortado la conexión un momento…), no se barre la línea entera
+  if (m.tip && Math.hypot(wrapD(tip.x - m.tip.x, WORLD_W), wrapD(tip.y - m.tip.y, WORLD_H)) > 300) m.tip = null
   if (m.tip && m.moving) {
     const fx = tip.x - wrapD(tip.x - m.tip.x, WORLD_W), fy = tip.y - wrapD(tip.y - m.tip.y, WORLD_H)
     const got = eng.sweepLine(fx, fy, tip.x, tip.y, r, stats.power(eng.s.lv.power))
@@ -82,18 +114,22 @@ function sweepMate(eng, m) {
   m.tip = tip
 }
 
-// Dispara (Enter) al enemigo más cercano con la misma arma
-function fireMate(eng, m, dt) {
-  const gun = weapon(eng.s.lv.gun)
-  m.fireCd -= dt
+// Ángulo hacia el enemigo más cercano (a menos de 700 px), o null
+export function nearestAim(eng, p) {
   let target = null, best = 700
   for (const e of eng.enemies) {
-    const ex = wrapD(e.x - m.x, WORLD_W), ey = wrapD(e.y - m.y, WORLD_H)
+    const ex = wrapD(e.x - p.x, WORLD_W), ey = wrapD(e.y - p.y, WORLD_H)
     const d = Math.hypot(ex, ey)
     if (d < best) { best = d; target = Math.atan2(ey, ex) }
   }
-  m.aimA = target ?? m.a
-  if (gun.dmg <= 0 || eng.paused || !eng.keys.has('p2fire') || m.fireCd > 0) return
+  return target
+}
+
+// Dispara hacia m.aimA con la misma arma que el jugador 1
+function fireMate(eng, m, dt, want) {
+  const gun = weapon(eng.s.lv.gun)
+  m.fireCd -= dt
+  if (gun.dmg <= 0 || eng.paused || !want || m.fireCd > 0) return
   m.fireCd = 1 / gun.rate
   for (let i = 0; i < gun.shots; i++) {
     const a = m.aimA + (gun.shots > 1 ? (i / (gun.shots - 1) - 0.5) * gun.spread * 2 : 0)
@@ -107,4 +143,3 @@ export function moonPlayers(eng) {
   if (eng.s.scene === 'moon') for (const m of eng.mates) if (!m.hidden) out.push(m)
   return out
 }
-

@@ -17,7 +17,7 @@ import { suitById } from './suits'
 import { drawCrew, drawStray, makeCrew, updateCrew } from './crew'
 import { LOST_EVERY, LOST_LEAVE, LOST_TALK, VISITORS, hasSkill, visitorById } from './visitors'
 import { FIRST_QUEST, QUEST_GAP, makeQuest, questDone } from './quests'
-import { makeMate, mateSuit, mateTip, moonPlayers, updateMate } from './coop'
+import { freeId, makeMate, mateTip, moonPlayers, playerSuit, updateMate } from './coop'
 
 // Críticos: cada impacto tiene esta probabilidad de hacer CRIT_MULT veces el daño
 const CRIT_CHANCE = 0.15
@@ -233,7 +233,9 @@ export class Engine {
   manageZones() {
     const here = zoneAt(this.s.px, this.s.py)
     const keep = new Set(this.visibleTiles().map((t) => t.i))
-    for (const [i] of this.zones) if (zoneDist(i, here) > 1 && !keep.has(i)) this.unload(i)
+    // online: también las de alrededor de los invitados (el anfitrión barre por ellos)
+    const near = this.mates.filter((m) => m.remote && !m.hidden).map((m) => zoneAt(m.x, m.y))
+    for (const [i] of this.zones) if (zoneDist(i, here) > 1 && !keep.has(i) && !near.some((n) => zoneDist(i, n) <= 1)) this.unload(i)
   }
 
   saveMap() {
@@ -354,10 +356,21 @@ export class Engine {
         const i = mod(cy, ZONES / MAP_W) * MAP_W + mod(cx, MAP_W)
         const z = this.zone(i)
         const g = this.sweepDust(z.dust, x - cx * ZW, y - cy * ZH, r, pow, room - got)
-        if (g > 0) { z.dirty = true; z.cleanDirty = true }
+        if (g > 0) { z.dirty = true; z.cleanDirty = true; this.markDust(i, x - cx * ZW, y - cy * ZH, r) }
         got += g
       }
     return got
+  }
+
+  // Online (anfitrión): apunta qué trozo del polvo de la mini-zona i ha cambiado, para mandárselo a los invitados
+  markDust(i, x, y, r) {
+    if (!this.dustRects) return
+    const c0 = Math.max(0, Math.floor((x - r) / CELL)), c1 = Math.min(COLS - 1, Math.floor((x + r) / CELL))
+    const r0 = Math.max(0, Math.floor((y - r) / CELL)), r1 = Math.min(ROWS - 1, Math.floor((y + r) / CELL))
+    if (c1 < c0 || r1 < r0) return
+    let list = this.dustRects.get(i)
+    if (!list) this.dustRects.set(i, (list = []))
+    list.push([c0, r0, c1, r1])
   }
 
   // Barre una línea con un círculo de radio r. Lo recogido va al bidón.
@@ -418,7 +431,7 @@ export class Engine {
   // Teclado: WASD o flechas
   onKey(e, down) {
     // con el jugador 2 activado, las flechas y Enter son suyos
-    if (this.mates.length) {
+    if (this.mates.some((m) => !m.remote)) {
       const k2 = { arrowup: 'p2up', arrowdown: 'p2down', arrowleft: 'p2left', arrowright: 'p2right', enter: 'p2fire' }[e.key.toLowerCase()]
       if (k2) {
         e.preventDefault()
@@ -440,7 +453,8 @@ export class Engine {
 
   // Activa o quita el jugador 2 (local, mismo teclado)
   setCoop(on) {
-    this.mates = on ? [makeMate(2)] : []
+    this.mates = this.mates.filter((m) => m.remote) // los de online se quedan
+    if (on) this.mates.push(makeMate(freeId(this.mates)))
     for (const k of ['p2up', 'p2down', 'p2left', 'p2right', 'p2fire']) this.keys.delete(k)
   }
 
@@ -1787,7 +1801,7 @@ export class Engine {
       if (rb.x < pad || rb.x > ZW - pad) { rb.a = Math.PI - rb.a; rb.x = Math.max(pad, Math.min(ZW - pad, rb.x)) }
       if (rb.y < pad || rb.y > ZH - pad) { rb.a = -rb.a; rb.y = Math.max(pad, Math.min(ZH - pad, rb.y)) }
       const got = this.sweepDust(z.dust, rb.x, rb.y, m.r, Math.min(1, m.pow * turbo), m.tank - b.load)
-      if (got > 0) { z.dirty = true; z.cleanDirty = true }
+      if (got > 0) { z.dirty = true; z.cleanDirty = true; this.markDust(rb.zone, rb.x, rb.y, m.r) }
       b.load += got
       s.total += got
     }
@@ -1919,6 +1933,7 @@ export class Engine {
         if (c >= DONE_AT && c < 1) {
           z.dust.fill(0)
           z.dirty = true
+          this.dustClears?.add(i)
           c = 1
           this.floats.push({ x: zoneX(i) + ZW / 2, y: zoneY(i) + ZH / 2, t: 0, text: '¡100 %!' })
         }
@@ -1931,6 +1946,7 @@ export class Engine {
     this.particles = this.particles.filter((p) => p.t < 1)
     for (const f of this.floats) f.t += dt
     this.floats = this.floats.filter((f) => f.t < (f.life ?? 1.4))
+    this.net?.tick(dt) // online: manda el estado a los invitados
   }
 
   // ---------- dibujo ----------
@@ -2304,7 +2320,7 @@ export class Engine {
     const p = this.pl
     const veh = this.vehicle()
     const r = this.toolRadius()
-    const look = suitById(this.s.suit)
+    const look = suitById(this.mySuit ?? this.s.suit) // mySuit: el invitado online lleva el suyo
     // dentro de la base va con las manos libres: ni herramienta ni arma
     if (this.s.scene === 'base') {
       drawPlayer(g, cx, cy, p.a, p.walk, false, null, this.s.bucket / this.capacity(), p.moving, t, look)
@@ -2346,7 +2362,7 @@ export class Engine {
     const [tx, ty] = this.toScreen(tip.x, tip.y)
     drawTool(g, tool(this.s.lv.size).id, tx, ty, r, Math.atan2(cy - ty, cx - tx) - HANDLE, this.room() <= 0, t)
     const k = (BODY_R + 5) / Math.max(1, Math.hypot(tx - cx, ty - cy))
-    drawPlayer(g, cx, cy, m.a, m.walk, false, { x: cx + (tx - cx) * k, y: cy + (ty - cy) * k }, this.s.bucket / this.capacity(), m.moving, t, suitById(mateSuit(this.s.suit)))
+    drawPlayer(g, cx, cy, m.a, m.walk, false, { x: cx + (tx - cx) * k, y: cy + (ty - cy) * k }, this.s.bucket / this.capacity(), m.moving, t, suitById(m.suit ?? playerSuit(m.id, this.s.suit)))
     const gun = weapon(this.s.lv.gun)
     if (gun.dmg > 0) {
       const side = m.a - Math.PI / 2

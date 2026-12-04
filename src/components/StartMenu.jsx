@@ -142,6 +142,35 @@ const Slider = ({ value, onChange }) => (
     <span className="w-8 text-right text-xs font-bold tabular-nums text-slate-400">{value}</span>
   </span>
 )
+// Unirse a la partida online de otro con su código de sala
+function JoinDialog({ onJoin, onClose }) {
+  const [code, setCode] = useState('')
+  const ok = code.trim().length >= 5
+  return (
+    <div className="absolute inset-0 z-20 grid place-items-center bg-slate-950/60 backdrop-blur-sm" onMouseDown={onClose}>
+      <div className={`${panel} w-[min(420px,94%)]`} onMouseDown={(e) => e.stopPropagation()}>
+        <div className="ui-hazard h-2" />
+        <form className="px-6 pt-4 pb-5 flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); if (ok) onJoin(code) }}>
+          <h2 className="text-2xl font-bold tracking-wide">UNIRSE A PARTIDA</h2>
+          <p className="text-sm text-slate-300">Pide el código a tu amigo: lo ve en su menú de pausa (Esc → Jugar online → Crear sala).</p>
+          <input
+            autoFocus
+            value={code}
+            onChange={(e) => setCode(e.target.value.toUpperCase())}
+            maxLength={8}
+            placeholder="CÓDIGO"
+            className="bg-slate-900 border border-slate-600 px-4 py-3 text-center text-3xl font-bold tracking-[0.4em] text-white placeholder:text-slate-600 focus:outline-none focus:border-amber-400"
+          />
+          <div className="flex gap-3">
+            <button type="button" onClick={onClose} className={`${btn} flex-1 py-2.5 text-sm bg-slate-700 hover:bg-slate-600 text-white`}>Cancelar</button>
+            <button type="submit" disabled={!ok} className={`${btn} flex-1 py-2.5 text-sm bg-sky-500 hover:bg-sky-400 text-slate-950 disabled:opacity-40`}>Unirse</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  )
+}
+
 function Settings({ onClose }) {
   const [v, setV] = useState({ music: 70, sfx: 80, shake: true, fps: false, full: false, quality: 'Alta', lang: 'Español', diff: 'Normal' })
   const set = (k) => (x) => setV((o) => ({ ...o, [k]: x }))
@@ -181,9 +210,10 @@ function Settings({ onClose }) {
 }
 
 // ---------------------------------------------------------------- menú de inicio
-export default function StartMenu({ onPlay }) {
+export default function StartMenu({ onPlay, onJoin, notice }) {
   const [, force] = useState(0)
   const [settings, setSettings] = useState(false)
+  const [join, setJoin] = useState(false)
   const infos = SLOTS.map(slotInfo)
   return (
     <div className="relative h-full overflow-hidden bg-black font-game text-white select-none">
@@ -217,6 +247,7 @@ export default function StartMenu({ onPlay }) {
           </div>
         </div>
         <div className="flex items-center gap-3">
+          <button onClick={() => setJoin(true)} className={`${btn} px-5 py-2.5 text-sm bg-sky-500 hover:bg-sky-400 text-slate-950`}>Unirse a partida online</button>
           <button onClick={() => setSettings(true)} className={`${btn} px-5 py-2.5 text-sm bg-slate-700 hover:bg-slate-600 text-white`}>⚙ Ajustes</button>
           <span className="hide-touch flex items-center gap-1.5 bg-slate-950/85 border border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-300">
             En partida: <Key k="Esc" /> pausa · <Key k="L" /> logros · <Key k="E" /> entrar en cuevas
@@ -225,6 +256,10 @@ export default function StartMenu({ onPlay }) {
         </div>
       </div>
       {settings && <Settings onClose={() => setSettings(false)} />}
+      {join && <JoinDialog onJoin={onJoin} onClose={() => setJoin(false)} />}
+      {notice && (
+        <div className="absolute top-6 left-1/2 z-30 -translate-x-1/2 border border-amber-400/60 bg-slate-900/95 px-4 py-2 text-sm font-bold text-amber-50">{notice}</div>
+      )}
     </div>
   )
 }

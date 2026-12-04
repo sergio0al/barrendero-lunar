@@ -2,7 +2,7 @@ import { btn, Key, panel } from './Hud'
 import { toggleFullscreen } from '../ui'
 
 // Menú de pausa (Esc): seguir jugando o guardar y volver al menú de inicio
-export default function Pause({ slot, onResume, onExit, coop, onCoop }) {
+export default function Pause({ slot, onResume, onExit, coop, onCoop, online, maxGuests, onHost, onStopHost }) {
   return (
     <div className="absolute inset-0 z-30 grid place-items-center bg-slate-950/70 backdrop-blur-sm font-game text-white" onMouseDown={onResume}>
       <div className={`${panel} w-[min(360px,92%)]`} onMouseDown={(e) => e.stopPropagation()}>
@@ -26,6 +26,29 @@ export default function Pause({ slot, onResume, onExit, coop, onCoop }) {
               J1: WASD · Espacio dispara · J2: flechas · Enter dispara. Compartís bidón, dinero y vida.
             </p>
           )}
+          {/* jugar online: abres una sala y tus amigos se unen con el código */}
+          <div className="border border-sky-500/40 bg-sky-950/40 p-3 flex flex-col gap-2">
+            <span className="ui-label">Jugar online</span>
+            {!online?.code && !online?.error && (
+              <button onClick={onHost} disabled={!!online} className={`${btn} py-2 text-sm bg-sky-500 hover:bg-sky-400 text-slate-950 disabled:opacity-60`}>
+                {online ? 'Abriendo sala…' : 'Crear sala'}
+              </button>
+            )}
+            {online?.code && (
+              <>
+                <p className="text-xs text-slate-300">Dile este código a tus amigos (Menú de inicio → Unirse a partida online):</p>
+                <div className="select-all bg-slate-900 border border-slate-600 py-2 text-center text-3xl font-bold tracking-[0.4em]">{online.code}</div>
+                <p className="text-xs text-slate-300">Conectados: {online.n} / {maxGuests}. Se juega en tu partida (y se guarda en ella).</p>
+                <button onClick={onStopHost} className={`${btn} py-2 text-sm bg-slate-700 hover:bg-slate-600 text-white`}>Cerrar sala</button>
+              </>
+            )}
+            {online?.error && (
+              <>
+                <p className="text-xs text-red-300">{online.error}</p>
+                <button onClick={() => { onStopHost(); onHost() }} className={`${btn} py-2 text-sm bg-sky-500 hover:bg-sky-400 text-slate-950`}>Reintentar</button>
+              </>
+            )}
+          </div>
           <button onClick={onExit} className={`${btn} py-2.5 text-base bg-slate-700 hover:bg-slate-600 text-white`}>
             Guardar y salir al menú
           </button>
