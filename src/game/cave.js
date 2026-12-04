@@ -103,7 +103,7 @@ export function generateCave(seed) {
     ;[q, a] = step(R, nodes[i - 1], a, len)
     nodes.push(q)
     const narrow = i % 2 === 1 && R() < 0.7
-    segs.push({ ax: nodes[i - 1].x, ay: nodes[i - 1].y, bx: q.x, by: q.y, w: narrow ? 36 + R() * 14 : 64 + R() * 50 })
+    segs.push({ ax: nodes[i - 1].x, ay: nodes[i - 1].y, bx: q.x, by: q.y, w: narrow ? 62 + R() * 16 : 90 + R() * 50 })
     if (i % 3 === 0) {
       const room = { x: q.x, y: q.y, r: 130 + R() * 110 }
       rooms.push(room)
@@ -124,7 +124,7 @@ export function generateCave(seed) {
       b += (R() - 0.5) * 1.2
       let q
       ;[q, b] = step(R, p, b, 170 + R() * 150)
-      segs.push({ ax: p.x, ay: p.y, bx: q.x, by: q.y, w: 32 + R() * 32 })
+      segs.push({ ax: p.x, ay: p.y, bx: q.x, by: q.y, w: 58 + R() * 30 })
       p = q
     }
     rooms.push({ x: p.x, y: p.y, r: 85 + R() * 40 })
@@ -134,7 +134,7 @@ export function generateCave(seed) {
   // arena del jefe al final, más allá del último nodo
   const last = nodes[nodes.length - 1]
   const ax = last.x + Math.cos(a) * (ARENA_R + 120), ay = last.y + Math.sin(a) * (ARENA_R + 120)
-  segs.push({ ax: last.x, ay: last.y, bx: ax, by: ay, w: 70 })
+  segs.push({ ax: last.x, ay: last.y, bx: ax, by: ay, w: 95 })
   const arena = { x: ax, y: ay, r: ARENA_R }
   rooms.push(arena)
 
@@ -167,10 +167,18 @@ function distSeg(px, py, s) {
   return Math.hypot(px - (s.ax + dx * t), py - (s.ay + dy * t))
 }
 
+// ¿Está (x, y) en el suelo de la cueva (en algún túnel o sala)?
+const onGround = (cv, x, y) => cv.segs.some((s) => distSeg(x, y, s) < s.w) || cv.rooms.some((r) => Math.hypot(x - r.x, y - r.y) < r.r)
+const RING = Array.from({ length: 8 }, (_, i) => [Math.cos((i / 8) * Math.PI * 2), Math.sin((i / 8) * Math.PI * 2)])
+
 // ¿Cabe un cuerpo de radio `body` en (x, y) dentro de la cueva?
+// Se mira que el centro y 8 puntos alrededor estén en el suelo, sea del túnel o sala que sea:
+// antes se miraba cada túnel por separado y donde se juntaban dos quedaban muros invisibles.
 export function caveWalk(cv, x, y, body = BODY) {
   if (cv.walk) return cv.walk(x, y, body) // la estación abandonada tiene su propio plano
-  return cv.segs.some((s) => distSeg(x, y, s) < s.w - body) || cv.rooms.some((r) => Math.hypot(x - r.x, y - r.y) < r.r - body)
+  if (!onGround(cv, x, y)) return false
+  if (body <= 0) return true
+  return RING.every(([c, s]) => onGround(cv, x + c * body, y + s * body))
 }
 
 // Adornos repartidos por la cueva (posiciones fijas para poder dibujarla por trozos)
@@ -224,7 +232,7 @@ function decorate(cv, R) {
   // restos de minería en el camino principal: raíles, vigas en los estrechamientos, vagonetas, picos y huesos
   cv.segs.slice(0, 23).forEach((s, k) => {
     if (k % 4 === 1) d.rails.push(s)
-    if (s.w < 52) for (const t of [0.3, 0.75]) {
+    if (s.w < 80) for (const t of [0.3, 0.75]) {
       // solo si los dos extremos de la viga quedan en la roca (no dentro de una sala)
       const len = Math.hypot(s.bx - s.ax, s.by - s.ay) || 1
       const nx = -(s.by - s.ay) / len, ny = (s.bx - s.ax) / len

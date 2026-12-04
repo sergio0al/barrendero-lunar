@@ -1237,7 +1237,7 @@ export class Engine {
     return { id: B.part, x: at.x, y: at.y }
   }
 
-  // Dentro de la cueva vas en tu nave (más despacio) y las paredes bloquean.
+  // Dentro de la cueva vas a pie (con cuidado, solo con el arma) y las paredes bloquean.
   // Durante la pelea con el jefe no puedes salir de la arena.
   walkCave(dt) {
     const K = this.keys
@@ -1256,9 +1256,9 @@ export class Engine {
       d = Math.atan2(Math.sin(d), Math.cos(d))
       p.a += d * Math.min(1, dt * 9) // giro suave
       const len = Math.hypot(dx, dy)
-      // en la estación vas a pie: algo más rápido que la nave en las cuevas, pero con cuidado
-      const v = (cv.kind ? 175 : Math.min(360, this.vehicle().v * 0.5)) * this.speedMul * dt
-      if (cv.kind) p.walk += dt * 11
+      // en las cuevas y la estación vas a pie, con cuidado
+      const v = 175 * this.speedMul * dt
+      p.walk += dt * 11
       const nx = s.cx + (dx / len) * v, ny = s.cy + (dy / len) * v
       if (ok(nx, ny)) { s.cx = nx; s.cy = ny }
       else if (ok(nx, s.cy)) s.cx = nx
@@ -1816,7 +1816,7 @@ export class Engine {
       g.save(); g.translate(drop.x, drop.y - 6 - Math.sin(t * 3) * 6); g.scale(1.6, 1.6); drawPart(g, drop.id, 0, 0, t); g.restore()
     }
     g.restore()
-    this.drawHero(g, t, !cv.kind, true)
+    this.drawHero(g, t, false, true) // a pie, solo con el arma
     for (const b of this.blasts) if (b.cave) drawBlast(g, this.W / 2 + b.x - s.cx, this.H / 2 + b.y - s.cy, b.r, b.t, b.color)
     // oscuridad con un agujero de luz
     const A = cv.arena
