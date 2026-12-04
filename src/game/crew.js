@@ -122,19 +122,43 @@ function hat(g, m, t) {
 
 // Bocadillo encima de la cabeza: «!» tiene una misión · «?» misión cumplida · «…» esperando
 function bubble(g, x, y, mark, t) {
-  const c = mark === '!' ? '#facc15' : mark === '?' ? '#4ade80' : '#94a3b8'
-  const by = y - 54 - Math.abs(Math.sin(t * 3)) * 7
+  // colores: [arriba, abajo, borde, símbolo]
+  const C = mark === '!' ? ['#fde68a', '#f59e0b', '#78350f', '#451a03'] : mark === '?' ? ['#bbf7d0', '#22c55e', '#14532d', '#052e16'] : ['#f1f5f9', '#cbd5e1', '#475569', '#334155']
+  const bob = mark === '…' ? 0 : Math.abs(Math.sin(t * 3)) * 6
+  const w = 30, h = 26, r = 9
+  const bx = x - w / 2, by = y - 76 - bob
+  // un poco más grande al botar (como si «saltara»)
+  const k = mark === '…' ? 1 : 1 + 0.08 * Math.max(0, Math.sin(t * 6))
   g.save()
-  if (mark !== '…') { g.shadowColor = c; g.shadowBlur = 14 }
-  g.fillStyle = '#0f172a'
-  g.beginPath(); g.arc(x, by, 15, 0, Math.PI * 2); g.fill()
-  g.beginPath(); g.moveTo(x - 6, by + 11); g.lineTo(x, by + 22); g.lineTo(x + 6, by + 11); g.fill()
-  g.shadowBlur = 0
-  g.strokeStyle = c; g.lineWidth = 3
-  g.beginPath(); g.arc(x, by, 15, 0, Math.PI * 2); g.stroke()
-  g.fillStyle = c; g.textAlign = 'center'
-  g.font = '800 22px "Chakra Petch", system-ui'
-  g.fillText(mark, x, by + 8)
+  g.translate(x, by + h / 2); g.scale(k, k); g.translate(-x, -(by + h / 2))
+  // sombra suave debajo
+  g.fillStyle = 'rgba(15,23,42,0.35)'
+  g.beginPath(); g.roundRect(bx + 2, by + 3, w, h, r); g.fill()
+  // bocadillo con su pico hacia la cabeza
+  const path = () => {
+    g.beginPath()
+    g.roundRect(bx, by, w, h, r)
+    g.moveTo(x - 6, by + h - 1); g.lineTo(x - 1, by + h + 9); g.lineTo(x + 5, by + h - 1)
+  }
+  const grd = g.createLinearGradient(0, by, 0, by + h)
+  grd.addColorStop(0, C[0]); grd.addColorStop(1, C[1])
+  path(); g.fillStyle = grd; g.fill()
+  g.strokeStyle = C[2]; g.lineWidth = 2.5; g.lineJoin = 'round'; path(); g.stroke()
+  // brillo arriba a la izquierda
+  g.fillStyle = 'rgba(255,255,255,0.55)'
+  g.beginPath(); g.roundRect(bx + 5, by + 4, 9, 3, 1.5); g.fill()
+  // símbolo
+  g.fillStyle = C[3]
+  if (mark === '…') {
+    for (let i = 0; i < 3; i++) {
+      const up = Math.max(0, Math.sin(t * 5 - i * 0.9)) * 3
+      g.beginPath(); g.arc(x - 7 + i * 7, by + h / 2 + 1 - up, 2.6, 0, Math.PI * 2); g.fill()
+    }
+  } else {
+    g.textAlign = 'center'
+    g.font = '900 19px "Chakra Petch", system-ui'
+    g.fillText(mark, x, by + h / 2 + 7)
+  }
   g.restore()
 }
 
