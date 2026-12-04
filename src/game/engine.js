@@ -46,7 +46,8 @@ function plate(g, x, y, w, h, fill, stroke) {
 }
 
 // Punto de aparición: justo fuera de la puerta de la base
-export const SPAWN = { x: BASE.x, y: BASE.y + BASE.r * 1.9 }
+// (se lee de BASE cada vez: la base cambia de sitio con el tamaño del mapa)
+export const SPAWN = { get x() { return BASE.x }, get y() { return BASE.y + BASE.r * 1.9 } }
 
 export class Engine {
   // mapKey = dónde se guarda el polvo de esta partida (cada ranura tiene la suya)

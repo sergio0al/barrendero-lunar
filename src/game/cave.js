@@ -2,7 +2,7 @@
 // Por dentro son largas: túneles estrechos y anchos, salas, ramales con cofres, enemigos
 // y al fondo una arena grande con el jefe de la cueva. Cada cueva sale siempre igual.
 
-import { START_ZONE, ZONES, zoneDist } from './map'
+import { BIG, START_ZONE, ZONES, zoneDist } from './map'
 
 // zone = mini-zona; fx, fy = posición de la boca dentro de ella (0..1); boss = jefe (bosses.js)
 // Estas son las del mapa clásico (partidas guardadas antes de que el mapa fuera aleatorio).
@@ -22,7 +22,8 @@ export const SITES = { station: { ...CLASSIC_SITES.station } }
 
 function placeSites(R, caves) {
   const used = [...caves]
-  for (const [id, [lo, hi]] of [['station', [4, 7]]]) {
+  const k = BIG / 5 // en el mapa grande todo se reparte más lejos
+  for (const [id, [lo, hi]] of [['station', [Math.round(4 * k), Math.round(7 * k)]]]) {
     let z = CLASSIC_SITES[id].zone
     for (let k = 0; k < 4000; k++) {
       const c = Math.floor(R() * ZONES)
@@ -47,11 +48,12 @@ export function placeCaves(seed) {
   }
   const R = rng(seed * 31 + 7)
   const picked = []
+  const k = BIG / 5 // en el mapa grande las cuevas quedan más lejos y más separadas
   for (let tries = 0; picked.length < CLASSIC.length && tries < 5000; tries++) {
     const z = Math.floor(R() * ZONES)
     const d = zoneDist(z, START_ZONE)
-    const minGap = tries < 3000 ? 5 : 3 // si no hay sitio, se acercan un poco
-    if (d < 5 || d > 10 || picked.some((p) => zoneDist(p, z) < minGap)) continue
+    const minGap = Math.round((tries < 3000 ? 5 : 3) * k) // si no hay sitio, se acercan un poco
+    if (d < Math.round(5 * k) || d > Math.round(10 * k) || picked.some((p) => zoneDist(p, z) < minGap)) continue
     picked.push(z)
   }
   picked.sort((a, b) => zoneDist(a, START_ZONE) - zoneDist(b, START_ZONE))

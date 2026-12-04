@@ -104,7 +104,7 @@ export const newState = () => ({
   total: 0,
   goal: 0,
   moon: 0, // luna actual (cambia de color al limpiarla entera)
-  sector: 112, // mini-zona actual (centro del mapa 15x15)
+  sector: 112, // mini-zona actual (al crear la partida se pone la del centro de su mapa)
   unlocked: [112],
   done: [],
   // garaje de robots: zone = mini-zona donde trabaja; wait = segundos para volver de la base

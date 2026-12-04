@@ -10,11 +10,10 @@ const mix = (t, P) => {
   return `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * t)).join(',')})`
 }
 
-const CELL = 14 // px de cada mini-zona en el minimapa
+const SIDE = 256 // ancho total del radar (px): igual con cualquier tamaño de mapa
 const GAP = 2 // entre mini-zonas
 const PAD = 1 // relleno de cada zona grande
 const ZGAP = 4 // entre zonas grandes
-const BIGW = PAD * 2 + SUB * CELL + (SUB - 1) * GAP // ancho fijo de cada zona grande
 
 // Iconos de las marcas (SVG, centrados en el punto)
 const icons = {
@@ -60,9 +59,12 @@ const icons = {
   ),
 }
 
-// Radar (solo para mirar): 5x5 zonas con sus 3x3 mini-zonas, tú, la base, robots, cuevas y regalos.
+// Radar (solo para mirar): 5x5 o 7x7 zonas con sus 3x3 mini-zonas, tú, la base, robots, cuevas y regalos.
 // El mundo da la vuelta: si sales por un lado apareces por el otro.
 export default function Minimap({ snap }) {
+  // en el mapa grande hay más casillas, así que se ven más pequeñas
+  const BIGW = (SIDE - (BIG - 1) * ZGAP) / BIG // ancho de cada zona grande
+  const CELL = (BIGW - PAD * 2 - (SUB - 1) * GAP) / SUB // px de cada mini-zona
   const done = new Set(snap.done)
   const P = moon(snap.moon)
   const bots = new Set(snap.bays.filter((b) => b.model >= 0 && b.zone != null).map((b) => b.zone))

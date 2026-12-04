@@ -1,4 +1,4 @@
-// Lunas: cuando limpias las 225 mini-zonas pasas a la siguiente, de otro color,
+// Lunas: cuando limpias todas las mini-zonas (225 o 441) pasas a la siguiente, de otro color,
 // y su polvo vale más. Nunca se repite una luna: cada una tiene color y nombre propios.
 
 // 16 colores base × 6 variantes = 96 lunas con nombre; a partir de ahí se generan

@@ -20,7 +20,7 @@ import { BUYABLE, SUPER } from './game/vehicles'
 import { WEAPONS } from './game/aliens'
 import { PARTS } from './game/parts'
 import { ROBOTS, robotCost } from './game/robots'
-import { DONE_AT, START_ZONE, ZONES, zoneReward } from './game/map'
+import { DONE_AT, START_ZONE, ZONES, setMapSize, zoneReward } from './game/map'
 import { moon } from './game/moons'
 import { TOOLS, UPGRADES, cost, fmt, goal, newState } from './game/config'
 import Admin from './components/Admin'
@@ -34,11 +34,17 @@ import { mapKeyOf, saveKeyOf } from './saves'
 
 const MAP_V = 4 // versión del mapa: si cambia, el mapa empieza de nuevo (se conservan dinero y mejoras)
 
-const fresh = () => ({ ...newState(), mapV: MAP_V, px: SPAWN.x, py: SPAWN.y })
+const fresh = () => ({ ...newState(), mapV: MAP_V, sector: START_ZONE, px: SPAWN.x, py: SPAWN.y })
 
 // Carga la partida y coloca sus rocas y cuevas (antes de pintar el minimapa)
-function load(key) {
+// size = tamaño del mapa elegido al crear la partida (las guardadas usan el suyo)
+function load(key, size) {
+  let saved = null
+  try { saved = JSON.parse(localStorage.getItem(key)) } catch { /* corrupta: partida nueva */ }
+  const mapSize = saved ? saved.mapSize ?? 'small' : size ?? 'small'
+  setMapSize(mapSize) // antes de todo lo demás: la base y el mapa dependen de él
   const st = readSave(key)
+  st.mapSize = mapSize
   setWorldSeed(st.seed)
   return st
 }
@@ -68,12 +74,12 @@ function readSave(key) {
 const MOVE_KEYS = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'])
 
 // Una partida en marcha (slot = ranura 1, 2 o 3). onExit vuelve al menú de inicio.
-export default function Game({ slot, onExit }) {
+export default function Game({ slot, size, onExit }) {
   const SAVE_KEY = saveKeyOf(slot)
   // El estado vive en un ref (el motor lo muta 60 veces/s);
   // React solo toma una "foto" unas 10 veces por segundo para pintar la UI.
   const store = useRef(null)
-  if (store.current === null) store.current = load(SAVE_KEY)
+  if (store.current === null) store.current = load(SAVE_KEY, size)
   const engineRef = useRef(null)
   const [snap, setSnap] = useState(() => ({ ...store.current, clean: 0, zoneClean: [], event: null, buffs: {}, cap: 0 }))
   // null = jugando · 'upgrades' | 'tools' | 'robots' | 'vehicles' | 'weapons' | 'super' = tienda de una sala de la base

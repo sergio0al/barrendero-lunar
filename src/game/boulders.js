@@ -2,7 +2,7 @@
 // Salen siempre igual en cada mini-zona (generadas con la semilla de la partida), así que no hace falta
 // guardarlas; cada partida nueva tiene su propia semilla y las rocas salen en otros sitios.
 // Algunas llevan minerales: cuanto más raro, más paga. Se pican empujando contra ellas.
-import { BASE, MAP_H, MAP_W, START_ZONE, ZH, ZW, mod } from './map'
+import { BASE, MAP_H, MAP_W, START_ZONE, ZH, ZONES, ZW, mod } from './map'
 import { CAVES, MOUTH_R, SITES, placeCaves } from './cave'
 
 // Rarezas: chance = % de las rocas grandes que salen de este tipo (suman 100).
@@ -39,13 +39,15 @@ function rng(seed) {
 }
 
 const cache = new Map()
+let worldZones = 0
 let worldSeed = 0 // 0 = mapa clásico (partidas antiguas)
 
 // Semilla del mapa de la partida: recoloca cuevas y rocas. Llamarla antes de dibujar nada.
 export function setWorldSeed(seed) {
   seed = seed >>> 0
-  if (seed === worldSeed && cache.size) return
+  if (seed === worldSeed && worldZones === ZONES && cache.size) return
   worldSeed = seed
+  worldZones = ZONES
   placeCaves(seed)
   cache.clear()
 }

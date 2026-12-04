@@ -1,16 +1,19 @@
-// Mapa: la Luna tiene 5x5 zonas grandes y cada una se divide en 3x3 mini-zonas
-// del tamaño de la pantalla. Internamente es una cuadrícula de 15x15 mini-zonas.
-export const BIG = 5 // zonas grandes por lado
+// Mapa: la Luna tiene BIG x BIG zonas grandes y cada una se divide en 3x3 mini-zonas
+// del tamaño de la pantalla. Cada partida elige su tamaño al crearla: pequeño (5x5, una
+// cuadrícula de 15x15 mini-zonas) o grande (7x7, 21x21). Los valores de abajo cambian con
+// setMapSize al cargar la partida (los módulos que los importan ven siempre el actual).
+export const MAP_SIZES = { small: 5, big: 7 }
 export const SUB = 3 // mini-zonas por lado dentro de cada zona grande
-export const MAP_W = BIG * SUB
-export const MAP_H = BIG * SUB
-export const ZONES = MAP_W * MAP_H
-export const START_ZONE = Math.floor(ZONES / 2) // la del centro
 // Tamaño fijo de cada mini-zona en el mundo (px). El mundo da la vuelta: no hay bordes.
 export const ZW = 1600
 export const ZH = 1000
-export const WORLD_W = MAP_W * ZW
-export const WORLD_H = MAP_H * ZH
+export let BIG = 5 // zonas grandes por lado
+export let MAP_W = BIG * SUB
+export let MAP_H = BIG * SUB
+export let ZONES = MAP_W * MAP_H
+export let START_ZONE = Math.floor(ZONES / 2) // la del centro
+export let WORLD_W = MAP_W * ZW
+export let WORLD_H = MAP_H * ZH
 export const mod = (a, n) => ((a % n) + n) % n
 // Diferencia más corta entre dos coordenadas en un mundo que da la vuelta
 export const wrapD = (d, n) => mod(d + n / 2, n) - n / 2
@@ -18,6 +21,20 @@ export const wrapD = (d, n) => mod(d + n / 2, n) - n / 2
 export const zoneAt = (x, y) => mod(Math.floor(y / ZH), MAP_H) * MAP_W + mod(Math.floor(x / ZW), MAP_W)
 // Centro de la base lunar (en la mini-zona central)
 export const BASE = { x: (START_ZONE % MAP_W) * ZW + ZW / 2, y: Math.floor(START_ZONE / MAP_W) * ZH + ZH / 2, r: 95 }
+
+// Pone el tamaño del mapa de la partida ('small' o 'big'); hay que llamarlo antes de crear el motor
+export function setMapSize(size) {
+  BIG = MAP_SIZES[size] ?? MAP_SIZES.small
+  MAP_W = MAP_H = BIG * SUB
+  ZONES = MAP_W * MAP_H
+  START_ZONE = Math.floor(ZONES / 2)
+  WORLD_W = MAP_W * ZW
+  WORLD_H = MAP_H * ZH
+  BASE.x = (START_ZONE % MAP_W) * ZW + ZW / 2
+  BASE.y = Math.floor(START_ZONE / MAP_W) * ZH + ZH / 2
+}
+// Mini-zonas de un mapa del tamaño dado (para el menú de partidas)
+export const zonesOf = (size) => ((MAP_SIZES[size] ?? MAP_SIZES.small) * SUB) ** 2
 export const DONE_AT = 0.95 // al llegar aquí la mini-zona se limpia sola al 100 %
 export const zoneReward = (nDone) => Math.round(20 * 1.9 ** (nDone / SUB ** 2))
 

@@ -1,6 +1,6 @@
 // Tutorial del principio: pasos con una explicación, una flecha que te dice adónde ir
 // y una condición para pasar al siguiente. s.tut = paso actual (-1 = terminado o saltado).
-import { BASE } from './map'
+import { BASE, ZONES } from './map'
 import { IH, ROOMS } from './interior'
 
 const pad = (id) => {
@@ -16,7 +16,7 @@ export const STEPS = [
     id: 'intro',
     title: 'Bienvenido, operario B-07',
     text: 'Tu nave se estrelló en una luna cubierta de polvo. Tu trabajo es dejarla limpia.',
-    goal: 'Objetivo: barre los 225 sectores de la luna (el radar de abajo a la derecha los muestra) para pasar a la siguiente. El polvo se vende por monedas, y con ellas compras salas y mejoras para limpiar cada vez más rápido.',
+    get goal() { return `Objetivo: barre los ${ZONES} sectores de la luna (el radar de abajo a la derecha los muestra) para pasar a la siguiente. El polvo se vende por monedas, y con ellas compras salas y mejoras para limpiar cada vez más rápido.` }, // 225 o 441 según el mapa
     modal: true,
   },
   {

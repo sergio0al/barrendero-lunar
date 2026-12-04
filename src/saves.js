@@ -1,6 +1,6 @@
 // Partidas guardadas: 3 ranuras en localStorage (estado + polvo del mapa de cada una).
 import { moon } from './game/moons'
-import { ZONES } from './game/map'
+import { zonesOf } from './game/map'
 import { PARTS } from './game/parts'
 
 export const SLOTS = [1, 2, 3]
@@ -32,7 +32,8 @@ export function slotInfo(slot) {
       coins: s.coins || 0,
       moonName: moon(s.moon || 0).name,
       done: (s.done || []).length,
-      zones: ZONES,
+      zones: zonesOf(s.mapSize),
+      big: s.mapSize === 'big',
       parts: (s.parts || []).length,
       totalParts: PARTS.length,
       superShip: !!s.superShip,
