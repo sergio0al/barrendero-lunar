@@ -4,10 +4,10 @@ import { BASE, BIG, DONE_AT, MAP_W, START_ZONE, WORLD_H, WORLD_W, ZH, ZONES, ZW,
 import { ROBOTS, drawRobot } from './robots'
 import { moon } from './moons'
 import { renderRock } from './surface'
-import { drawBase } from './station'
-import { SUPER, brushOffset, drawVehicle, vehicle } from './vehicles'
-import { ENTRY, IH, IW, ROOMS, canWalk, drawInteriorDynamic, isExit, isLocked, lockedDoorNear, nearDesk, padAt, renderInterior, roomEntry, setUnlocked } from './interior'
-import { ENEMIES, MAX_HP, drawBlast, drawBullet, drawChest, drawCrystal, drawEnemy, drawOrb, drawWeapon, makeEnemy, partyDmg, partyHp, weapon } from './aliens'
+import { atBaseDoor, drawBase, pushBase, underBase } from './station'
+import { SUPER, brushOffset, drawVehicle, vehicle, vehicleExtras } from './vehicles'
+import { ENTRY, IH, IW, ROOMS, canWalk, drawInteriorDynamic, isExit, isLocked, lockedDoorNear, machineNear, nearDesk, padAt, renderInterior, roomEntry, setUnlocked } from './interior'
+import { ENEMIES, MAX_HP, WEAPONS, drawBlast, drawBullet, drawChest, drawCrystal, drawEnemy, drawOrb, drawWeapon, makeEnemy, partyDmg, partyHp, weapon } from './aliens'
 import { BOSSES, BOSS_DMG, CONTACT_DMG, PHASE_NAMES, drawBoss, makeBoss, phaseOf, updateBoss } from './bosses'
 import { drawPart } from './parts'
 import { PARTS } from './parts'
@@ -19,13 +19,24 @@ import { LOST_EVERY, LOST_LEAVE, LOST_TALK, VISITORS, hasSkill, visitorById } fr
 import { FIRST_QUEST, QUEST_GAP, makeQuest, questDone } from './quests'
 import { fireMate, freeId, makeMate, mateTip, moonPlayers, playerSuit, updateMate } from './coop'
 import { fx, gunOf, lvOf } from './skills'
-import { BEACON_R, beacons, drawBeacon, drawExtract, refineKg, refineLv } from './structures'
+import { BEACON_R, MACHINES, beacons, drawBeacon, drawExtract, refineRate } from './structures'
 import { caveFlow, navStep } from './nav'
 
 // Críticos: cada impacto tiene esta probabilidad (más con «Puntería») de hacer CRIT_MULT veces el daño
 const CRIT_CHANCE = 0.15
 const CRIT_MULT = 2
 const MOON_TRANS = 6.5 // s que dura el viaje a la luna siguiente (tras el jefe final)
+
+// Vida del Núcleo Lunar en cada luna. Se calcula con el arma más potente que se vende en esa luna
+// (su daño «útil»: de cada ráfaga, como mucho 3 balas le dan) para que con ella dure ~1 min solo, y
+// un 25 % más por luna, porque el árbol (Munición, Gatillo, Puntería) también sube: así sigue siendo
+// difícil con lo que tienes. Antes crecía ×1,8 por luna sin mirar las armas (a partir de la luna 3,
+// sin armas nuevas, era imposible). Con más jugadores aguanta mucho más: +85 % por cada uno de más.
+export function finalHp(moonLv, party = 1) {
+  const w = [...WEAPONS].reverse().find((q) => (q.moon ?? 0) <= moonLv) ?? WEAPONS[WEAPONS.length - 1]
+  const dps = w.dmg * w.rate * Math.min(w.shots, 3)
+  return Math.round(60 * dps * 1.25 ** moonLv * (1 + 0.85 * Math.max(0, party - 1)))
+}
 const CHEST_OPEN = 0.9 // s que tarda un cofre en abrirse
 const CHEST_REACH = 62 // px desde los que se puede abrir un cofre
 const BEACON_SPEED = 0.6 // las balizas venden más despacio que la tolva de la base
@@ -36,7 +47,7 @@ import { SITE_R, doorXY, drawStation, padXY, siteXY } from './sites'
 import { drawStationLive, lampGlow, lampHoles, makeStation, renderStationTile } from './research'
 import { EVENT_GAP, EVENT_TTL, FIRST_EVENT, drawGift, kindById, pickKind } from './events'
 import { uiScale } from '../ui'
-import { FINAL, drawFinalBoss, drawFinalGround, drawFinalOrb, drawFinalScreen, drawFinalWarnings, drawMark, finalBlocks, finalHits, makeFinal, updateFinal } from './finalboss'
+import { FINAL, LAVA_R, LAVA_TALK, ROCK_FALL_T, drawFinalBoss, drawFinalGround, drawFinalOrb, drawFinalScreen, drawFinalWarnings, drawLavaRock, drawMark, drawRockFall, finalBlocks, finalHits, makeFinal, updateFinal } from './finalboss'
 
 const BOSS_DEATH = 1.4 // segundos que tarda el jefe en reventar
 
@@ -209,6 +220,13 @@ export class Engine {
       for (let cy = Math.max(0, Math.floor((b.y - rr) / CELL)); cy <= Math.min(ROWS - 1, Math.floor((b.y + rr) / CELL)); cy++)
         for (let cx = Math.max(0, Math.floor((b.x - rr) / CELL)); cx <= Math.min(COLS - 1, Math.floor((b.x + rr) / CELL)); cx++)
           if (Math.hypot((cx + 0.5) * CELL - b.x, (cy + 0.5) * CELL - b.y) < rr) arr[cy * COLS + cx] = 0
+    }
+    // debajo de la base no hay polvo
+    if (i === START_ZONE) {
+      const R = BASE.r * 4
+      for (let cy = Math.max(0, Math.floor((ZH / 2 - R) / CELL)); cy <= Math.min(ROWS - 1, Math.floor((ZH / 2 + R) / CELL)); cy++)
+        for (let cx = Math.max(0, Math.floor((ZW / 2 - R) / CELL)); cx <= Math.min(COLS - 1, Math.floor((ZW / 2 + R) / CELL)); cx++)
+          if (underBase((cx + 0.5) * CELL - ZW / 2, (cy + 0.5) * CELL - ZH / 2, BASE.r)) arr[cy * COLS + cx] = 0
     }
     return arr
   }
@@ -470,6 +488,10 @@ export class Engine {
     const me = { x: px, y: py }
     if (ar > 0 && this.auraP && p.moving) { const f = from(this.auraP, me); got += this.sweepLine(f.x, f.y, px, py, BODY_R + ar, pow) }
     this.auraP = me
+    // naves de luna: cepillos de más (trasero, alas, drones que giran)
+    const ex = this.extraBrushes(this.s.lv.veh || 0, px, py, p.a)
+    ex.forEach((b, k) => { const q = this.extraP?.[k]; if (q && (p.moving || b.orbit)) { const f = from(q, b); got += this.sweepLine(f.x, f.y, b.x, b.y, b.r, pow) } })
+    this.extraP = ex
     this.tip = tip
     this.brush = brush
     if (got > 0) this.s.total += got
@@ -478,6 +500,15 @@ export class Engine {
       for (let k = 0; k < n; k++)
         this.particles.push({ x0: tip.x + (Math.random() - 0.5) * r, y0: tip.y + (Math.random() - 0.5) * r, t: 0, d: 0.45 + Math.random() * 0.3, arc: (Math.random() - 0.5) * 60, s: 1.5 + Math.random() * 1.5 })
     }
+  }
+
+  // Cepillos extra de las naves de luna en el mundo (orbit = drones/anillo: barren aunque estés quieto)
+  extraBrushes(lv, x, y, a) {
+    if (lv < 9 || this.s.scene !== 'moon' || this.final) return []
+    const t = performance.now() / 1000
+    const ux = Math.cos(a), uy = Math.sin(a), rx = -uy, ry = ux
+    const mt = fx.motor(this.s)
+    return vehicleExtras(lv, t).brushes.map((b) => ({ x: x + ux * b.f + rx * b.s, y: y + uy * b.f + ry * b.s, r: b.r * mt, orbit: b.orbit }))
   }
 
   // Hacia dónde quieres ir: el joystick táctil (si lo estás usando) o WASD / flechas
@@ -567,9 +598,24 @@ export class Engine {
       this.s.sector = zoneAt(this.s.px, this.s.py)
     }
     this.sweepPlayer()
-    // ¿has entrado en la base?
-    const d = Math.hypot(wrapD(this.s.px - BASE.x, WORLD_W), wrapD(this.s.py - BASE.y, WORLD_H))
-    if (d < BASE.r * 0.8) this.startTrans('enter')
+    // ¿has entrado en la base? (solo por la puerta grande)
+    if (this.atDoor(this.s.px, this.s.py, BODY_R + 2 + this.vehicle().w * 0.4)) this.startTrans('enter')
+  }
+
+  // ¿Hay alguien delante de la puerta? (se abre sola)
+  doorNear() {
+    const near = (x, y) => {
+      const dx = wrapD(x - BASE.x, WORLD_W), dy = wrapD(y - BASE.y, WORLD_H)
+      return Math.abs(dx) < BASE.r * 1.1 && dy > BASE.r * 0.6 && dy < BASE.r * 2.3
+    }
+    if (this.s.scene === 'moon' && !this.final && near(this.s.px, this.s.py)) return true
+    if (this.underRoof()) return true
+    return this.mates.some((m) => !m.hidden && near(m.vx ?? m.x, m.vy ?? m.y))
+  }
+
+  // ¿(x, y) está tocando la puerta de la base? (pr = radio del que entra)
+  atDoor(x, y, pr) {
+    return atBaseDoor(wrapD(x - BASE.x, WORLD_W), wrapD(y - BASE.y, WORLD_H), pr, BASE.r)
   }
 
   // ---------- minerales ----------
@@ -602,6 +648,12 @@ export class Engine {
       const dx = wrapD(x - cx, WORLD_W), dy = wrapD(y - cy, WORLD_H)
       const d = Math.hypot(dx, dy), min = SITE_R[id] + pr
       if (d < min && d > 0.01) { x = cx + (dx / d) * min; y = cy + (dy / d) * min }
+    }
+    // la base también es sólida (módulos y pasillos)
+    const bx = wrapD(x - BASE.x, WORLD_W), by = wrapD(y - BASE.y, WORLD_H)
+    if (Math.abs(bx) < BASE.r * 3.2 + pr && Math.abs(by) < BASE.r * 2.6 + pr) {
+      const [qx, qy] = pushBase(bx, by, pr, BASE.r)
+      x = BASE.x + qx; y = BASE.y + qy
     }
     return [x, y]
   }
@@ -915,6 +967,12 @@ export class Engine {
         : { text: `Te faltan ${fmt(Math.ceil(d.cost - s.coins))} monedas`, ok: false }
       : null
     if (this.prompt) return
+    const mk = machineNear(s.ix, s.iy)
+    if (mk >= 0) {
+      const M = MACHINES[mk], l = lvOf(s, M.id)
+      this.prompt = { text: `Pulsa E: ${M.name} (${l ? 'nivel ' + l : 'apagado'})`, ok: true, machine: mk }
+      return
+    }
     if (nearDesk(s.ix, s.iy)) {
       this.prompt = { text: this.diaryNew ? `Pulsa E: leer tu diario (${this.diaryNew} nuevo${this.diaryNew > 1 ? 's' : ''})` : 'Pulsa E: leer tu diario', ok: true, diary: true }
       return
@@ -942,7 +1000,14 @@ export class Engine {
     const s = this.s
     const e = roomEntry(id, s.ix, s.iy)
     if (!e) { this.roomIntro = id; return }
-    this.cut = { id, path: [e.before, e.door, e.inside], i: 0, t: 0 }
+    // desde donde estás, hacia dentro: primero te pones en línea con la puerta (de lado, sin retroceder)
+    // y luego cruzas. Antes ibas a un punto delante de la puerta y, si ya estabas pegado, dabas un paso atrás
+    const along = e.dir[0] ? 0 : 1 // eje por el que se cruza la puerta (0 = x, 1 = y)
+    const here = [s.ix, s.iy]
+    const line = [...e.door]
+    line[along] = here[along] * e.dir[along] > e.door[along] * e.dir[along] ? e.door[along] : here[along]
+    const path = Math.hypot(line[0] - s.ix, line[1] - s.iy) > 4 ? [line, e.door, e.inside] : [e.door, e.inside]
+    this.cut = { id, path, i: 0, t: 0 }
     this.keys.clear()
     const host = roomHost(this.crew, id)
     if (host) {
@@ -1133,7 +1198,7 @@ export class Engine {
     for (const m of this.mates) if (m.remote && m.p) who.push([m.p, m.loc === 'moon' ? [m.x, m.y] : null])
     this.beaconSelling = null
     for (const [p, at] of who) {
-      const kg = refineKg(refineLv(p))
+      const kg = refineRate(p)
       if (kg > 0) p.coins += kg * this.price(p) * dt
       const b = at && this.beaconAt(at[0], at[1])
       if (!b) continue
@@ -1233,7 +1298,7 @@ export class Engine {
   hurt(dmg, who) {
     dmg *= partyDmg(this.party()) // con más jugadores, todo pega más
     if (who?.p) return this.hurtMate(who, dmg)
-    if (this.god) return // modo dios (menú de administrador)
+    if (this.god || this.down) return // modo dios (menú de administrador) · derribado contra el jefe final
     if ((this.s.lv.veh || 0) >= SUPER && this.s.scene === 'moon' && !this.final) return // escudo de la supernave (en la superficie; contra el jefe final no sirve)
     this.s.hp -= dmg
     this.regenWait = 4
@@ -1259,6 +1324,7 @@ export class Engine {
   // Invitado online herido: solo baja su vida
   hurtMate(m, dmg) {
     const p = m.p
+    if (m.down) return
     if ((p.lv.veh || 0) >= SUPER && this.s.scene === 'moon' && !this.final) return // escudo de la supernave
     p.hp -= dmg
     m.regenWait = 4
@@ -1331,8 +1397,19 @@ export class Engine {
     for (const m of this.mates) {
       const p = m.p
       if (!p) continue
+      if (m.down) continue // derribado contra el jefe final: espera a que acabe la pelea
       m.regenWait = (m.regenWait ?? 0) - dt
-      if (m.regenWait <= 0) p.hp = Math.min(this.maxHp(p), p.hp + 4 * dt * (hasSkill(this.s, 'heal') ? 2 : 1) * fx.regen(p))
+      const fighting = this.final && m.loc === 'moon' // contra el jefe final nadie se cura solo
+      if (m.regenWait <= 0 && !fighting) p.hp = Math.min(this.maxHp(p), p.hp + 4 * dt * (hasSkill(this.s, 'heal') ? 2 : 1) * fx.regen(p))
+      if (p.hp <= 0 && fighting) {
+        // cooperativo: queda derribado mientras los demás siguen; si era el último en pie, perdéis todos
+        p.hp = 0
+        m.down = true
+        if (this.down && !this.finalAlive().length) { this.wipeFinal(); return }
+        this.tell(p, '¡Te han derribado! Tus compañeros siguen luchando: si ganan, cobras igual')
+        this.notices.push(`El jugador ${m.id} ha caído`)
+        continue
+      }
       if (p.hp <= 0) {
         p.hp = this.maxHp(p)
         p.bucket = 0
@@ -1351,7 +1428,7 @@ export class Engine {
     // enemigos: van a por el jugador más cercano (cada uno tiene su vida).
     // Online, si estás en pausa el juego sigue para los demás, pero a ti no te buscan ni te pegan
     const away = this.paused || document.hidden || ghost // ghost: tú no estás aquí
-    const players = (s.scene === 'moon' ? moonPlayers(this) : this.cavePlayers()).filter((q) => !(away && q.host))
+    const players = (s.scene === 'moon' ? moonPlayers(this) : this.cavePlayers()).filter((q) => !((away || this.down) && q.host))
     if (!players.length) return // no hay nadie jugando aquí
     // aparecen enemigos: en la Luna al azar, en la cueva los que hay colocados al acercarte
     if (this.final) {
@@ -1460,7 +1537,7 @@ export class Engine {
       b.cd = (b.cd || 0) - dt
       for (const q of players) if (Math.hypot(b.x - q.x, b.y - q.y) < BOSSES[b.i].r + BODY_R && b.cd <= 0) { b.cd = 1; this.hurt(BOSSES[b.i].contact ?? CONTACT_DMG, q) }
     }
-    if (this.final) this.updateFinalFight(dt, sp)
+    if (this.final) this.updateFinalFight(dt)
     // disparos enemigos (jefes en la cueva; escupidores en la Luna y en la cueva)
     for (const o of this.orbs) {
       ;[o.x, o.y] = sp.fix(o.x + o.vx * dt, o.y + o.vy * dt)
@@ -1503,7 +1580,15 @@ export class Engine {
       if (this.regenWait <= 0 && !(this.boss && BOSSES[this.boss.i].hard) && !this.final) s.hp = Math.min(this.maxHp(), s.hp + 4 * dt * (hasSkill(s, 'heal') ? 2 : 1) * fx.regen(s))
       this.hurtFlash = Math.max(0, this.hurtFlash - dt * 2)
     }
-    if (!ghost && s.hp <= 0) {
+    if (!ghost && s.hp <= 0 && !this.down) {
+      // contra el jefe final, con invitados aún en pie: te quedas derribado mirando (si ganan, cobras igual)
+      if (this.final && this.finalAlive().length) {
+        s.hp = 0
+        this.down = true
+        this.notices.push('¡Te han derribado! Tus compañeros siguen luchando…')
+        for (const m of this.mates) if (m.p) this.tell(m.p, 'El anfitrión ha caído: ¡seguid vosotros!')
+        return
+      }
       s.hp = this.maxHp()
       s.bucket = 0
       this.stat('deaths')
@@ -1517,7 +1602,7 @@ export class Engine {
     // invitados dentro de la cueva: disparan con su arma (en la Luna lo hace updateMate)
     if (s.scene === 'cave') for (const q of players) if (q.p) fireMate(this, q, dt, q.input?.fire)
     this.fireCd -= dt
-    const wantFire = !ghost && !away && (this.firing || this.keys.has('fire'))
+    const wantFire = !ghost && !away && !this.down && (this.firing || this.keys.has('fire'))
     if (ghost) { /* tú no estás en esta cueva */ } else if (gun.dmg > 0) {
       let target = null
       if (this.firing && this.aim) target = Math.atan2(this.aim[1] - this.H / 2, this.aim[0] - this.W / 2)
@@ -1592,7 +1677,14 @@ export class Engine {
       }
     }
     for (const c of this.crystals) {
-      const pl = players.find((q) => Math.hypot(wrapD(c.x - q.x, WORLD_W), wrapD(c.y - q.y, WORLD_H)) < 28)
+      // las naves con imán los atraen de lejos
+      let pl = null, best = Infinity
+      for (const q of players) {
+        const dx = wrapD(q.x - c.x, WORLD_W), dy = wrapD(q.y - c.y, WORLD_H), d = Math.hypot(dx, dy)
+        if (d < 28) { pl = q; break }
+        const mg = vehicleExtras((q.p ?? s).lv.veh || 0).magnet
+        if (mg && d < 28 + mg && d < best) { best = d; c.x = mod(c.x + (dx / d) * Math.min(d, 420 * dt), WORLD_W); c.y = mod(c.y + (dy / d) * Math.min(d, 420 * dt), WORLD_H) }
+      }
       if (pl) {
         const p = pl.p ?? s // lo cobra quien lo coge
         const coins = Math.max(10, Math.round(this.capacity(p) * this.price(p) * 0.4 * fx.geo(p)))
@@ -1832,47 +1924,131 @@ export class Engine {
     return { x, y }
   }
 
-  // Empieza el terremoto: la arena se forma donde estás (pero lejos de la base)
+  // ---- la piedra de lava: al limpiar la luna entera cae del cielo cerca de ti (lejos de la base).
+  // Se queda en el suelo (y en la partida guardada) hasta que le ganes al Núcleo Lunar
+  spawnLavaRock() {
+    const s = this.s
+    if (s.lavaRock || this.rockFall || this.final || s.scene !== 'moon') return
+    const need = FINAL.R + BASE.r * 2.5
+    for (let k = 0; k < 120; k++) {
+      const a = Math.random() * Math.PI * 2, d = 480 + Math.random() * 260 + k * 25
+      const x = mod(s.px + Math.cos(a) * d, WORLD_W), y = mod(s.py + Math.sin(a) * d, WORLD_H)
+      if (Math.hypot(wrapD(x - BASE.x, WORLD_W), wrapD(y - BASE.y, WORLD_H)) < need || hitsBoulder(x, y, LAVA_R + 40)) continue
+      this.rockFall = { x, y, t: 0, hit: false }
+      this.notices.push('¡La Luna entera está limpia! Algo cae del cielo…')
+      return
+    }
+  }
+
+  // Animación de la caída (también la ven los invitados: ver GuestEngine.receive)
+  updateRockFall(dt) {
+    const R = this.rockFall
+    this.rockShake = Math.max(0, (this.rockShake || 0) - dt * 20)
+    if (!R) return
+    R.t += dt
+    if (!R.hit) this.rockShake = Math.max(this.rockShake, 1 + R.t * 2.5)
+    if (!R.hit && R.t >= ROCK_FALL_T) {
+      R.hit = true
+      this.s.lavaRock = { x: R.x, y: R.y }
+      this.rockShake = 26
+      for (const [r, c] of [[260, '#fde68a'], [170, '#f97316'], [90, '#ffffff']]) this.blasts.push({ x: R.x, y: R.y, r, t: 0, cave: false, color: c })
+      for (let k = 0; k < 40; k++) this.shards.push(this.shard(R.x, R.y, 40, k % 3 ? '#f97316' : '#57534e', 1.2))
+      if (!this.link) { // (en el invitado no: se lo cuenta el anfitrión)
+        this.notices.push('¡Una piedra de lava! Sigue la flecha naranja y pulsa E junto a ella')
+        for (const m of this.mates) if (m.p) this.tell(m.p, '¡Ha caído una piedra de lava! Id todos: pulsad E junto a ella para luchar contra el Núcleo Lunar')
+      }
+    }
+    if (R.t >= ROCK_FALL_T + 1.5) this.rockFall = null
+  }
+
+  // Junto a la piedra: «Pulsa E»
+  checkLava() {
+    const L = this.s.lavaRock
+    if (!L || this.final || (this.rockFall && !this.rockFall.hit) || this.dist(L.x, L.y) > LAVA_TALK) return
+    this.prompt = { text: this.mates.length ? 'Pulsa E: despertar al Núcleo Lunar (lucharéis todos)' : 'Pulsa E: despertar al Núcleo Lunar', ok: true, lava: true }
+  }
+
+  // Flecha naranja hacia la piedra de lava (si no se ve en pantalla)
+  drawLavaArrow(g) {
+    const L = this.s.lavaRock
+    if (!L || this.final) return
+    const dx = wrapD(L.x - this.s.px, WORLD_W), dy = wrapD(L.y - this.s.py, WORLD_H)
+    if (Math.abs(dx) < this.W / 2 - 60 && Math.abs(dy) < this.H / 2 - 60) return
+    const a = Math.atan2(dy, dx), R = 180
+    const pulse = 1 + 0.15 * Math.sin(performance.now() / 160)
+    const x = this.W / 2 + Math.cos(a) * R, y = this.H / 2 + Math.sin(a) * R
+    g.save()
+    g.translate(x, y); g.rotate(a); g.scale(pulse, pulse)
+    g.shadowColor = '#f97316'; g.shadowBlur = 14
+    g.fillStyle = '#f97316'; g.strokeStyle = '#0f172a'; g.lineWidth = 2
+    g.beginPath(); g.moveTo(18, 0); g.lineTo(-10, -13); g.lineTo(-4, 0); g.lineTo(-10, 13); g.closePath(); g.fill(); g.stroke()
+    g.restore()
+    const label = `NÚCLEO LUNAR · ${Math.round(Math.hypot(dx, dy) / 20)} M`
+    g.font = '700 12px "Chakra Petch", system-ui'; g.textAlign = 'center'
+    const w = g.measureText(label).width + 14
+    const tx = this.W / 2 + Math.cos(a) * (R + 26 + (w / 2) * Math.abs(Math.cos(a))), ty = this.H / 2 + Math.sin(a) * (R + 32)
+    plate(g, tx, ty - 10, w, 20, 'rgba(15,23,42,0.92)', '#f97316')
+    g.fillStyle = '#fed7aa'; g.fillText(label, tx, ty + 4)
+  }
+
+  // Empieza el terremoto: la arena se forma alrededor de la piedra de lava y todos los que estáis en
+  // la superficie entráis en ella (los invitados online se colocan ellos solos al recibirlo)
   startFinal() {
     const s = this.s
     if (this.final || s.scene !== 'moon') return
     const R = FINAL.R
-    let ax = s.px, ay = s.py
-    const bdx = wrapD(ax - BASE.x, WORLD_W), bdy = wrapD(ay - BASE.y, WORLD_H), bd = Math.hypot(bdx, bdy)
-    const need = R + BASE.r * 2.5
-    if (bd < need) {
-      const a = bd > 1 ? Math.atan2(bdy, bdx) : Math.PI / 2
-      ax = BASE.x + Math.cos(a) * need
-      ay = BASE.y + Math.sin(a) * need
-    }
-    this.arena = { x: mod(ax, WORLD_W), y: mod(ay, WORLD_H) }
-    // te quedas dentro de la arena
-    const [lx, ly] = this.toLocal(s.px, s.py), ld = Math.hypot(lx, ly), m = R - 90
-    if (ld > m) [s.px, s.py] = this.toWorld((lx / ld) * m, (ly / ld) * m)
+    if (!s.lavaRock) s.lavaRock = { x: s.px, y: mod(s.py - 300, WORLD_H) } // (admin) sin piedra: delante de ti
+    this.arena = { x: s.lavaRock.x, y: s.lavaRock.y }
+    this.rockFall = null
+    // te pones en la arena, alrededor de la piedra (no encima: de ahí sale él)
+    const [lx, ly] = this.toLocal(s.px, s.py), ld = Math.hypot(lx, ly)
+    const a = ld > 1 ? Math.atan2(ly, lx) : Math.PI / 2, rr = Math.max(300, Math.min(R - 120, ld))
+    ;[s.px, s.py] = this.toWorld(Math.cos(a) * rr, Math.sin(a) * rr)
     s.sector = zoneAt(s.px, s.py)
-    // Vida fija según la luna (y los jugadores): antes dependía de tu arma, así que mejorarla no servía
-    // de nada contra él. Ahora un arma mejor (y «Munición mejorada») acortan la pelea de verdad.
-    // Luna 1: ~2 min con el Lanzador nova; luna 2: con la Tormenta iónica; luna 3: con el Cañón cuásar…
-    const hp = Math.round(1300 * 1.8 ** s.moon * partyHp(this.party()))
+    for (const m of this.mates) if (!m.remote) { m.x = mod(s.px + 45, WORLD_W); m.y = mod(s.py + 30, WORLD_H) }
+    const party = this.party()
     this.clearFight()
-    this.final = makeFinal(hp)
+    this.final = makeFinal(finalHp(s.moon, party))
+    // más deprisa en cada luna (hasta +45 %) y un 12 % más por cada jugador de más
+    this.final.pace = Math.min(1.45, 1 + 0.06 * s.moon) * (1 + 0.12 * (party - 1))
+    this.final.party = party
+    this.down = false
+    for (const m of this.mates) m.down = false
+    this.focus = { i: 0, t: 3 }
     s.finalLock = true // los robots se apagan hasta que le ganes
     this.tip = this.brush = this.auraP = null
     this.stat('finalTries')
     if ((s.stats.finalTries || 0) <= 1) this.notices.push('¡La Luna entera tiembla! Tus robots se han apagado…')
+    if (party > 1) this.notices.push(`¡Contra el Núcleo Lunar entre ${party}! Es más duro, pero sois más`)
+    for (const m of this.mates) if (m.p) this.tell(m.p, m.loc === 'moon' ? '¡El Núcleo Lunar ha despertado! Luchad todos juntos' : '¡El Núcleo Lunar ha despertado! Sal a la Luna para ayudar')
   }
 
-  updateFinalFight(dt, sp) {
+  // Invitados online que siguen en pie en la pelea (en la superficie y sin derribar)
+  finalAlive() {
+    return this.mates.filter((m) => m.remote && m.input && m.loc === 'moon' && !m.down)
+  }
+
+  updateFinalFight(dt) {
     const F = this.final
     const s = this.s
-    const [px, py] = this.toLocal(sp.px, sp.py)
+    // jugadores en pie (coordenadas de la arena): tú, tu compañero local y los invitados de la superficie
+    const list = []
+    if (!this.down) list.push({ x: s.px, y: s.py })
+    for (const m of this.mates) if (!m.hidden && !m.down) list.push({ x: m.x, y: m.y, who: m })
+    if (!list.length) return
+    const players = list.map((q) => { const [x, y] = this.toLocal(q.x, q.y); return { x, y, who: q.who } })
+    // en cooperativo va cambiando de objetivo cada pocos segundos (así os ataca a todos)
+    this.focus ??= { i: 0, t: 3 }
+    this.focus.t -= dt
+    if (this.focus.t <= 0) { this.focus.i++; this.focus.t = 3.5 }
+    const tg = players[this.focus.i % players.length]
     const toW = (x, y) => this.toWorld(x, y)
     updateFinal(F, dt, {
-      px, py,
+      px: tg.x, py: tg.y, players,
       shoot: (x, y, a, speed, r, dmg, color) => { const [wx, wy] = toW(x, y); this.orbs.push({ x: wx, y: wy, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, r, dmg, color, life: 4.5, fin: true }) },
       mark: (x, y, r, delay, dmg, color, meteor) => { const [wx, wy] = toW(x, y); this.marks.push({ x: wx, y: wy, r, t: delay, total: delay, dmg, color, meteor, fin: true }) },
       spawn: (type, x, y) => { const [wx, wy] = toW(x, y); if (this.enemies.length < 14 && !hitsBoulder(wx, wy, 20)) this.enemies.push(makeEnemy(type, wx, wy, s.moon, this.party())) },
-      hurt: (d) => this.hurt(d),
+      hurt: (d, who) => this.hurt(d, who),
       blast: (x, y, r, color) => { const [wx, wy] = toW(x, y); this.blasts.push({ x: wx, y: wy, r, t: 0, cave: false, color }) },
       slow: (t) => { this.slow = Math.max(this.slow, t) },
     })
@@ -1920,15 +2096,24 @@ export class Engine {
     this.slow = 0.8
   }
 
-  // ¡Ganado! Siguiente luna
+  // ¡Ganado! Siguiente luna (cobráis todos, también los que estaban derribados)
   winFinal() {
     const s = this.s
     const coins = Math.round(5000 * this.price() * (1 + s.moon))
     s.coins += coins
+    for (const m of this.mates) if (m.p) {
+      const c = Math.round(5000 * this.price(m.p) * (1 + s.moon))
+      m.p.coins += c
+      m.p.hp = this.maxHp(m.p)
+      this.tell(m.p, `¡Habéis derrotado al Núcleo Lunar! +${fmt(c)} monedas`)
+    }
+    for (const m of this.mates) m.down = false
+    this.down = false
     this.stat('finalKills')
     this.final = null
     this.clearFight()
     s.finalLock = false
+    s.lavaRock = null
     s.hp = this.maxHp(s)
     s.moon++
     s.done = []
@@ -1939,28 +2124,49 @@ export class Engine {
     this.notices.push(`¡Luna completada! Ahora: ${m.name} · polvo ×${fmt(m.mult)}`)
   }
 
-  // Te ha ganado: el polvo vuelve a la mini-zona de la base (los robots siguen apagados)
+  // Os ha ganado a todos: cada uno vuelve a la base (los robots siguen apagados). La piedra de lava
+  // se queda donde estaba: vuelve a ella y pulsa E para intentarlo otra vez
   loseFinal() {
-    const s = this.s
     this.final = null
     this.clearFight()
-    const i = START_ZONE
-    this.zones.delete(i)
-    delete this.packed[i]
-    this.zoneClean[i] = 0
-    s.done = s.done.filter((z) => z !== i)
-    this.saveMap()
+    this.down = false
+    for (const m of this.mates) {
+      if (m.p && m.loc === 'moon') {
+        m.p.hp = this.maxHp(m.p)
+        m.p.bucket = 0
+        m.deaths = (m.deaths ?? 0) + 1 // su navegador le devuelve a la puerta de la base
+        this.tell(m.p, '¡El Núcleo Lunar os ha vencido! La piedra de lava sigue ahí: volved a intentarlo')
+      }
+      m.down = false
+    }
     this.stat('finalDeaths')
     this.notices.push('¡El Núcleo Lunar te ha vencido! Vuelves a la base…')
-    this.notices.push('El polvo ha cubierto la zona de la base: límpiala para volver a pelear')
+    this.notices.push('La piedra de lava sigue ahí: sigue la flecha naranja y pulsa E para volver a pelear')
   }
 
-  // A pie (el terremoto no deja ir en vehículo), sin barrer y sin poder salir de la arena
+  // Todos derribados (el último ha sido un invitado mientras tú ya estabas en el suelo): a la base
+  wipeFinal() {
+    const s = this.s
+    s.hp = this.maxHp()
+    s.bucket = 0
+    this.stat('deaths')
+    this.loseFinal()
+    this.enterBase()
+  }
+
+  // Cosas del jefe final de cada fotograma: si ya no queda nadie en pie, se acaba
+  checkFinalWipe() {
+    if (this.final && this.down && !this.finalAlive().length) this.wipeFinal()
+  }
+
+  // A pie (el terremoto no deja ir en vehículo), sin barrer y sin poder salir de la arena.
+  // Derribado (cooperativo): no te mueves; miras cómo luchan los demás
   walkFinal(dt) {
     const F = this.final
     const s = this.s
     const p = this.pl
     this.tip = this.brush = this.auraP = null
+    if (this.down) { p.moving = false; return }
     const [dx, dy] = this.moveDir()
     p.moving = !this.paused && !!(dx || dy)
     let nx = s.px, ny = s.py
@@ -2283,8 +2489,10 @@ export class Engine {
     if (!this.pl.moving || this.trans) this.staminaMul(dt, false) // quieto (o entrando/saliendo): recuperas estamina
     this.updateShards(dt)
     this.updateLost(dt)
+    this.updateRockFall(dt)
+    this.checkFinalWipe()
     if (this.final) this.prompt = null // en plena pelea no se entra en ningún sitio
-    else if (s.scene === 'moon') { this.checkCaves(); if (!this.prompt) this.checkSites(); if (!this.prompt) this.checkLost() }
+    else if (s.scene === 'moon') { this.checkCaves(); if (!this.prompt) this.checkLava(); if (!this.prompt) this.checkSites(); if (!this.prompt) this.checkLost() }
     else if (s.scene === 'base') { if (this.cut) this.prompt = null; else this.checkLocks() }
     // la tripulación trabaja si hay alguien en la base (tú o un invitado online, que la ve igual que tú)
     if (s.scene === 'base' || this.mates.some((m) => m.loc === 'base')) updateCrew(this.crew, dt, new Set(Object.keys(this.questMarks())), s.ix, s.iy)
@@ -2294,12 +2502,14 @@ export class Engine {
       if (!this.paused && this.prompt?.ok) {
         if (this.prompt.talk) this.talkTo = this.prompt.talk
         else if (this.prompt.diary) this.openDiary = true
+        else if (this.prompt.machine != null) this.openMachine = this.prompt.machine
         else if (this.prompt.unlock) this.buyRoom(this.prompt.unlock)
         else if (this.prompt.site) this.enterSite()
         else if (this.prompt.teleport) this.startTrans('site', () => this.enterBase())
         else if (this.prompt.note != null) { this.readNote = this.prompt.note; if (!s.notes.includes(this.prompt.note)) s.notes.push(this.prompt.note) }
         else if (this.prompt.power) this.powerStation()
         else if (this.prompt.lost) this.followLost()
+        else if (this.prompt.lava) this.startFinal()
         else if (this.prompt.search != null) this.search = { i: this.prompt.search, t: 0, dur: 1.2 }
         else if (s.scene === 'moon') { const i = this.prompt.cave; this.startTrans('site', () => this.enterCave(i)) }
         else if (this.prompt.chest != null) this.openChest(this.prompt.chest)
@@ -2417,7 +2627,7 @@ export class Engine {
     const y = this.H / 2 + BODY_R + 26
     g.font = '700 12px "Chakra Petch", system-ui'
     g.textAlign = 'center'
-    const label = `${Math.floor(s.bucket)} / ${cap} KG`
+    const label = `${fmt(Math.floor(s.bucket))} / ${fmt(cap)} KG` // abreviado (125k) para que no tape las paredes
     const tw = g.measureText(label).width + 16
     plate(g, x, y, tw, 20, full ? 'rgba(220,38,38,0.95)' : 'rgba(15,23,42,0.9)', full ? '#fca5a5' : '#334155')
     // barrita de llenado
@@ -2752,7 +2962,51 @@ export class Engine {
   }
 
   // Barrendero en el centro de la pantalla (vehículo solo fuera de la base)
+  // Cooperativo contra el jefe final: te han derribado y miras cómo siguen los demás
+  drawDowned(g) {
+    const t = performance.now() / 1000
+    const cx = this.W / 2, cy = this.H / 2
+    // tu sitio: una cruz de casco en el suelo
+    g.save()
+    g.globalAlpha = 0.55 + 0.25 * Math.sin(t * 3)
+    g.strokeStyle = '#f8fafc'; g.lineWidth = 4
+    g.beginPath(); g.arc(cx, cy, 16, 0, Math.PI * 2); g.stroke()
+    g.beginPath(); g.moveTo(cx - 9, cy - 9); g.lineTo(cx + 9, cy + 9); g.moveTo(cx + 9, cy - 9); g.lineTo(cx - 9, cy + 9); g.stroke()
+    g.globalAlpha = 1
+    g.font = '700 22px "Chakra Petch", system-ui'; g.textAlign = 'center'
+    const msg = 'TE HAN DERRIBADO', sub = 'Tus compañeros siguen luchando: si ganan, cobras igual'
+    const w = Math.max(g.measureText(msg).width, 420) + 40
+    plate(g, cx, this.H - 120, w, 62, 'rgba(15,23,42,0.92)', '#f43f5e')
+    g.fillStyle = '#fecdd3'; g.fillText(msg, cx, this.H - 92)
+    g.font = '600 13px "Chakra Petch", system-ui'; g.fillStyle = '#cbd5e1'; g.fillText(sub, cx, this.H - 72)
+    g.restore()
+  }
+
+  // Cepillos extra (discos que giran) y drones de las naves de luna
+  drawExtras(g, lv, x, y, a, t) {
+    for (const b of this.extraBrushes(lv, x, y, a)) {
+      const [sx, sy] = this.toScreen(b.x, b.y)
+      g.save(); g.translate(sx, sy)
+      if (b.orbit) { // dron: cuerpo con hélices y disco barredor debajo
+        g.fillStyle = 'rgba(250,204,21,0.25)'; g.beginPath(); g.arc(0, 0, b.r, 0, Math.PI * 2); g.fill()
+        g.strokeStyle = 'rgba(250,204,21,0.7)'; g.lineWidth = 2; g.setLineDash([5, 5]); g.lineDashOffset = -t * 30; g.stroke(); g.setLineDash([])
+        g.fillStyle = '#78350f'; g.beginPath(); g.arc(0, 0, 9, 0, Math.PI * 2); g.fill()
+        g.fillStyle = '#fde047'; g.beginPath(); g.arc(0, 0, 4, 0, Math.PI * 2); g.fill()
+        g.rotate(t * 30); g.fillStyle = 'rgba(226,232,240,0.7)'; g.fillRect(-14, -1.5, 28, 3); g.fillRect(-1.5, -14, 3, 28)
+      } else { // disco cepillo (semitransparente para que se vea la nave)
+        g.globalAlpha = 0.45
+        g.rotate(t * 9)
+        g.fillStyle = '#fbcfe8'; g.beginPath(); g.arc(0, 0, b.r, 0, Math.PI * 2); g.fill()
+        g.strokeStyle = 'rgba(131,24,67,0.5)'; g.lineWidth = 2
+        for (let k = 0; k < 8; k++) { const q = (k * Math.PI) / 4; g.beginPath(); g.moveTo(Math.cos(q) * b.r * 0.3, Math.sin(q) * b.r * 0.3); g.lineTo(Math.cos(q) * b.r * 0.95, Math.sin(q) * b.r * 0.95); g.stroke() }
+        g.fillStyle = '#831843'; g.beginPath(); g.arc(0, 0, b.r * 0.22, 0, Math.PI * 2); g.fill()
+      }
+      g.restore()
+    }
+  }
+
   drawHero(g, t, onVehicle, inCave = false) {
+    if (this.down && this.final) return // derribado: ver drawDowned
     const cx = this.W / 2, cy = this.H / 2
     const p = this.pl
     const veh = this.vehicle()
@@ -2772,6 +3026,7 @@ export class Engine {
       return
     }
     if (onVehicle) drawVehicle(g, veh.id, cx, cy, p.a, t, !inCave) // en la cueva no se barre: sin cepillo
+    if (onVehicle && !inCave) this.drawExtras(g, this.s.lv.veh || 0, this.s.px, this.s.py, p.a, t)
     let tx, ty
     if (onVehicle && this.tip && !inCave) [tx, ty] = this.toScreen(this.tip.x, this.tip.y)
     else {
@@ -2802,7 +3057,7 @@ export class Engine {
     const off = m.tipOff ?? (m.input?.tip ? [wrapD(m.input.tip.x - m.x, WORLD_W), wrapD(m.input.tip.y - m.y, WORLD_H)] : null)
     const tip = off ? { x: mx + off[0], y: my + off[1] } : mateTip(this, m, r)
     const veh = lv ? vehicle(L.veh || 0) : null
-    if (veh) drawVehicle(g, veh.id, cx, cy, m.a, t, true)
+    if (veh) { drawVehicle(g, veh.id, cx, cy, m.a, t, true); if (!this.cave) this.drawExtras(g, L.veh || 0, mx, my, m.a, t) }
     const fill = m.fill ?? (m.p ? m.p.bucket / this.capacity(m.p) : this.s.bucket / this.capacity())
     const [tx, ty] = this.toScreen(tip.x, tip.y)
     drawTool(g, tool(L.size).id, tx, ty, r, Math.atan2(cy - ty, cx - tx) - HANDLE, fill >= 0.999, t)
@@ -2943,7 +3198,7 @@ export class Engine {
     g.save()
     g.translate(ox, oy)
     const others = this.mates.filter((m) => m.loc === 'base').map((m) => ({ x: m.vix ?? m.ix, y: m.viy ?? m.iy }))
-    drawInteriorDynamic(g, this.s, t, this.pad, this.diaryNew, others)
+    drawInteriorDynamic(g, this.s, t, this.pad, this.diaryNew, others, MACHINES.map((M) => lvOf(this.s, M.id)))
     drawCrew(g, this.crew, t, this.s.ix, this.s.iy, this.questMarks())
     for (const m of this.mates) if (m.loc === 'base') this.drawMateInside(g, m, m.vix ?? m.ix, m.viy ?? m.iy, t) // online: otros jugadores en la base
     g.restore()
@@ -2963,11 +3218,12 @@ export class Engine {
     const g = this.c.ov.getContext('2d')
     const F = this.s.scene === 'moon' ? this.final : null
     // terremoto: tiembla toda la pantalla (menos la barra del jefe)
-    const sh = F && !this.paused ? (F.shake + F.kick) * 0.6 : 0
+    const sh = F && !this.paused ? (F.shake + F.kick) * 0.6 : this.s.scene === 'moon' ? this.rockShake || 0 : 0 // (o la piedra de lava al caer)
     if (sh > 0.2) { g.save(); g.translate((Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh) }
     this.drawScene()
     if (sh > 0.2) g.restore()
     if (F) drawFinalScreen(g, F, this.W, this.H, performance.now() / 1000)
+    if (F && this.down) this.drawDowned(g)
     this.drawTrans(g)
     this.drawMoonTrans(g)
   }
@@ -3002,7 +3258,7 @@ export class Engine {
     g.globalAlpha = 1
     // base
     const [bx, by] = this.toScreen(BASE.x, BASE.y)
-    if (this.onScreen(bx, by, BASE.r * 3)) drawBase(g, bx, by, BASE.r, t, this.inBase)
+    if (this.onScreen(bx, by, BASE.r * 3)) drawBase(g, bx, by, BASE.r, t, this.doorNear())
     // balizas de venta
     {
       const on = lvOf(this.s, 'beacon') > 0
@@ -3015,6 +3271,16 @@ export class Engine {
     {
       const [sx, sy] = this.toScreen(...siteXY('station'))
       if (this.onScreen(sx, sy, 300)) drawStation(g, sx, sy, t, !!this.s.stationOn)
+    }
+    // piedra de lava (al limpiar la luna) y su caída
+    const RF = this.rockFall
+    if (this.s.lavaRock && !this.final && !(RF && !RF.hit)) {
+      const [sx, sy] = this.toScreen(this.s.lavaRock.x, this.s.lavaRock.y)
+      if (this.onScreen(sx, sy, 300)) drawLavaRock(g, sx, sy, t, this.prompt?.lava)
+    }
+    if (RF && !RF.hit) {
+      const [sx, sy] = this.toScreen(RF.x, RF.y)
+      drawRockFall(g, sx, sy, Math.min(1, RF.t / ROCK_FALL_T), t)
     }
     // jefe final: grietas del suelo y muro de la arena
     const F = this.final
@@ -3056,7 +3322,7 @@ export class Engine {
     if (this.underRoof() && this.onScreen(bx, by, BASE.r * 3)) {
       g.save()
       g.beginPath(); g.arc(bx, by, BASE.r * 1.02, 0, Math.PI * 2); g.clip()
-      drawBase(g, bx, by, BASE.r, t, this.inBase)
+      drawBase(g, bx, by, BASE.r, t, this.doorNear())
       g.restore()
     }
     // enemigos y disparos
@@ -3099,6 +3365,7 @@ export class Engine {
       this.drawCanister(g)
       this.drawCompass(g)
       this.drawLostArrow(g)
+      this.drawLavaArrow(g)
       this.drawCaveRadar(g)
       this.drawPrompt(g)
     }

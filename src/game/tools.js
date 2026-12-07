@@ -370,6 +370,22 @@ const tools = {
   // herramientas de las lunas siguientes: la cósmica con otros colores
   nebula(g, r, t = 0) { tinted(g, 'hue-rotate(120deg) saturate(1.3)', () => tools.cosmic(g, r, t)) },
   galactic(g, r, t = 0) { tinted(g, 'hue-rotate(210deg) saturate(1.6) brightness(1.15)', () => tools.cosmic(g, r, t)) },
+  // lunas siguientes: la cósmica con otros colores y un halo que crece con cada una
+  plasma(g, r, t = 0) { halo(g, r, t, '#fb923c'); tinted(g, 'hue-rotate(300deg) saturate(1.8) brightness(1.1)', () => tools.cosmic(g, r, t)) },
+  vortex(g, r, t = 0) { halo(g, r, t, '#2dd4bf', 2); tinted(g, 'hue-rotate(60deg) saturate(1.7) brightness(1.15)', () => tools.cosmic(g, r, t)) },
+  quantum(g, r, t = 0) { halo(g, r, t, '#a78bfa', 3); tinted(g, 'hue-rotate(160deg) saturate(2) brightness(1.2)', () => tools.cosmic(g, r, t)) },
+  bigbang(g, r, t = 0) { halo(g, r, t, '#fde047', 4); tinted(g, 'saturate(2.2) brightness(1.35) contrast(1.1)', () => tools.cosmic(g, r, t)) },
+}
+
+// Halo de energía que gira alrededor de las herramientas de las últimas lunas (n = cuántos anillos)
+function halo(g, r, t, color, n = 1) {
+  g.save()
+  for (let k = 0; k < n; k++) {
+    g.strokeStyle = color; g.globalAlpha = 0.45 - k * 0.07; g.lineWidth = 2
+    g.setLineDash([r * 0.25, r * 0.18]); g.lineDashOffset = (k % 2 ? 1 : -1) * t * r * 2
+    g.beginPath(); g.arc(0, 0, r * (1.05 + k * 0.1), 0, Math.PI * 2); g.stroke()
+  }
+  g.restore()
 }
 
 function tinted(g, filter, fn) {

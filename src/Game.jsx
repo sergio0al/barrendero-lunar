@@ -23,7 +23,7 @@ import { diaryFound, diaryUnread } from './game/diary'
 import { QUESTS } from './game/quests'
 import { STEPS } from './game/tutorial'
 import { ACHIEVEMENTS } from './game/achievements'
-import { BUYABLE, SUPER } from './game/vehicles'
+import { MAX_VEH, SUPER } from './game/vehicles'
 import { WEAPONS } from './game/aliens'
 import { PARTS } from './game/parts'
 import { ROBOTS } from './game/robots'
@@ -41,7 +41,7 @@ import { mapKeyOf, saveKeyOf } from './saves'
 import { HostLink, MAX_GUESTS } from './game/online'
 import { netError } from './game/net'
 import { SKILLS, buySkill as buySkillIn, migrateSkills } from './game/skills'
-import { OFFLINE_RATE, REFINE_MAX_OFFLINE, buyRefine as buyRefineIn, refineKg, refineLv } from './game/structures'
+import { buyRefine as buyRefineIn, offlineMax, offlineRate, refineRate } from './game/structures'
 import { buildSuper as buildSuperIn, payBay as payBayIn, buySuit as buySuitIn, buyUpgrade, buyVehicle as buyVehicleIn, buyWeapon as buyWeaponIn, wearSuit as wearSuitIn } from './game/shop'
 
 const MAP_V = 4 // versión del mapa: si cambia, el mapa empieza de nuevo (se conservan dinero y mejoras)
@@ -116,6 +116,7 @@ export default function Game({ slot, onExit }) {
   useEffect(() => () => { hostRef.current?.close(); hostRef.current = null }, [])
   const [talk, setTalk] = useState(null) // astronauta con el que hablas
   const [intro, setIntro] = useState(null) // sala recién comprada cuyo encargado te habla
+  const [machine, setMachine] = useState(0) // máquina de la Refinería que estás usando
   const offlineDone = useRef(false)
   const [note, setNote] = useState(null) // nota de la estación abandonada que estás leyendo
   const tutCtx = useRef({}) // datos del paso del tutorial (desde dónde empezaste a andar…)
@@ -164,7 +165,7 @@ export default function Game({ slot, onExit }) {
       maxStamina: e?.maxStamina() ?? 100,
       party: e?.party() ?? 1,
       price: e?.price() ?? 0,
-      refineRate: e ? refineKg(refineLv(store.current)) * e.price() : 0,
+      refineRate: e ? refineRate(store.current) * e.price() : 0,
     })
   }
 
@@ -190,15 +191,21 @@ export default function Game({ slot, onExit }) {
         e.guide = now?.guide?.(s) ?? null
         e.paused = shopRef.current !== null || s.tut === 0 || turnRef.current // con el móvil en vertical, el juego espera
       }
-      // Refinería: lo que ha ganado mientras no jugabas (a medio ritmo, como mucho 8 h)
+      // Refinería: lo que ha ganado mientras no jugabas (a medio ritmo y como mucho 8 h; más con el Compresor)
       if (e && !offlineDone.current) {
         offlineDone.current = true
-        const secs = Math.min(REFINE_MAX_OFFLINE, (Date.now() - (s.savedAt ?? Date.now())) / 1000)
-        const got = refineKg(refineLv(s)) * e.price() * secs * OFFLINE_RATE
+        const secs = Math.min(offlineMax(s), (Date.now() - (s.savedAt ?? Date.now())) / 1000)
+        const got = refineRate(s) * e.price() * secs * offlineRate(s)
         if (secs > 60 && got >= 1) { s.coins += got; say(`La Refinería ha trabajado mientras no estabas: +${fmt(got)} monedas`) }
       }
       // acabas de comprar una sala: su encargado te cuenta qué hay
       if (e?.roomIntro && shopRef.current === null) { setIntro(e.roomIntro); setShop('roomIntro') }
+      // has pulsado E delante de una máquina de la Refinería
+      if (e?.openMachine != null) {
+        const mk = e.openMachine
+        e.openMachine = null
+        if (shopRef.current === null) { setMachine(mk); setShop('refinery') }
+      }
       // has pulsado E junto a un astronauta con bocadillo
       if (e?.talkTo) {
         const name = e.talkTo
@@ -235,9 +242,9 @@ export default function Game({ slot, onExit }) {
         ;(s.stats ||= {}).zones = (s.stats.zones || 0) + 1
         say(`${fin === s.sector ? '¡Mini-zona limpia!' : '¡Tus robots han limpiado una mini-zona!'} +${fmt(reward)} monedas`)
       }
-      // ¿luna entera limpia? → terremoto y jefe final; si le ganas, pasas a la siguiente luna
-      // (lo hace el motor). Si sales de la base o recargas la partida con la luna limpia, vuelve a salir.
-      if (e && s.done.length >= ZONES && !e.final && s.scene === 'moon' && !e.trans && shopRef.current === null) e.startFinal()
+      // ¿luna entera limpia? → cae una piedra de lava; junto a ella, con E, sale el jefe final (lo hace
+      // el motor). Si le ganas, pasas a la siguiente luna; si no, la piedra sigue ahí (va en la partida guardada)
+      if (e && s.done.length >= ZONES && !s.lavaRock && !e.final && s.scene === 'moon' && !e.trans && shopRef.current === null) e.spawnLavaRock()
       // logros (uno por vez, para que se vea cada aviso)
       const got = (s.ach ||= [])
       const ach = ACHIEVEMENTS.find((a) => !got.includes(a.id) && a.test(s))
@@ -337,7 +344,7 @@ export default function Game({ slot, onExit }) {
   const shopDo = (msg) => { if (msg) say(msg); if (msg !== null) refresh() }
   const buy = (id) => shopDo(buyUpgrade(store.current, id))
   const buySkill = (id) => shopDo(buySkillIn(store.current, id))
-  const buyRefine = () => shopDo(buyRefineIn(store.current))
+  const buyRefine = (k) => shopDo(buyRefineIn(store.current, k))
   const buyVehicle = () => shopDo(buyVehicleIn(store.current))
   const buyWeapon = () => shopDo(buyWeaponIn(store.current))
 
@@ -437,7 +444,7 @@ export default function Game({ slot, onExit }) {
       case 'gun': s.lv.gun = v; break
       case 'robots': for (const b of s.bays) { b.model = v; b.paid = 0; b.load = 0 } break
       case 'maxUpgrades': maxUp(); break
-      case 'maxAll': maxUp(); s.lv.size = TOOLS.length - 1; s.lv.veh = BUYABLE.length - 1; s.lv.gun = WEAPONS.length - 1; for (const b of s.bays) b.model = ROBOTS.length - 1; break
+      case 'maxAll': maxUp(); s.lv.size = TOOLS.length - 1; s.lv.veh = MAX_VEH; s.lv.gun = WEAPONS.length - 1; for (const b of s.bays) b.model = ROBOTS.length - 1; break
       case 'tp': e.adminTeleport(v[0], v[1]); break
       case 'spawn': e.adminSpawn(v); break
       case 'killAll': e.adminKillAll(); break
@@ -490,7 +497,7 @@ export default function Game({ slot, onExit }) {
       {shop !== null && (
         <div className="absolute inset-0 z-20" style={{ zoom: k }}>
           {shop === 'upgrades' && <SkillTree snap={snap} onBuy={buySkill} onClose={close} onReset={reset} />}
-          {shop === 'refinery' && <Refinery snap={snap} onBuy={buyRefine} onClose={close} />}
+          {shop === 'refinery' && <Refinery key={machine} snap={snap} machine={machine} onBuy={buyRefine} onClose={close} />}
           {shop === 'roomIntro' && <RoomIntro key={intro} room={intro} onClose={close} />}
           {shop === 'robots' && <Garage snap={snap} onPay={payBay} onClose={close} />}
           {shop === 'vehicles' && <Vehicles snap={snap} onBuy={buyVehicle} onClose={close} />}

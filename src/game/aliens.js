@@ -12,6 +12,9 @@ export const WEAPONS = [
   // de las lunas siguientes (moon = luna desde la que se venden): los enemigos allí aguantan más
   { id: 'storm', name: 'Tormenta iónica', dmg: 7, rate: 2.2, shots: 3, spread: 0.25, speed: 1100, cost: 3e9, pierce: true, color: '#22d3ee', moon: 1 },
   { id: 'quasar', name: 'Cañón cuásar', dmg: 12, rate: 2.5, shots: 5, spread: 0.35, speed: 1200, cost: 2e11, pierce: true, color: '#f472b6', moon: 2 },
+  { id: 'pulsar', name: 'Lanza púlsar', dmg: 20, rate: 2.8, shots: 5, spread: 0.32, speed: 1300, cost: 1.4e13, pierce: true, color: '#facc15', moon: 3 },
+  { id: 'nebulon', name: 'Desintegrador nebular', dmg: 34, rate: 3, shots: 6, spread: 0.4, speed: 1350, cost: 1e15, pierce: true, color: '#34d399', moon: 4 },
+  { id: 'supernova', name: 'Cañón supernova', dmg: 58, rate: 3.2, shots: 7, spread: 0.45, speed: 1400, cost: 7e16, pierce: true, color: '#fb7185', moon: 5 },
 ]
 export const weapon = (l) => WEAPONS[Math.min(l || 0, WEAPONS.length - 1)]
 
@@ -71,15 +74,22 @@ export function drawWeapon(g, id, x, y, a, k = 1) {
   g.translate(x, y)
   g.rotate(a)
   g.scale(k, k)
-  const len = { pistol: 14, rifle: 22, triple: 20, ray: 26, nova: 28, storm: 30, quasar: 32 }[id]
+  const len = { pistol: 14, rifle: 22, triple: 20, ray: 26, nova: 28, storm: 30, quasar: 32, pulsar: 34, nebulon: 35, supernova: 37 }[id] ?? 30
+  const big = id === 'pulsar' || id === 'nebulon' || id === 'supernova'
   g.fillStyle = '#1f2937'
   rr(g, -6, -4, len + 6, 8, 3); g.fill()
   if (id === 'triple') for (const yy of [-5, 5]) { rr(g, 2, yy - 2, len - 4, 4, 2); g.fill() }
   g.fillStyle = w.color
   rr(g, len - 4, -3, 6, 6, 2); g.fill()
-  if (id === 'ray' || id === 'nova' || id === 'storm' || id === 'quasar') { g.fillStyle = w.color; circle(g, 4, 0, 5); g.fill() }
-  if (id === 'storm' || id === 'quasar') { g.strokeStyle = w.color; g.lineWidth = 1.5; for (const yy of [-6, 6]) { g.beginPath(); g.moveTo(0, yy); g.lineTo(len - 6, yy * 0.6); g.stroke() } }
-  if (id === 'quasar') { g.fillStyle = '#fff'; circle(g, len, 0, 2.5); g.fill() }
+  if (id === 'ray' || id === 'nova' || id === 'storm' || id === 'quasar' || big) { g.fillStyle = w.color; circle(g, 4, 0, 5); g.fill() }
+  if (id === 'storm' || id === 'quasar' || big) { g.strokeStyle = w.color; g.lineWidth = 1.5; for (const yy of [-6, 6]) { g.beginPath(); g.moveTo(0, yy); g.lineTo(len - 6, yy * 0.6); g.stroke() } }
+  if (id === 'quasar' || big) { g.fillStyle = '#fff'; circle(g, len, 0, 2.5); g.fill() }
+  if (big) { // aletas y núcleo que late
+    g.fillStyle = w.color
+    for (const yy of [-1, 1]) { g.beginPath(); g.moveTo(-4, yy * 4); g.lineTo(-10, yy * 11); g.lineTo(4, yy * 5); g.closePath(); g.fill() }
+    g.globalAlpha = 0.5 + 0.5 * Math.sin(performance.now() / 120); g.fillStyle = '#fff'; circle(g, 4, 0, 2.5); g.fill(); g.globalAlpha = 1
+    if (id === 'supernova') { g.strokeStyle = w.color; g.lineWidth = 1.5; circle(g, len - 2, 0, 7); g.stroke() }
+  }
   g.restore()
 }
 

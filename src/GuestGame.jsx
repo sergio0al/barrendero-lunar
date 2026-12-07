@@ -6,7 +6,7 @@ import TouchControls from './components/TouchControls'
 import SkillTree from './components/SkillTree'
 import Refinery from './components/Refinery'
 import RoomIntro from './components/RoomIntro'
-import { refineKg, refineLv } from './game/structures'
+import { refineRate } from './game/structures'
 import ToolShop from './components/ToolShop'
 import Armory from './components/Armory'
 import Vehicles from './components/Vehicles'
@@ -71,6 +71,7 @@ export default function GuestGame({ code, slot, onExit }) {
   const [intro, setIntro] = useState(null) // sala que acabas de abrir: su encargado te la explica
   const [myId, setMyId] = useState(null)
   const [note, setNote] = useState(null)
+  const [machine, setMachine] = useState(0) // máquina de la Refinería que estás usando
   const readRef = useRef(null) // entradas del diario que ya has leído (en esta partida online)
   const [toast, setToast] = useState(null)
   const toastQ = useRef([])
@@ -133,6 +134,7 @@ export default function GuestGame({ code, slot, onExit }) {
       if (e.roomIntro && !paused && panelRef.current === null) { setIntro(e.roomIntro); setPanel('roomIntro') }
       // diario (mesa del Dormitorio) y terminales de la estación
       if (e.openDiary) { e.openDiary = false; if (!paused && panelRef.current === null) setPanel('diary') }
+      if (e.openMachine != null) { const mk = e.openMachine; e.openMachine = null; if (!paused && panelRef.current === null) { setMachine(mk); setPanel('refinery') } }
       if (e.readNote != null) { const id = e.readNote; e.readNote = null; if (!paused && panelRef.current === null) { setNote(id); setPanel('note') } }
       if (e.notices.length) toastQ.current.push(...e.notices.splice(0))
       if (!toastQ.current.length) setToast(null)
@@ -153,7 +155,7 @@ export default function GuestGame({ code, slot, onExit }) {
         caves: [...(s.caves ?? [])],
         ach: [...(s.ach ?? [])],
         bosses: [...(s.bosses ?? [])],
-        final: false,
+        final: !!e.final && s.scene === 'moon', // contra el jefe final: la interfaz se esconde (como al anfitrión)
         wait: e.wait,
         diaryRead: [...readRef.current],
         maxHp: e.maxHp(),
@@ -161,7 +163,7 @@ export default function GuestGame({ code, slot, onExit }) {
         maxStamina: e.maxStamina(),
         party: new Set([...e.mates.map((m) => m.id), e.myId]).size,
         price: e.price(),
-        refineRate: refineKg(refineLv(s)) * e.price(),
+        refineRate: refineRate(s) * e.price(),
       })
     }
     const ui = setInterval(step, 100)
@@ -216,7 +218,7 @@ export default function GuestGame({ code, slot, onExit }) {
         {snap && !paused && !panelId && !snap.moonTrans && (
           <>
             <Hud snap={snap} touch={touch} />
-            <Minimap snap={snap} />
+            {!snap.final && <Minimap snap={snap} />}
             <div className="absolute top-3 left-1/2 -translate-x-1/2 bg-sky-900/90 border border-sky-400/60 px-3 py-1 font-game text-xs font-bold tracking-widest text-sky-100">
               ONLINE · SALA {code} · JUGADOR {myId}{slot == null ? ' · SIN GUARDAR' : ''}
             </div>
@@ -238,7 +240,7 @@ export default function GuestGame({ code, slot, onExit }) {
       {panelId && snap && (
         <div className="absolute inset-0 z-20" style={{ zoom: k }}>
           {panelId === 'upgrades' && <SkillTree snap={snap} guest onBuy={(id) => send({ t: 'buy', kind: 'skill', id })} onClose={close} />}
-          {panelId === 'refinery' && <Refinery snap={snap} onBuy={() => send({ t: 'buy', kind: 'refine' })} onClose={close} />}
+          {panelId === 'refinery' && <Refinery key={machine} snap={snap} machine={machine} onBuy={(k) => send({ t: 'buy', kind: 'refine', id: k })} onClose={close} />}
           {panelId === 'roomIntro' && <RoomIntro key={intro} room={intro} onClose={close} />}
           {panelId === 'tools' && <ToolShop snap={snap} onBuy={(id) => send({ t: 'buy', kind: 'upgrade', id })} onClose={close} />}
           {panelId === 'weapons' && <Armory snap={snap} onBuy={() => send({ t: 'buy', kind: 'weapon' })} onClose={close} />}

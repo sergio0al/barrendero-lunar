@@ -3,7 +3,7 @@
 import { TOOLS, UPGRADES, cost, moonOk } from './config'
 import { buySkill } from './skills'
 import { buyRefine } from './structures'
-import { BUYABLE, SUPER } from './vehicles'
+import { SUPER, VEHICLES, nextVehicle } from './vehicles'
 import { ROBOTS, robotCost } from './robots'
 import { PARTS } from './parts'
 import { ROOM_COST, setUnlocked } from './interior'
@@ -22,12 +22,13 @@ export function buyUpgrade(s, id, moon = s.moon ?? 0) {
   return ''
 }
 
-export function buyVehicle(s) {
-  const next = (s.lv.veh || 0) + 1
-  if (next >= BUYABLE.length || s.coins < BUYABLE[next].cost) return null
-  s.coins -= BUYABLE[next].cost
+export function buyVehicle(s, _id, moon = s.moon ?? 0) {
+  const next = nextVehicle(s.lv.veh || 0)
+  const v = VEHICLES[next]
+  if (!v || s.coins < v.cost || !moonOk(v, moon)) return null
+  s.coins -= v.cost
   s.lv.veh = next
-  return `¡Ahora vas en ${BUYABLE[next].name}!`
+  return `¡Ahora vas en ${v.name}!`
 }
 
 export function buyWeapon(s, _id, moon = s.moon ?? 0) {
@@ -75,7 +76,7 @@ export function payBay(world, i, p = world) {
 export function buildSuper(p, parts) {
   if (p.superShip || (parts?.length ?? 0) < PARTS.length) return null
   p.superShip = true
-  p.lv.veh = SUPER
+  p.lv.veh = Math.max(p.lv.veh || 0, SUPER) // si ya llevas una nave de luna, te la quedas
   return '¡Supernave estelar construida!'
 }
 

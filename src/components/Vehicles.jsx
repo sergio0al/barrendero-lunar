@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
-import { fmt } from '../game/config'
-import { BUYABLE as VEHICLES, SUPER, drawVehicle, speedText } from '../game/vehicles'
+import { fmt, moonOk } from '../game/config'
+import { SHOP_VEH, SUPER, VEHICLES, drawVehicle, nextVehicle, speedText } from '../game/vehicles'
 import { drawPlayer } from '../game/player'
 import { renderFit } from './fitDraw'
 import { btn, Key, panel } from './Hud'
@@ -27,8 +27,10 @@ function VehiclePreview({ i, size = 96 }) {
 
 // Garaje de vehículos: siempre vas montado en el mejor que tengas
 export default function Vehicles({ snap, onBuy, onClose }) {
-  const hasSuper = (snap.lv.veh || 0) >= SUPER
-  const owned = Math.min(snap.lv.veh || 0, VEHICLES.length - 1)
+  const lv = snap.lv.veh || 0
+  const hasSuper = lv === SUPER
+  const owned = lv
+  const next = nextVehicle(lv)
 
   return (
     <div className="absolute inset-0 z-20 grid place-items-center bg-slate-950/60 backdrop-blur-sm font-game text-white" onMouseDown={onClose}>
@@ -36,7 +38,7 @@ export default function Vehicles({ snap, onBuy, onClose }) {
         <header className="flex items-center justify-between px-6 py-4 border-b border-white/10">
           <div>
             <h2 className="text-2xl font-bold">Vehículos</h2>
-            <p className="text-sm text-slate-400">{hasSuper ? 'Ya tienes la Supernave estelar: la usas siempre.' : 'Más rápidos y con un cepillo delante más ancho. Vas siempre en el mejor que tengas.'}</p>
+            <p className="text-sm text-slate-400">{hasSuper ? 'Vas en la Supernave estelar. Las naves de las lunas siguientes son aún mejores.' : 'Más rápidos y con un cepillo delante más ancho. Vas siempre en el mejor que tengas. Las naves de luna traen trucos nuevos.'}</p>
           </div>
           <div className="flex items-center gap-3">
             <span className="flex items-center gap-1.5 text-xl font-bold tabular-nums">
@@ -50,10 +52,12 @@ export default function Vehicles({ snap, onBuy, onClose }) {
         </header>
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-5 overflow-y-auto">
-          {VEHICLES.map((v, i) => {
+          {SHOP_VEH.map((i) => {
+            const v = VEHICLES[i]
             const have = i <= owned
-            const isNext = i === owned + 1
-            const can = isNext && snap.coins >= v.cost
+            const isNext = i === next
+            const gate = !moonOk(v, snap.moon)
+            const can = isNext && !gate && snap.coins >= v.cost
             return (
               <div
                 key={v.id}
@@ -63,13 +67,16 @@ export default function Vehicles({ snap, onBuy, onClose }) {
               >
                 <VehiclePreview i={i} />
                 <span className="font-bold text-center leading-tight">{have || isNext ? v.name : '???'}</span>
+                {v.moon ? <span className="rounded-[2px] bg-violet-500/20 px-2 py-0.5 text-[11px] font-bold text-violet-200">Luna {v.moon + 1}</span> : null}
+                {v.perk && (have || isNext) && <span className="text-center text-[11px] leading-tight text-cyan-200">{v.perk}</span>}
                 <div className="flex flex-wrap justify-center gap-1 text-xs font-semibold">
                   <span className="rounded-[2px] bg-slate-950/70 px-2 py-0.5">{speedText(v.v)}</span>
                   <span className="rounded-[2px] bg-slate-950/70 px-2 py-0.5">cepillo {v.w ? ((v.w * 2) / 20).toFixed(1) + ' m' : '—'}</span>
                 </div>
                 {i === owned && <span className="rounded-[2px] bg-amber-400 px-2 py-0.5 text-xs font-bold text-slate-900">En uso</span>}
                 {i < owned && <span className="rounded-[2px] bg-slate-700 px-2 py-0.5 text-xs font-bold">Tuyo</span>}
-                {i > owned && (
+                {i > owned && gate && isNext && <span className="text-center text-xs text-violet-300">Llega a la Luna {v.moon + 1}</span>}
+                {i > owned && !(gate && isNext) && (
                   <button
                     onClick={() => onBuy()}
                     disabled={!can}

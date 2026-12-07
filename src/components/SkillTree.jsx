@@ -9,6 +9,7 @@ import { Close, Coin, UpgradeIcon } from './Icons'
 const COLS = 7, ROWS = 5
 const X = (c) => ((c + 0.5) / COLS) * 100 // % del ancho
 const Y = (r) => ((r + 0.5) / ROWS) * 100 // % del alto
+const HEX = 'polygon(50% 0, 93% 25%, 93% 75%, 50% 100%, 7% 75%, 7% 25%)' // forma de las mejoras clave
 const colorOf = (k) => BRANCHES.find((b) => b.id === k.branch)?.color ?? '#a78bfa'
 const GLYPH = { core: 'LAB', reach: '⇔', stride: '»', motor: 'M', aura: '◎', beacon: '⌂', geo: '◆', synergy: '∑', prestige: '☾', botspeed: '⚙', bottank: 'XL', botpow: '▣', dmg: '✦', rate: '≡', crit: '⊕', armor: '⛨', stamina: '♥', loot: '$', lucky: '★' }
 
@@ -59,6 +60,10 @@ export default function SkillTree({ snap, onBuy, onClose, onReset, guest = false
               {b.name}
             </span>
           ))}
+          <span className="flex items-center gap-1.5 text-amber-200">
+            <span className="size-3 bg-amber-400" style={{ clipPath: HEX }} />
+            Mejora clave
+          </span>
         </div>
 
         <div className="overflow-auto px-4 py-2 min-h-0">
@@ -96,18 +101,36 @@ export default function SkillTree({ snap, onBuy, onClose, onReset, guest = false
                   style={{ left: `${X(q.col)}%`, top: `${Y(q.row)}%` }}
                   aria-label={q.name}
                 >
-                  <span
-                    className={`relative grid place-items-center size-12 rounded-lg transition group-hover:scale-110 ${on ? 'scale-110' : ''}`}
-                    style={{
-                      background: st === 'locked' ? '#0f172a' : ql > 0 ? `${col}33` : '#1e293b',
-                      boxShadow: `0 0 0 ${on ? 3 : 2}px ${on ? '#fff' : st === 'locked' ? '#334155' : col}${st === 'buy' ? `, 0 0 14px ${col}` : ''}`,
-                      color: st === 'locked' ? '#64748b' : col,
-                    }}
-                  >
-                    <Glyph k={q} className="size-6" />
-                    {st === 'buy' && <span className="absolute -top-1 -right-1 size-3 rounded-full bg-emerald-400 ring-2 ring-slate-900 animate-pulse" />}
-                  </span>
-                  <span className="text-[11px] font-semibold leading-tight text-center w-24 text-slate-200">{q.name}</span>
+                  {q.key ? (
+                    // mejora clave: hexágono más grande con marco dorado que brilla (destaca entre las demás)
+                    <span
+                      className={`relative grid place-items-center size-[70px] transition group-hover:scale-110 ${on ? 'scale-110' : ''}`}
+                      style={{ filter: st === 'locked' ? 'none' : `drop-shadow(0 0 ${st === 'buy' || on ? 12 : 7}px ${on ? '#fff' : '#fbbf24'})` }}
+                    >
+                      <span className="absolute inset-0" style={{ clipPath: HEX, background: on ? '#fff' : st === 'locked' ? '#334155' : 'linear-gradient(135deg,#fde68a,#f59e0b 55%,#b45309)' }} />
+                      <span
+                        className="absolute inset-[4px] grid place-items-center"
+                        style={{ clipPath: HEX, background: st === 'locked' ? '#0f172a' : ql > 0 ? `radial-gradient(circle, ${col}66, ${col}22)` : '#1e293b', color: st === 'locked' ? '#64748b' : col }}
+                      >
+                        <Glyph k={q} className="size-7" />
+                      </span>
+                      <span className="absolute -bottom-1 rounded-[2px] bg-amber-400 px-1 text-[8px] font-bold leading-[11px] tracking-wider text-slate-950">CLAVE</span>
+                      {st === 'buy' && <span className="absolute top-0 right-1 size-3 rounded-full bg-emerald-400 ring-2 ring-slate-900 animate-pulse" />}
+                    </span>
+                  ) : (
+                    <span
+                      className={`relative grid place-items-center size-12 rounded-lg transition group-hover:scale-110 ${on ? 'scale-110' : ''}`}
+                      style={{
+                        background: st === 'locked' ? '#0f172a' : ql > 0 ? `${col}33` : '#1e293b',
+                        boxShadow: `0 0 0 ${on ? 3 : 2}px ${on ? '#fff' : st === 'locked' ? '#334155' : col}${st === 'buy' ? `, 0 0 14px ${col}` : ''}`,
+                        color: st === 'locked' ? '#64748b' : col,
+                      }}
+                    >
+                      <Glyph k={q} className="size-6" />
+                      {st === 'buy' && <span className="absolute -top-1 -right-1 size-3 rounded-full bg-emerald-400 ring-2 ring-slate-900 animate-pulse" />}
+                    </span>
+                  )}
+                  <span className={`text-[11px] font-semibold leading-tight text-center w-24 ${q.key ? 'text-amber-200' : 'text-slate-200'}`}>{q.name}</span>
                   <span className="text-[10px] font-bold tabular-nums text-slate-400 -mt-1">
                     {st === 'max' ? 'MÁX' : `${ql}${q.max !== undefined ? `/${q.max}` : ''}`}
                   </span>
@@ -121,6 +144,7 @@ export default function SkillTree({ snap, onBuy, onClose, onReset, guest = false
           <div className="min-w-0 flex-1">
             <div className="flex items-baseline gap-2">
               <span className="text-lg font-bold" style={{ color: colorOf(k) }}>{k.name}</span>
+              {k.key && <span className="rounded-[2px] bg-amber-400 px-1.5 text-[10px] font-bold tracking-wider text-slate-950">MEJORA CLAVE</span>}
               <span className="text-xs font-semibold text-slate-400">
                 Nv {l}
                 {k.max !== undefined && `/${k.max}`}

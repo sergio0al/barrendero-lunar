@@ -38,8 +38,8 @@ const DESIGN = [
     pts: cham(260, 1180, 740, 440, 70) },
   { id: 'robots', name: 'Hangar de robots', sub: 'Robots', color: '#14b8a6', off: [-150, -16], px: 2360, py: 1340, sign: [1880, 1232],
     pts: [[1700, 1180], [2380, 1180], [2460, 1280], [2460, 1620], [1700, 1620]] },
-  // nueva: debajo de la Armería, en el ala este
-  { id: 'refinery', name: 'Refinería', sub: 'Ingresos pasivos', color: '#84cc16', off: [0, 0], px: 2420, py: 930, sign: [2395, 1010],
+  // nueva: debajo de la Armería, en el ala este. No tiene placa: tiene 3 máquinas (MACHINES)
+  { id: 'refinery', name: 'Refinería', sub: 'Ingresos pasivos', color: '#84cc16', off: [0, 0], px: 2470, py: 760, sign: [2440, 770], noPad: true,
     pts: [[2270, 650], [2520, 650], [2580, 770], [2580, 960], [2520, 1070], [2270, 1070], [2210, 960], [2210, 770]] },
 ]
 const shift = ([x, y], [dx, dy]) => [x + dx, y + dy]
@@ -66,8 +66,26 @@ const HALLS = [
   { x: 1880, y: 950, w: 90, h: 254 }, // hangar secreto ↔ hangar de robots
   { x: 1110, y: 1230, w: 150, h: 90 }, // garaje ↔ esclusa
   { x: 1440, y: 1230, w: 150, h: 90 }, // esclusa ↔ hangar de robots
-  { x: 2270, y: 530, w: 90, h: 150 }, // armería ↔ refinería
+  // se mete 40 px en cada sala (antes solo 26/30: el hueco por el que se pasaba medía 2 px y no se podía salir)
+  { x: 2270, y: 516, w: 90, h: 174 }, // armería ↔ refinería
 ]
+// Las 3 máquinas de la Refinería, pegadas a la pared de abajo: cada una se usa con E desde delante.
+// k = índice (0 Triturador · 1 Horno · 2 Compresor, ver structures.js MACHINES)
+export const REF_MACHINES = [
+  { k: 0, x: 2315, y: 1000, w: 70, h: 64 },
+  { k: 1, x: 2395, y: 1000, w: 70, h: 64 },
+  { k: 2, x: 2475, y: 1000, w: 70, h: 64 },
+]
+// Máquina de la Refinería que tienes delante (a menos de 70 px de su frente), o -1
+export function machineNear(x, y) {
+  if (isLocked('refinery')) return -1
+  let best = -1, bd = 70
+  for (const m of REF_MACHINES) {
+    const d = Math.hypot(x - m.x, y - (m.y - m.h / 2 - 26))
+    if (d < bd) { bd = d; best = m.k }
+  }
+  return best
+}
 // Una puerta automática por pasillo, a medio camino entre las dos salas: [x, y, 'h' | 'v', sala, sala]
 // ('h' = la puerta cruza un pasillo vertical; 'v' = cruza uno horizontal). Se abren al acercarte,
 // salvo si una de las dos salas está bloqueada (sin comprar).
@@ -182,6 +200,7 @@ export function canWalk(x, y) {
     if (along < BODY + 6 && across < DOOR_W / 2 + BODY) return false
   }
   if (Math.abs(x - DESK.x) < DESK.w / 2 + BODY && Math.abs(y - DESK.y) < DESK.h / 2 + BODY) return false
+  for (const m of REF_MACHINES) if (Math.abs(x - m.x) < m.w / 2 + BODY && Math.abs(y - m.y) < m.h / 2 + BODY) return false
   return HALLS.some((h) => inRect(h, x, y)) || SHAPES.some((p) => inPoly(p, x, y) && edgeDist(p, x, y) >= BODY)
 }
 // Sitio al azar dentro de una sala para la tripulación (lejos de paredes y de la placa)
@@ -190,7 +209,7 @@ export function roomSpot(id, rnd, margin = 46) {
   const b = bbox(r.pts)
   for (let i = 0; i < 80; i++) {
     const x = b.x + rnd() * b.w, y = b.y + rnd() * b.h
-    if (inPoly(r.pts, x, y) && edgeDist(r.pts, x, y) >= margin && Math.hypot(x - r.px, y - r.py) > PAD_R + 40) return [x, y]
+    if (inPoly(r.pts, x, y) && edgeDist(r.pts, x, y) >= margin && Math.hypot(x - r.px, y - r.py) > PAD_R + 40 && canWalk(x, y)) return [x, y]
   }
   return [r.px, r.py - PAD_R - 50]
 }
@@ -199,7 +218,7 @@ export function roomPath(id, [ax, ay], [bx, by]) {
   const r = ROOMS.find((q) => q.id === id)
   for (let k = 1; k < 12; k++) {
     const x = ax + ((bx - ax) * k) / 12, y = ay + ((by - ay) * k) / 12
-    if (!inPoly(r.pts, x, y) || edgeDist(r.pts, x, y) < 24) return false
+    if (!inPoly(r.pts, x, y) || edgeDist(r.pts, x, y) < 24 || !canWalk(x, y)) return false
   }
   return true
 }
@@ -258,14 +277,10 @@ function roomFloor(g, r) {
     g.strokeStyle = '#a8a29e'; g.lineWidth = 2
     for (let i = 0; i < w; i += 125) line(g, x + i, y, x + i, y + h)
     for (let j = 0; j < h; j += 125) line(g, x, y + j, x + w, y + j)
-  } else if (r.id === 'refinery') { // chapa amarilla con tuberías
+  } else if (r.id === 'refinery') { // rejilla como la del Hangar de robots (sin tuberías por el suelo, que parecían otra pared)
     g.fillStyle = '#ecfccb'; g.fillRect(x, y, w, h)
     g.strokeStyle = '#d9f99d'; g.lineWidth = 2
-    for (let i = 0; i < w; i += 40) line(g, x + i, y, x + i, y + h)
-    for (let j = 0; j < h; j += 40) line(g, x, y + j, x + w, y + j)
-    g.strokeStyle = '#a3e635'; g.lineWidth = 10; g.lineCap = 'round'
-    line(g, x + 40, y + 60, x + w - 40, y + 60); line(g, x + w - 60, y + 60, x + w - 60, y + h - 50)
-    g.lineCap = 'butt'
+    for (let i = 0; i < w; i += 16) line(g, x + i, y, x + i, y + h)
   } else { // rejilla turquesa
     g.fillStyle = '#ccfbf1'; g.fillRect(x, y, w, h)
     g.strokeStyle = '#99f6e4'; g.lineWidth = 2
@@ -342,9 +357,40 @@ function slidingDoor(g, x, y, o, open) {
 }
 const beacon = (g, x, y) => { g.fillStyle = '#0f172a'; g.fillRect(x - 7, y - 7, 14, 14); g.fillStyle = '#facc15'; g.fillRect(x - 5, y - 5, 10, 10) }
 
-function sign(g, [x, y], r) {
+// Dónde cabe entero el cartel (w × 44) dentro de su sala, lo más cerca posible del sitio pensado:
+// sin pisar paredes, puertas, la placa, la mesa ni las máquinas. Antes algunos se salían por encima
+// de la pared (Laboratorio, Dormitorio…). Se calcula una vez por sala y ancho.
+const signSpots = new Map()
+function signSpot(r, w) {
+  const key = r.id + ':' + Math.round(w)
+  if (signSpots.has(key)) return signSpots.get(key)
+  const H = 44, M = 20 // M = separación con la pared (que mide 13 px hacia dentro)
+  const fits = (cx, cy) => {
+    for (const fx of [-0.5, 0, 0.5]) for (const fy of [-0.5, 0, 0.5]) {
+      const x = cx + fx * w, y = cy + fy * H
+      if (!inPoly(r.pts, x, y) || edgeDist(r.pts, x, y) < M) return false
+    }
+    const clear = (bx, by, bw, bh) => Math.abs(cx - bx) > (w + bw) / 2 + 6 || Math.abs(cy - by) > (H + bh) / 2 + 6
+    if (!r.noPad && !clear(r.px, r.py, PAD_R * 2, PAD_R * 2)) return false
+    if (!clear(DESK.x, DESK.y, DESK.w, DESK.h)) return false
+    for (const m of REF_MACHINES) if (!clear(m.x, m.y - 10, m.w, m.h + 40)) return false
+    return true
+  }
+  let best = [r.sign[0], r.sign[1]]
+  search: for (let d = 0; d <= 260; d += 6)
+    for (let k = 0, n = Math.max(1, Math.round(d / 4)); k < n; k++) {
+      const a = (k / n) * Math.PI * 2
+      const cx = r.sign[0] + Math.cos(a) * d, cy = r.sign[1] + Math.sin(a) * d
+      if (fits(cx, cy)) { best = [cx, cy]; break search }
+    }
+  signSpots.set(key, best)
+  return best
+}
+
+function sign(g, r) {
   g.font = '700 20px "Chakra Petch", system-ui'
   const w = Math.max(g.measureText(r.name.toUpperCase()).width, (g.font = '600 12px "Chakra Petch", system-ui', g.measureText(r.sub).width)) + 34
+  const [x, y] = signSpot(r, w)
   const c = 8, top = y - 22
   poly(g, [[x - w / 2 + c, top], [x + w / 2, top], [x + w / 2, top + 44 - c], [x + w / 2 - c, top + 44], [x - w / 2, top + 44], [x - w / 2, top + c]])
   g.fillStyle = 'rgba(15,23,42,0.92)'; g.fill()
@@ -379,11 +425,16 @@ export function renderInterior() {
 
 // Placas que brillan (la del sala que pisas se enciende)
 // others: los demás jugadores que están en la base (online): también abren puertas y encienden placas
-export function drawInteriorDynamic(g, s, t, pad, diaryNew = 0, others = []) {
+// refine = niveles de las 3 máquinas de la Refinería ([triturador, horno, compresor])
+export function drawInteriorDynamic(g, s, t, pad, diaryNew = 0, others = [], refine = [0, 0, 0]) {
   const on = new Set([pad, ...others.map((o) => padAt(o.x, o.y))])
-  for (const r of ROOMS) if (!isLocked(r.id)) drawPad(g, r, t, on.has(r.id))
+  for (const r of ROOMS) if (!isLocked(r.id) && !r.noPad) {
+    if (r.id === 'tolva') drawHopper(g, r, t, on.has(r.id), on.has(r.id) && s.bucket > 0)
+    else drawPad(g, r, t, on.has(r.id))
+  }
+  drawMachines(g, t, refine, isLocked('refinery'), [{ x: s.ix ?? 0, y: s.iy ?? 0 }, ...others])
   for (const r of ROOMS) if (isLocked(r.id)) lockedRoom(g, r)
-  else sign(g, r.sign, r) // las salas sin comprar no llevan cartel: solo se ven apagadas
+  else sign(g, r) // las salas sin comprar no llevan cartel: solo se ven apagadas
   drawDesk(g, t, diaryNew > 0)
   // puertas automáticas: se abren deprisa al acercarte y se cierran despacio al irte
   const dt = doorT === null ? 0 : Math.min(0.1, Math.max(0, t - doorT))
@@ -506,8 +557,144 @@ function drawPad(g, r, t, on) {
   g.restore()
 }
 
+// Punto de descarga del polvo (Tolva): boca de embudo con rejilla que gira, anillo de luces,
+// flechas que bajan y, mientras descargas, polvo que cae en espiral hacia dentro.
+// on = alguien está encima · flow = está descargando
+function drawHopper(g, r, t, on, flow) {
+  const R = PAD_R + 6
+  const C = on ? '#38bdf8' : '#0ea5e9'
+  g.save()
+  g.translate(r.px, r.py)
+  // sombra y marco exterior con franjas de peligro
+  g.fillStyle = 'rgba(15,23,42,0.28)'; g.beginPath(); g.arc(4, 7, R + 10, 0, Math.PI * 2); g.fill()
+  g.save(); g.beginPath(); g.arc(0, 0, R + 10, 0, Math.PI * 2); g.arc(0, 0, R, 0, Math.PI * 2, true); g.clip()
+  for (let k = 0; k < 24; k++) { g.fillStyle = k % 2 ? '#111827' : '#facc15'; g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, R + 12, (k * Math.PI) / 12, ((k + 1) * Math.PI) / 12); g.fill() }
+  g.restore()
+  g.strokeStyle = '#334155'; g.lineWidth = 2; g.beginPath(); g.arc(0, 0, R + 10, 0, Math.PI * 2); g.stroke()
+  // embudo: anillos que se oscurecen hacia el centro
+  const fun = g.createRadialGradient(0, 0, 4, 0, 0, R)
+  fun.addColorStop(0, '#020617'); fun.addColorStop(0.55, '#1e293b'); fun.addColorStop(1, '#94a3b8')
+  g.fillStyle = fun; g.beginPath(); g.arc(0, 0, R, 0, Math.PI * 2); g.fill()
+  g.strokeStyle = 'rgba(148,163,184,0.5)'; g.lineWidth = 1.5
+  for (const k of [0.78, 0.56, 0.36]) { g.beginPath(); g.arc(0, 0, R * k, 0, Math.PI * 2); g.stroke() }
+  // brillo azul del fondo (más fuerte al descargar)
+  const glow = g.createRadialGradient(0, 0, 0, 0, 0, R * 0.6)
+  glow.addColorStop(0, `rgba(56,189,248,${flow ? 0.75 : on ? 0.45 : 0.25})`); glow.addColorStop(1, 'rgba(56,189,248,0)')
+  g.fillStyle = glow; g.beginPath(); g.arc(0, 0, R * 0.6, 0, Math.PI * 2); g.fill()
+  // rejilla que gira (deprisa al descargar)
+  g.save(); g.rotate(t * (flow ? 4 : 0.6))
+  g.strokeStyle = '#cbd5e1'; g.lineWidth = 3
+  for (let k = 0; k < 6; k++) { const a = (k * Math.PI) / 3; g.beginPath(); g.moveTo(Math.cos(a) * 6, Math.sin(a) * 6); g.lineTo(Math.cos(a + 0.5) * R * 0.8, Math.sin(a + 0.5) * R * 0.8); g.stroke() }
+  g.fillStyle = '#475569'; g.beginPath(); g.arc(0, 0, 7, 0, Math.PI * 2); g.fill()
+  g.fillStyle = C; g.beginPath(); g.arc(0, 0, 3, 0, Math.PI * 2); g.fill()
+  g.restore()
+  // polvo que cae en espiral
+  if (flow) {
+    for (let k = 0; k < 18; k++) {
+      const f = (t * 1.4 + k / 18) % 1, a = k * 2.4 + f * 5, d = R * (1 - f) * 0.95
+      g.fillStyle = `rgba(214,211,209,${0.9 * (1 - f * 0.7)})`
+      g.beginPath(); g.arc(Math.cos(a) * d, Math.sin(a) * d, 2.6 * (1 - f * 0.6), 0, Math.PI * 2); g.fill()
+    }
+  }
+  // luces alrededor que giran en cadena (verdes al descargar)
+  for (let k = 0; k < 12; k++) {
+    const a = (k * Math.PI) / 6, lit = flow ? (Math.floor(t * 12) + k) % 3 === 0 : (Math.floor(t * 3) % 12) === k
+    g.fillStyle = lit ? (flow ? '#4ade80' : C) : '#334155'
+    if (lit) { g.shadowColor = g.fillStyle; g.shadowBlur = 8 }
+    g.beginPath(); g.arc(Math.cos(a) * (R + 5), Math.sin(a) * (R + 5), 2.5, 0, Math.PI * 2); g.fill()
+    g.shadowBlur = 0
+  }
+  // flechas que bajan hacia la boca (arriba)
+  for (let k = 0; k < 3; k++) {
+    const f = (t * 0.9 + k / 3) % 1, yy = -R - 46 + f * 26
+    g.strokeStyle = `rgba(14,165,233,${(1 - f) * (on ? 1 : 0.6)})`; g.lineWidth = 4; g.lineCap = 'round'
+    g.beginPath(); g.moveTo(-10, yy - 7); g.lineTo(0, yy); g.lineTo(10, yy - 7); g.stroke()
+  }
+  g.lineCap = 'butt'
+  // cartel
+  g.font = '700 11px "Chakra Petch", system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'
+  const label = flow ? 'DESCARGANDO…' : 'DESCARGA DE POLVO'
+  const lw = g.measureText(label).width + 16
+  g.fillStyle = flow ? '#15803d' : '#0f172a'; g.fillRect(-lw / 2, R + 16, lw, 17)
+  g.strokeStyle = flow ? '#86efac' : C; g.lineWidth = 1.5; g.strokeRect(-lw / 2, R + 16, lw, 17)
+  g.fillStyle = '#fff'; g.fillText(label, 0, R + 25)
+  g.textBaseline = 'alphabetic'
+  g.restore()
+}
+
+// ---------------------------------------------------------------- máquinas de la Refinería
+// Vistas desde arriba, pegadas a la pared de abajo, con el frente (lo que se usa) hacia arriba.
+// lv = niveles; con nivel 0 están apagadas. near = alguien está delante (se enciende su marco)
+const MCOL = ['#84cc16', '#f97316', '#38bdf8']
+function drawMachines(g, t, lv, locked, who) {
+  if (locked) return
+  const near = new Set(who.map((p) => machineNear(p.x, p.y)))
+  for (const m of REF_MACHINES) {
+    const on = (lv[m.k] || 0) > 0
+    const { x, y, w, h } = m
+    const L = x - w / 2, T = y - h / 2
+    g.save()
+    // sombra y bancada
+    g.fillStyle = 'rgba(15,23,42,0.3)'; g.fillRect(L + 4, T + 7, w, h)
+    g.fillStyle = '#334155'; g.beginPath(); g.roundRect(L, T, w, h, 6); g.fill()
+    g.strokeStyle = near.has(m.k) ? '#fde68a' : '#0f172a'; g.lineWidth = near.has(m.k) ? 3 : 2; g.stroke()
+    g.fillStyle = '#475569'; g.fillRect(L + 4, T + 4, w - 8, 6)
+    const cx = x, cy = y + 2
+    if (m.k === 0) {
+      // Triturador: dos rodillos dentados que giran en sentidos contrarios y una tolva arriba
+      g.fillStyle = '#1e293b'; g.beginPath(); g.moveTo(L + 10, T + 12); g.lineTo(L + w - 10, T + 12); g.lineTo(cx + 12, cy - 6); g.lineTo(cx - 12, cy - 6); g.closePath(); g.fill()
+      for (const sd of [-1, 1]) {
+        g.save(); g.translate(cx + sd * 13, cy + 10); g.rotate((on ? t * 4 : 0) * sd)
+        g.fillStyle = on ? MCOL[0] : '#64748b'
+        g.beginPath(); for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2, rr = k % 2 ? 10 : 13; g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr) } g.closePath(); g.fill()
+        g.fillStyle = '#0f172a'; g.beginPath(); g.arc(0, 0, 4, 0, Math.PI * 2); g.fill()
+        g.restore()
+      }
+      if (on) { g.fillStyle = 'rgba(203,213,225,0.8)'; for (let k = 0; k < 4; k++) { const f = (t * 1.5 + k / 4) % 1; g.fillRect(cx - 6 + ((k * 7) % 12), T + 12 + f * 16, 3, 3) } }
+    } else if (m.k === 1) {
+      // Horno de fusión: boca que brilla y chimenea con humo
+      const glow = on ? 0.6 + 0.4 * Math.sin(t * 6) : 0
+      g.fillStyle = '#1e293b'; g.beginPath(); g.roundRect(cx - 22, cy - 12, 44, 30, 8); g.fill()
+      const mouth = g.createRadialGradient(cx, cy + 4, 2, cx, cy + 4, 20)
+      mouth.addColorStop(0, on ? `rgba(254,240,138,${0.8 + glow * 0.2})` : '#334155'); mouth.addColorStop(1, on ? 'rgba(234,88,12,0.9)' : '#1e293b')
+      g.fillStyle = mouth; g.beginPath(); g.roundRect(cx - 16, cy - 6, 32, 20, 6); g.fill()
+      g.fillStyle = '#475569'; g.fillRect(L + w - 18, T - 6, 12, 18)
+      if (on) for (let k = 0; k < 3; k++) {
+        const f = (t * 0.6 + k / 3) % 1
+        g.fillStyle = `rgba(148,163,184,${0.45 * (1 - f)})`
+        g.beginPath(); g.arc(L + w - 12 + Math.sin(f * 6 + k) * 4, T - 8 - f * 30, 5 + f * 8, 0, Math.PI * 2); g.fill()
+      }
+      if (on) { g.fillStyle = `rgba(249,115,22,${0.15 + glow * 0.15})`; g.beginPath(); g.arc(cx, cy + 4, 34, 0, Math.PI * 2); g.fill() }
+    } else {
+      // Compresor: depósito con manómetro y dos pistones que suben y bajan
+      g.fillStyle = on ? '#0c4a6e' : '#1e293b'; g.beginPath(); g.ellipse(cx - 6, cy + 2, 18, 22, 0, 0, Math.PI * 2); g.fill()
+      g.strokeStyle = on ? MCOL[2] : '#64748b'; g.lineWidth = 2; g.stroke()
+      g.fillStyle = '#e2e8f0'; g.beginPath(); g.arc(cx - 6, cy - 4, 8, 0, Math.PI * 2); g.fill()
+      g.strokeStyle = '#ef4444'; g.lineWidth = 2; const na = -2.4 + (on ? 1.6 + Math.sin(t * 3) * 0.3 : 0)
+      g.beginPath(); g.moveTo(cx - 6, cy - 4); g.lineTo(cx - 6 + Math.cos(na) * 6, cy - 4 + Math.sin(na) * 6); g.stroke()
+      for (const [k, px] of [[0, cx + 18], [1, cx + 27]]) {
+        const up = on ? Math.abs(Math.sin(t * 5 + k * 1.6)) * 10 : 0
+        g.fillStyle = '#94a3b8'; g.fillRect(px - 3, cy - 14 + up, 6, 28 - up)
+        g.fillStyle = on ? MCOL[2] : '#64748b'; g.fillRect(px - 4, cy - 16 + up, 8, 4)
+      }
+    }
+    // nivel: piloto y barritas
+    g.fillStyle = on ? '#4ade80' : '#ef4444'; g.shadowColor = g.fillStyle; g.shadowBlur = on ? 8 : 0
+    g.fillRect(L + 7, T + h - 11, 6, 6); g.shadowBlur = 0
+    const bars = Math.min(5, Math.ceil((lv[m.k] || 0) / 4))
+    for (let k = 0; k < 5; k++) { g.fillStyle = k < bars ? MCOL[m.k] : '#1e293b'; g.fillRect(L + 18 + k * 9, T + h - 10, 6, 4) }
+    // flecha que parpadea encima si estás delante (se usa con E)
+    if (near.has(m.k)) {
+      const bob = Math.sin(t * 5) * 3
+      g.fillStyle = '#fde68a'
+      g.beginPath(); g.moveTo(x, T - 14 + bob); g.lineTo(x - 7, T - 24 + bob); g.lineTo(x + 7, T - 24 + bob); g.closePath(); g.fill()
+    }
+    g.restore()
+  }
+}
+
 // Placa que pisa el jugador (o null)
 export function padAt(x, y) {
-  const r = ROOMS.find((q) => Math.abs(x - q.px) < PAD_R && Math.abs(y - q.py) < PAD_R)
+  const r = ROOMS.find((q) => !q.noPad && Math.abs(x - q.px) < PAD_R && Math.abs(y - q.py) < PAD_R)
   return r ? r.id : null
 }

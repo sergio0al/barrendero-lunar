@@ -46,7 +46,104 @@ function hazardRect(g, x, y, w, h) {
   g.restore()
 }
 
-// (x, y) = centro del módulo principal; r = radio de entrada; near = el jugador está cerca
+// ---------------------------------------------------------------- choques con la base
+// La base es sólida: el módulo central, los tres módulos pequeños y los pasillos que los unen.
+// Solo se entra por la puerta grande de abajo del módulo central. Todo en coordenadas relativas
+// al centro de la base y en unidades de r (radio del módulo central).
+const SOLID = [
+  { c: [0, 0], R: 1.08 },
+  { c: [-2.1, -0.9], R: 0.64 },
+  { c: [2.2, -0.6], R: 0.6 },
+  { c: [1.5, 1.7], R: 0.55 },
+  { a: [0, 0], b: [-2.1, -0.9], w: 17 },
+  { a: [0, 0], b: [2.2, -0.6], w: 17 },
+  { a: [0, 0], b: [1.5, 1.7], w: 17 },
+  { a: [-0.7, 0.5], b: [-1.7, 1.05], w: 13 },
+]
+export const DOOR_W = 1.0 // ancho de la puerta (× r)
+let doorK = 0, doorT = null // animación de la puerta
+// Empuja (dx, dy) fuera de la base (pr = radio de lo que choca). Devuelve [dx, dy]
+export function pushBase(dx, dy, pr, r) {
+  for (let it = 0; it < 2; it++)
+    for (const s of SOLID) {
+      let cx, cy, R
+      if (s.c) { cx = s.c[0] * r; cy = s.c[1] * r; R = s.R * r }
+      else {
+        const ax = s.a[0] * r, ay = s.a[1] * r, bx = s.b[0] * r, by = s.b[1] * r
+        const vx = bx - ax, vy = by - ay
+        const t = Math.max(0, Math.min(1, ((dx - ax) * vx + (dy - ay) * vy) / (vx * vx + vy * vy)))
+        cx = ax + vx * t; cy = ay + vy * t; R = s.w
+      }
+      const ex = dx - cx, ey = dy - cy, d = Math.hypot(ex, ey), min = R + pr
+      if (d < min) {
+        if (d < 0.01) { dy = cy + min; continue }
+        dx = cx + (ex / d) * min; dy = cy + (ey / d) * min
+      }
+    }
+  return [dx, dy]
+}
+// ¿Está tocando la puerta? (justo debajo del módulo central, dentro de su ancho)
+export const atBaseDoor = (dx, dy, pr, r) => Math.abs(dx) < (r * DOOR_W) / 2 && dy > r * 0.6 && dy < r * 1.08 + pr + 16
+// ¿Está debajo de la base? (ahí no hay polvo)
+export function underBase(dx, dy, r) {
+  for (const s of SOLID) {
+    if (s.c) { if (Math.hypot(dx - s.c[0] * r, dy - s.c[1] * r) < s.R * r) return true; continue }
+    const ax = s.a[0] * r, ay = s.a[1] * r, vx = s.b[0] * r - ax, vy = s.b[1] * r - ay
+    const t = Math.max(0, Math.min(1, ((dx - ax) * vx + (dy - ay) * vy) / (vx * vx + vy * vy)))
+    if (Math.hypot(dx - ax - vx * t, dy - ay - vy * t) < s.w) return true
+  }
+  // la pista de aterrizaje, los paneles y los depósitos también tapan el suelo
+  if (Math.abs(dx + r * 2.3) < r * 0.63 && Math.abs(dy - r * 1.35) < r * 0.63) return true
+  if (dx > r * 2.3 && dx < r * 3.9 && dy > r * 0.3 && dy < r * 1.35) return true
+  return false
+}
+
+// Puerta grande de la base (abajo del módulo central): dos hojas que se abren al acercarte,
+// marco con luces, rampa con flechas en el suelo y cartel. open = 0 (cerrada) … 1 (abierta)
+function bigDoor(g, r, t, open) {
+  const W = r * DOOR_W, y0 = r * 0.8
+  // rampa con flechas que entran
+  g.fillStyle = '#475569'; poly(g, [[-W / 2 - 10, y0 + 20], [W / 2 + 10, y0 + 20], [W / 2 + 26, y0 + 74], [-W / 2 - 26, y0 + 74]]); g.fill()
+  g.strokeStyle = '#334155'; g.lineWidth = 2
+  for (let k = 1; k < 4; k++) { const yy = y0 + 20 + k * 13.5; g.beginPath(); g.moveTo(-W / 2 - 10 - k * 4, yy); g.lineTo(W / 2 + 10 + k * 4, yy); g.stroke() }
+  for (let k = 0; k < 3; k++) {
+    const f = (t * 0.9 + k / 3) % 1, yy = y0 + 76 - f * 52
+    g.strokeStyle = `rgba(74,222,128,${(1 - f) * (0.4 + open * 0.6)})`; g.lineWidth = 5; g.lineCap = 'round'
+    g.beginPath(); g.moveTo(-16, yy + 10); g.lineTo(0, yy); g.lineTo(16, yy + 10); g.stroke()
+  }
+  g.lineCap = 'butt'
+  // marco
+  g.fillStyle = '#1e293b'; g.fillRect(-W / 2 - 12, y0 - 6, W + 24, 30)
+  hazardRect(g, -W / 2 - 12, y0 + 20, W + 24, 7)
+  // hueco (oscuro) y hojas que se apartan
+  g.fillStyle = '#020617'; g.fillRect(-W / 2, y0, W, 18)
+  const slide = open * (W / 2 - 4)
+  for (const sd of [-1, 1]) {
+    const x = sd < 0 ? -W / 2 - slide : slide
+    const pg = g.createLinearGradient(0, y0, 0, y0 + 18)
+    pg.addColorStop(0, '#e2e8f0'); pg.addColorStop(1, '#94a3b8')
+    g.save(); g.beginPath(); g.rect(-W / 2, y0, W, 18); g.clip()
+    g.fillStyle = pg; g.fillRect(x, y0, W / 2, 18)
+    g.fillStyle = '#facc15'; g.fillRect(sd < 0 ? x + W / 2 - 5 : x, y0, 5, 18)
+    g.restore()
+  }
+  // luces a los lados (verde abierta, ámbar cerrada)
+  for (const sd of [-1, 1]) {
+    g.fillStyle = open > 0.5 ? '#4ade80' : '#f59e0b'
+    g.shadowColor = g.fillStyle; g.shadowBlur = 10
+    g.fillRect(sd * (W / 2 + 5) - 4, y0 + 2, 8, 12)
+    g.shadowBlur = 0
+  }
+  // cartel
+  g.font = '700 13px "Chakra Petch", system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'
+  const lw = g.measureText('ENTRADA').width + 18
+  g.fillStyle = open > 0.5 ? '#15803d' : '#0f172a'; g.fillRect(-lw / 2, y0 + 82, lw, 20)
+  g.strokeStyle = '#4ade80'; g.lineWidth = 1.5; g.strokeRect(-lw / 2, y0 + 82, lw, 20)
+  g.fillStyle = '#fff'; g.fillText('ENTRADA', 0, y0 + 92.5)
+  g.textBaseline = 'alphabetic'
+}
+
+// (x, y) = centro del módulo principal; r = radio de entrada; near = el jugador está cerca de la puerta (se abre)
 export function drawBase(g, x, y, r, t, near) {
   g.save()
   g.translate(x, y)
@@ -107,21 +204,17 @@ export function drawBase(g, x, y, r, t, near) {
   g.restore()
   // módulo principal octogonal
   module(g, 0, 0, r, 8, ['#e0f2fe', '#38bdf8'], Math.PI / 8)
-  // puerta (abajo) con franjas y escalones
-  hazardRect(g, -r * 0.32, r * 0.86, r * 0.64, 10)
-  g.fillStyle = '#475569'; for (let k = 0; k < 3; k++) g.fillRect(-r * 0.26 + k * 2, r * 0.98 + k * 7, r * 0.52 - k * 4, 5)
-  // marco de entrada que brilla (octógono discontinuo)
-  const p = 0.5 + 0.5 * Math.sin(t * 4)
-  g.strokeStyle = near ? `rgba(74,222,128,${0.6 + 0.4 * p})` : `rgba(56,189,248,${0.35 + 0.3 * p})`
-  g.lineWidth = 5; g.setLineDash([16, 10]); g.lineDashOffset = -t * 30
-  poly(g, ngon(0, 0, r * 1.2, 8, Math.PI / 8)); g.stroke()
-  g.setLineDash([])
+  // puerta grande (abajo): se abre deprisa al acercarte y se cierra despacio
+  const dt = doorT == null ? 0 : Math.min(0.1, Math.max(0, t - doorT))
+  doorT = t
+  doorK = near ? Math.min(1, doorK + dt * 4) : Math.max(0, doorK - dt * 2)
+  bigDoor(g, r, t, doorK * doorK * (3 - 2 * doorK))
   // luces de posición en los vértices
   ngon(0, 0, r * 1.02, 8, Math.PI / 8).forEach(([lx, ly], i) => { g.fillStyle = (i + Math.floor(t * 3)) % 2 ? '#fde047' : '#f97316'; g.fillRect(lx - 3, ly - 3, 6, 6) })
   // cartel con esquinas recortadas
   g.font = '700 15px "Chakra Petch", system-ui'
   g.textBaseline = 'alphabetic'
-  const label = 'BASE LUNAR · ENTRA PARA VENDER Y COMPRAR'
+  const label = 'BASE LUNAR · ENTRA POR LA PUERTA DE ABAJO'
   const w = g.measureText(label).width + 30, ty = -r * 1.2 - 44
   poly(g, [[-w / 2 + 8, ty], [w / 2, ty], [w / 2, ty + 28 - 8], [w / 2 - 8, ty + 28], [-w / 2, ty + 28], [-w / 2, ty + 8]])
   g.fillStyle = near ? '#15803d' : '#0f172a'; g.fill()

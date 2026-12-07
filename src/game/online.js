@@ -8,15 +8,17 @@
 import { Engine, FIGHT, SPAWN } from './engine'
 import { CAVES, MOUTH_R, caveWalk } from './cave'
 import { doorXY } from './sites'
-import { ENTRY, ROOMS, ROOM_COST, lockedDoorNear, nearDesk, padAt, setUnlocked } from './interior'
+import { ENTRY, ROOMS, ROOM_COST, lockedDoorNear, machineNear, nearDesk, padAt, setUnlocked } from './interior'
+import { MACHINES } from './structures'
 import { cueStep, makeCrew } from './crew'
 import { fx, migrateSkills } from './skills'
 import { visitorById } from './visitors'
 import { hostRoom, joinRoom } from './net'
 import { fireMate, freeId, makeMate, nearestAim, playerSuit } from './coop'
+import { LAVA_TALK, finalView } from './finalboss'
 import { CELL, fmt, goal, newState, stats } from './config'
 import { GUEST_BUYS, buildSuper, buyRoom, payBay } from './shop'
-import { BASE, BIG, WORLD_H, WORLD_W, ZH, ZONES, ZW, decode, encode, mod, wrapD, zoneAt, zoneDist, setMapSize, sizeOf } from './map'
+import { BIG, WORLD_H, WORLD_W, ZH, ZONES, ZW, decode, encode, mod, wrapD, zoneAt, zoneDist, setMapSize, sizeOf } from './map'
 import { mineralById, pushOut, setMined, setWorldSeed } from './boulders'
 import { BODY_R } from './player'
 import { hasSkill } from './visitors'
@@ -101,6 +103,7 @@ export class HostLink {
     g.seen = performance.now()
     if (d.t === 'in') g.mate.input = d
     else if (d.t === 'chest') this.chest(g, d.k)
+    else if (d.t === 'final') this.wakeFinal(g)
     else if (d.t === 'bye') { this.leave(conn); setTimeout(() => conn.close(), 100) } // se ha ido (cierra o recarga la página)
     else if (d.t === 'heal') {
       p.hp = e.maxHp(p) // placa de curar de la base
@@ -141,6 +144,16 @@ export class HostLink {
     const scene = s.scene, cave = s.cave, cv = e.cave, fl = e.floats
     s.scene = 'cave'; s.cave = inst.id; e.cave = inst.cave; e.floats = inst.floats
     try { open() } finally { inst.floats = e.floats; s.scene = scene; s.cave = cave; e.cave = cv; e.floats = fl }
+  }
+
+  // El invitado ha pulsado E junto a la piedra de lava: sale el Núcleo Lunar para todos
+  // (la pelea la lleva tu partida, así que tú tienes que estar en la superficie)
+  wakeFinal(g) {
+    const e = this.eng, s = e.s, m = g.mate, L = s.lavaRock
+    if (!L || e.final || m.loc !== 'moon' || Math.hypot(wrapD(m.x - L.x, WORLD_W), wrapD(m.y - L.y, WORLD_H)) > 200) return
+    if (s.scene !== 'moon' || e.trans) { e.tell(m.p, 'El anfitrión tiene que estar en la Luna para despertar al Núcleo Lunar'); e.notices.push(`El jugador ${g.id} quiere luchar contra el Núcleo Lunar: sal a la Luna`); return }
+    e.notices.push(`¡El jugador ${g.id} ha despertado al Núcleo Lunar!`)
+    e.startFinal()
   }
 
   // token: el mismo navegador aunque recargue la página. Si vuelve antes de que se note que se fue,
@@ -330,8 +343,9 @@ export class HostLink {
       blasts: f.blasts.filter(here).map((b) => ({ ...b })),
       floats: f.floats.filter(here).map((x) => ({ ...x })),
       boss: cave && f.boss ? plain(f.boss) : null,
-      rings: cave ? f.rings.map((w) => ({ x: w.x, y: w.y, r: w.r, color: w.color })) : [],
-      marks: cave ? f.marks.map((m) => ({ x: m.x, y: m.y, r: m.r, t: m.t, total: m.total, color: m.color })) : [],
+      rings: cave || this.eng.final ? f.rings.map((w) => ({ x: w.x, y: w.y, r: w.r, color: w.color })) : [],
+      // en la Luna, las zonas marcadas solo las pone el jefe final (meteoritos, grietas)
+      marks: cave || this.eng.final ? f.marks.map((m) => ({ x: m.x, y: m.y, r: m.r, t: m.t, total: m.total, color: m.color, meteor: m.meteor, fin: m.fin })) : [],
       bossDeath: cave && f.bossDeath ? plain(f.bossDeath) : null,
       dropAt: cave ? f.dropAt : null,
     }
@@ -344,10 +358,17 @@ export class HostLink {
     return s
   }
 
-  // ¿Por qué no se puede jugar ahora en la superficie? (el anfitrión está dentro de algún sitio)
-  // (cada uno entra por su cuenta en la base y las cuevas: solo se espera durante el jefe final)
+  // ¿Por qué no se puede jugar ahora en la superficie? Ya nunca: cada uno entra por su cuenta en la base
+  // y las cuevas, y contra el jefe final lucháis todos (antes los invitados esperaban)
   waitReason() {
-    return this.eng.final ? 'final' : null
+    return null
+  }
+
+  // La pelea contra el jefe final, para dibujarla en los invitados
+  finalOf() {
+    const e = this.eng
+    if (!e.final) return null
+    return { F: finalView(e.final), arena: e.arena, hostDown: !!e.down }
   }
 
   // Trozos de polvo que han cambiado desde la última foto: [{ i, c0, r0, w, h, data }]
@@ -440,6 +461,8 @@ export class HostLink {
       event: e.event ? { ...e.event } : null,
       rooms: s.rooms,
       mined: s.mined.slice(-12), // rocas rotas hace poco (se quitan ya, sin esperar a la copia entera)
+      final: this.finalOf(),
+      lavaRock: s.lavaRock ?? null,
       lost: s.lost ? { id: s.lost.id, x: s.lost.x, y: s.lost.y, a: s.lost.a, walk: s.lost.walk, moving: s.lost.moving } : null,
     }
     for (const g of this.guests.values()) {
@@ -469,7 +492,7 @@ export class HostLink {
         dust: rects.filter((r) => g.sent.has(r.i) && !fresh.has(r.i)),
         clears: clears.filter((i) => g.sent.has(i) && !fresh.has(i)),
         zones,
-        you: { ...plain({ bucket: p.bucket, coins: p.coins, hp: p.hp, total: p.total, lv: p.lv, goal: p.goal, suit: p.suit, suits: p.suits, superShip: p.superShip }), deaths: m.deaths ?? 0, notes: (p.notes ?? []).splice(0) },
+        you: { ...plain({ bucket: p.bucket, coins: p.coins, hp: p.hp, total: p.total, lv: p.lv, goal: p.goal, suit: p.suit, suits: p.suits, superShip: p.superShip }), deaths: m.deaths ?? 0, down: !!m.down, notes: (p.notes ?? []).splice(0) },
         mySuit: m.suit,
       }
       if (full) { msg.s = this.state(); msg.zoneClean = [...e.zoneClean] }
@@ -589,6 +612,18 @@ export class GuestEngine extends Engine {
     }
     this.buffs = d.buffs
     this.wait = d.wait
+    // piedra de lava: si acaba de caer, también ves la caída (si ya estaba al entrar, no)
+    if (d.lavaRock && !s.lavaRock && this.rockKnown && !d.final) this.rockFall = { x: d.lavaRock.x, y: d.lavaRock.y, t: 0, hit: false }
+    s.lavaRock = d.lavaRock
+    this.rockKnown = true
+    // jefe final: lo lleva el anfitrión; aquí se dibuja (y se mueve suave entre foto y foto)
+    this.down = !!you.down
+    if (d.final) {
+      const old = this.final
+      this.arena = d.final.arena
+      this.final = Object.assign(d.final.F, { tx: d.final.F.x, ty: d.final.F.y }, old ? { x: old.x, y: old.y } : {})
+      if (!old) { this.rockFall = null; this.enterArena() }
+    } else this.final = null
     // jugadores (el anfitrión y los demás invitados)
     const seen = new Set()
     for (const p of d.players) {
@@ -668,8 +703,11 @@ export class GuestEngine extends Engine {
     else if (s.scene === 'base') this.walkBase(dt)
     else if (this.wait) this.pl.moving = false
     else if (s.scene === 'cave') this.guestCave(dt)
+    else if (this.final) this.guestFinal(dt)
     else if (this.host) this.guestWalk(dt)
     else this.pl.moving = false
+    this.updateRockFall(dt)
+    if (this.final?.tx != null) { const f = Math.min(1, dt * 14); this.final.x += (this.final.tx - this.final.x) * f; this.final.y += (this.final.ty - this.final.y) * f }
     // E: entrar en una cueva o en la estación, o salir
     if (this.ePressed && !this.paused && !this.trans && this.prompt?.ok) {
       const pr = this.prompt
@@ -677,6 +715,7 @@ export class GuestEngine extends Engine {
       else if (pr.site) this.startTrans('site', () => { this.enterCave('station'); s.cy = this.cave.start.y; this.pl.a = -Math.PI / 2 })
       else if (pr.exit) this.extract(() => this.exitCave())
       else if (pr.chest != null) this.link.send({ t: 'chest', k: pr.chest }) // lo abre el anfitrión (y te paga a ti)
+      else if (pr.lava) this.link.send({ t: 'final' }) // sale el Núcleo Lunar (lo lleva el anfitrión)
       else if (pr.unlock) {
         this.link.send({ t: 'buy', kind: 'room', id: pr.unlock })
         // se abre ya en tu pantalla (el anfitrión lo confirma en un momento)
@@ -686,6 +725,7 @@ export class GuestEngine extends Engine {
         this.startRoomIntro(pr.unlock)
       }
       else if (pr.diary) this.openDiary = true
+      else if (pr.machine != null) this.openMachine = pr.machine
       else if (pr.note != null) this.readNote = pr.note
       this.onPoke?.() // la interfaz lo abre ya
       this.prompt = null
@@ -698,7 +738,7 @@ export class GuestEngine extends Engine {
     this.sendT -= dt
     if (this.sendT <= 0) {
       this.sendT = INPUT_EVERY
-      const fire = !this.paused && !this.wait && (this.firing || this.keys.has('fire'))
+      const fire = !this.paused && !this.wait && !this.down && (this.firing || this.keys.has('fire'))
       const pt = (q) => (q ? { x: q.x, y: q.y } : null)
       const loc = this.loc(), inCave = loc.startsWith('cave:')
       const [x, y] = loc === 'base' ? [s.ix, s.iy] : inCave ? [s.cx, s.cy] : [s.px, s.py]
@@ -761,7 +801,9 @@ export class GuestEngine extends Engine {
     // puertas cerradas (las abres para todos, con tu dinero) y el diario de la mesa
     const s = this.s
     const door = lockedDoorNear(s.ix, s.iy)
+    const mk = machineNear(s.ix, s.iy)
     if (door) this.prompt = s.coins >= door.cost ? { text: `Pulsa E: abrir ${door.name} para todos por ${fmt(door.cost)}`, ok: true, unlock: door.id } : { text: `Te faltan ${fmt(Math.ceil(door.cost - s.coins))} monedas`, ok: false }
+    else if (mk >= 0) { const M = MACHINES[mk], l = s.lv?.[M.id] || 0; this.prompt = { text: `Pulsa E: ${M.name} (${l ? 'nivel ' + l : 'apagado'})`, ok: true, machine: mk } }
     else this.prompt = nearDesk(s.ix, s.iy) ? { text: this.diaryNew ? `Pulsa E: leer tu diario (${this.diaryNew} nuevo${this.diaryNew > 1 ? 's' : ''})` : 'Pulsa E: leer tu diario', ok: true, diary: true } : null
     const pad = padAt(this.s.ix, this.s.iy)
     // tolva: el anfitrión te va vaciando el bidón mientras estés encima; aquí solo salen los "+N"
@@ -806,13 +848,62 @@ export class GuestEngine extends Engine {
     s.sector = zoneAt(s.px, s.py)
     this.sweepPlayer() // barre en tu pantalla al momento; lo de verdad lo hace el anfitrión
     // ¿has entrado en la base? (cada uno entra por su cuenta)
-    if (Math.hypot(wrapD(s.px - BASE.x, WORLD_W), wrapD(s.py - BASE.y, WORLD_H)) < BASE.r * 0.8) this.startTrans('enter')
+    if (this.atDoor(s.px, s.py, BODY_R + 2 + this.vehicle().w * 0.4)) this.startTrans('enter')
     this.prompt = this.moonPrompt()
+  }
+
+  // Contra el jefe final: a pie dentro de la arena, sin barrer (derribado no te mueves)
+  guestFinal(dt) {
+    const s = this.s, p = this.pl, F = this.final
+    this.tip = this.brush = this.auraP = null
+    this.prompt = null
+    this.enterArena()
+    if (this.down) { p.moving = false; return }
+    const [dx, dy] = this.moveDir()
+    p.moving = !this.paused && !!(dx || dy)
+    let nx = s.px, ny = s.py
+    if (p.moving) {
+      let d = Math.atan2(dy, dx) - p.a
+      d = Math.atan2(Math.sin(d), Math.cos(d))
+      p.a += d * Math.min(1, dt * 12)
+      const len = Math.hypot(dx, dy)
+      const v = 210 * fx.stride(s) * this.staminaMul(dt, true) * dt
+      p.walk += dt * 12
+      nx += (dx / len) * v
+      ny += (dy / len) * v
+    }
+    if (F.pull > 0 && !this.paused) { // agujero negro: te arrastra hacia él
+      const [bx, by] = this.toWorld(F.x, F.y)
+      const ddx = wrapD(bx - nx, WORLD_W), ddy = wrapD(by - ny, WORLD_H), dd = Math.hypot(ddx, ddy) || 1
+      nx += (ddx / dd) * 150 * dt
+      ny += (ddy / dd) * 150 * dt
+    }
+    ;[nx, ny] = pushOut(nx, ny, BODY_R + 2)
+    let [lx, ly] = this.toLocal(nx, ny)
+    const ld = Math.hypot(lx, ly), m = F.R - BODY_R - 6
+    if (ld > m) { lx *= m / ld; ly *= m / ld; [nx, ny] = this.toWorld(lx, ly) }
+    s.px = mod(nx, WORLD_W)
+    s.py = mod(ny, WORLD_H)
+    s.sector = zoneAt(s.px, s.py)
+  }
+
+  // Al empezar la pelea (o al salir a la Luna con ella en marcha) te pones dentro de la arena,
+  // alrededor del centro (no encima: de ahí sale él)
+  enterArena() {
+    const s = this.s
+    if (!this.final || !this.arena || s.scene !== 'moon' || this.trans) return
+    const [lx, ly] = this.toLocal(s.px, s.py), d = Math.hypot(lx, ly)
+    if (d < this.final.R - 60 && (d > 200 || this.final.state === 'fight')) return
+    const a = d > 1 && d < this.final.R ? Math.atan2(ly, lx) : (this.myId ?? 2) * 1.9
+    ;[s.px, s.py] = this.toWorld(Math.cos(a) * 320, Math.sin(a) * 320)
+    this.tip = this.brush = null
   }
 
   // Bocas de cueva (las que ya se han descubierto en esta Luna) y puerta de la estación
   moonPrompt() {
     const s = this.s
+    const L = s.lavaRock
+    if (L && !(this.rockFall && !this.rockFall.hit) && this.dist(L.x, L.y) < LAVA_TALK) return { text: 'Pulsa E: despertar al Núcleo Lunar (lucharéis todos)', ok: true, lava: true }
     for (const [i, c] of CAVES.entries()) {
       if (!s.caves.includes(i)) continue
       const [x, y] = this.caveXY(c)

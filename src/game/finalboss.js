@@ -284,7 +284,7 @@ export function updateFinal(F, dt, ctx) {
   // ---- pelea
   const ph = phaseOfHp(F)
   if (ph > F.phase) enterPhase(F, ph, ctx)
-  const k = SPEED[F.phase]
+  const k = SPEED[F.phase] * (F.pace || 1) // pace: más deprisa en lunas avanzadas y con más jugadores
   F.shake = [1.2, 2.5, 4.5][F.phase]
   if (F.phase === 2) F.shell = Math.min(1, F.shell + dt * 0.8)
   // acciones programadas
@@ -296,11 +296,18 @@ export function updateFinal(F, dt, ctx) {
     L.t += dt
     L.a += L.va * dt
     if (!L.perm && L.t >= L.dur) { L.dead = true; continue }
-    const dx = ctx.px - F.x, dy = ctx.py - F.y
-    const along = dx * Math.cos(L.a) + dy * Math.sin(L.a)
-    const perp = Math.abs(-dx * Math.sin(L.a) + dy * Math.cos(L.a))
+    // le da a cualquiera de los jugadores que esté en la línea (cooperativo: a todos)
     L.tick -= dt
-    if (along > 0 && perp < L.w / 2 + BODY_R * 0.6 && L.tick <= 0) { L.tick = 0.2; ctx.hurt(L.dmg) }
+    if (L.tick <= 0) {
+      let hit = false
+      for (const q of ctx.players ?? [{ x: ctx.px, y: ctx.py }]) {
+        const dx = q.x - F.x, dy = q.y - F.y
+        const along = dx * Math.cos(L.a) + dy * Math.sin(L.a)
+        const perp = Math.abs(-dx * Math.sin(L.a) + dy * Math.cos(L.a))
+        if (along > 0 && perp < L.w / 2 + BODY_R * 0.6) { ctx.hurt(L.dmg, q.who); hit = true }
+      }
+      if (hit) L.tick = 0.2
+    }
   }
   F.lasers = F.lasers.filter((l) => !l.dead)
   // fase 3: la arena se encoge, caen meteoritos sin parar y salen rayos del núcleo
@@ -334,7 +341,9 @@ export function updateFinal(F, dt, ctx) {
   }
   // tocarle duele mucho
   const dpx = ctx.px - F.x, dpy = ctx.py - F.y
-  if (Math.hypot(dpx, dpy) < FINAL.r + BODY_R && F.touchCd <= 0) { F.touchCd = 0.9; ctx.hurt(40) }
+  if (F.touchCd <= 0) for (const q of ctx.players ?? [{ x: ctx.px, y: ctx.py }]) {
+    if (Math.hypot(q.x - F.x, q.y - F.y) < FINAL.r + BODY_R) { F.touchCd = 0.9; ctx.hurt(40, q.who) }
+  }
   const keepIn = () => {
     const d = Math.hypot(F.x, F.y), m = F.R - FINAL.r - 20
     if (d > m) { F.x *= m / d; F.y *= m / d; return true }
@@ -792,7 +801,7 @@ export function drawFinalScreen(g, F, W, H, t) {
     g.textAlign = 'left'
     g.font = '700 17px "Chakra Petch", system-ui'
     g.fillStyle = '#fff'
-    g.fillText('☾ ' + FINAL.name, x, y + 21)
+    g.fillText('☾ ' + FINAL.name + (F.party > 1 ? `  ·  ${F.party} JUGADORES` : ''), x, y + 21)
     g.textAlign = 'right'
     g.font = '700 13px "Chakra Petch", system-ui'
     g.fillStyle = col
@@ -824,5 +833,99 @@ export function drawFinalScreen(g, F, W, H, t) {
     g.lineWidth = 1
     g.strokeRect(x, by, w, bh)
   }
+  g.restore()
+}
+
+// Lo que se manda a los invitados online para que vean la pelea (sin las acciones programadas,
+// que son funciones, y con menos partículas)
+export function finalView(F) {
+  const { queue, parts, ...rest } = F
+  void queue
+  return JSON.parse(JSON.stringify({ ...rest, queue: [], parts: parts.slice(-140) }))
+}
+
+// ---------------------------------------------------------------- piedra de lava
+// Al limpiar la luna entera cae del cielo una piedra de lava. Se queda en el suelo, latiendo,
+// hasta que alguien se acerca y pulsa E: entonces sale el Núcleo Lunar justo ahí. Si os gana,
+// la piedra sigue en su sitio para volver a intentarlo.
+export const LAVA_R = 46 // radio de la piedra (px)
+export const LAVA_TALK = 120 // a esta distancia sale el «Pulsa E»
+export const ROCK_FALL_T = 2.4 // s que tarda en caer
+
+const LAVA_SHAPE = (() => {
+  const r = rng(1312)
+  return Array.from({ length: 14 }, (_, i) => [(i / 14) * TAU, 0.82 + r() * 0.26])
+})()
+
+export function drawLavaRock(g, x, y, t, near = false) {
+  const R = LAVA_R
+  const p = 0.5 + 0.5 * Math.sin(t * 3)
+  g.save()
+  g.translate(x, y)
+  // resplandor en el suelo y cráter
+  const glow = g.createRadialGradient(0, 0, R * 0.4, 0, 0, R * (3 + p * 0.6))
+  glow.addColorStop(0, `rgba(251,146,60,${0.45 + p * 0.2})`); glow.addColorStop(1, 'rgba(251,146,60,0)')
+  g.fillStyle = glow; g.beginPath(); g.arc(0, 0, R * (3 + p * 0.6), 0, TAU); g.fill()
+  g.fillStyle = 'rgba(28,25,23,0.55)'; g.beginPath(); g.ellipse(4, 8, R * 1.5, R * 1.25, 0, 0, TAU); g.fill()
+  // grietas de lava en el suelo alrededor
+  g.strokeStyle = `rgba(249,115,22,${0.55 + p * 0.35})`; g.lineWidth = 3; g.lineCap = 'round'
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * TAU + 0.3
+    g.beginPath(); g.moveTo(Math.cos(a) * R * 0.9, Math.sin(a) * R * 0.9)
+    g.lineTo(Math.cos(a + 0.15) * R * 1.5, Math.sin(a + 0.15) * R * 1.5); g.lineTo(Math.cos(a - 0.05) * R * 2.1, Math.sin(a - 0.05) * R * 2.1); g.stroke()
+  }
+  g.lineCap = 'butt'
+  // la roca: oscura, con venas que brillan
+  g.beginPath()
+  LAVA_SHAPE.forEach(([a, k], i) => g[i ? 'lineTo' : 'moveTo'](Math.cos(a) * R * k, Math.sin(a) * R * k))
+  g.closePath()
+  const body = g.createRadialGradient(-R * 0.3, -R * 0.35, 4, 0, 0, R * 1.1)
+  body.addColorStop(0, '#57534e'); body.addColorStop(1, '#1c1917')
+  g.fillStyle = body; g.fill()
+  g.strokeStyle = '#0c0a09'; g.lineWidth = 3; g.stroke()
+  g.save(); g.clip()
+  g.strokeStyle = `rgba(253,186,116,${0.7 + p * 0.3})`; g.lineWidth = 4
+  g.shadowColor = '#f97316'; g.shadowBlur = 14
+  for (const pts of SHELL_CRACKS.slice(0, 6)) { g.beginPath(); pts.forEach(([a, b], i) => g[i ? 'lineTo' : 'moveTo'](a * R, b * R)); g.stroke() }
+  g.restore()
+  // humo y chispas que suben
+  for (let k = 0; k < 6; k++) {
+    const f = (t * 0.5 + k / 6) % 1
+    g.fillStyle = `rgba(120,113,108,${0.35 * (1 - f)})`
+    g.beginPath(); g.arc(Math.sin(k * 2.3 + f * 4) * 14, -R * 0.5 - f * 90, 6 + f * 14, 0, TAU); g.fill()
+    g.fillStyle = `rgba(254,215,170,${1 - f})`
+    g.fillRect(Math.cos(k * 1.7) * R * 0.6, -f * 70, 2.5, 2.5)
+  }
+  // anillo que late para que se vea desde lejos
+  g.strokeStyle = near ? `rgba(254,240,138,${0.6 + p * 0.4})` : `rgba(249,115,22,${0.35 + p * 0.3})`
+  g.lineWidth = 4; g.setLineDash([14, 10]); g.lineDashOffset = -t * 40
+  g.beginPath(); g.arc(0, 0, LAVA_TALK - 10, 0, TAU); g.stroke()
+  g.setLineDash([])
+  g.restore()
+}
+
+// Piedra cayendo (k = 0 arriba … 1 en el suelo): bola de fuego con estela que baja en diagonal
+// hasta (x, y), con su sombra que crece. Al llegar a 1 se dibuja el impacto en el motor.
+export function drawRockFall(g, x, y, k, t) {
+  const e = k * k
+  const fx = x + (1 - e) * 520, fy = y - (1 - e) * 760
+  g.save()
+  // sombra en el suelo
+  g.fillStyle = `rgba(0,0,0,${0.1 + 0.35 * e})`
+  g.beginPath(); g.ellipse(x, y + 6, LAVA_R * (0.4 + e), LAVA_R * (0.3 + e * 0.7), 0, 0, TAU); g.fill()
+  // aviso de dónde va a caer
+  g.strokeStyle = `rgba(249,115,22,${0.4 + 0.4 * Math.sin(t * 14)})`; g.lineWidth = 3
+  g.beginPath(); g.arc(x, y, LAVA_R * 2.2 * (1.2 - e * 0.4), 0, TAU); g.stroke()
+  // estela
+  for (let i = 8; i >= 0; i--) {
+    const q = Math.max(0, e - i * 0.03)
+    const tx = x + (1 - q) * 520, ty = y - (1 - q) * 760
+    g.fillStyle = `rgba(${i < 3 ? '254,215,170' : '249,115,22'},${0.5 - i * 0.05})`
+    g.beginPath(); g.arc(tx, ty, LAVA_R * (0.9 - i * 0.07), 0, TAU); g.fill()
+  }
+  const fire = g.createRadialGradient(fx, fy, 4, fx, fy, LAVA_R * 1.4)
+  fire.addColorStop(0, '#fff7ed'); fire.addColorStop(0.4, '#fb923c'); fire.addColorStop(1, 'rgba(194,65,12,0)')
+  g.fillStyle = fire; g.beginPath(); g.arc(fx, fy, LAVA_R * 1.4, 0, TAU); g.fill()
+  g.fillStyle = '#292524'; g.beginPath(); g.arc(fx, fy, LAVA_R * 0.75, 0, TAU); g.fill()
   g.restore()
 }

@@ -19,6 +19,10 @@ export const TOOLS = [
   { id: 'cosmic', name: 'Escoba cósmica', r: 55, cost: 600000000 },
   { id: 'nebula', name: 'Aspiradora nebular', r: 63, cost: 6e10, moon: 1 },
   { id: 'galactic', name: 'Escoba galáctica', r: 72, cost: 4e12, moon: 2 },
+  { id: 'plasma', name: 'Barredora de plasma', r: 82, cost: 2.8e14, moon: 3 },
+  { id: 'vortex', name: 'Aspiradora vórtice', r: 93, cost: 2e16, moon: 4 },
+  { id: 'quantum', name: 'Escoba cuántica', r: 106, cost: 1.4e18, moon: 5 },
+  { id: 'bigbang', name: 'Escoba Big Bang', r: 120, cost: 1e20, moon: 6 },
 ]
 export const tool = (l) => TOOLS[Math.min(l, TOOLS.length - 1)]
 // ¿Se puede comprar ya en esta luna? (item con moon = luna mínima)

@@ -31,8 +31,9 @@ export function freeId(mates) {
   return id
 }
 
-// ¿Están los compañeros en juego? Solo en la superficie (ni en la base, ni en cuevas, ni contra el jefe final)
-export const mateActive = (eng) => eng.s.scene === 'moon' && !eng.trans && !eng.final
+// ¿Están los compañeros en juego? Solo en la superficie (ni en la base ni en cuevas). Contra el jefe
+// final también luchan (el local comparte tu vida: si te derriban, a él también)
+export const mateActive = (eng) => eng.s.scene === 'moon' && !eng.trans && !eng.down
 
 export function updateMate(eng, m, dt) {
   if (m.remote) return updateRemote(eng, m, dt)
@@ -54,10 +55,11 @@ export function updateMate(eng, m, dt) {
     d = Math.atan2(Math.sin(d), Math.cos(d))
     m.a += d * Math.min(1, dt * 11)
     const len = Math.hypot(dx, dy)
-    const v = eng.vehicle().v * (eng.buffs.turbo ? 1.5 : 1) * (hasSkill(s, 'speed') ? 1.12 : 1) * fx.stride(s) * eng.speedMul * dt
+    // contra el jefe final, a pie como todos
+    const v = (eng.final ? 210 : eng.vehicle().v * (eng.buffs.turbo ? 1.5 : 1) * (hasSkill(s, 'speed') ? 1.12 : 1)) * fx.stride(s) * eng.speedMul * dt
     m.walk += dt * 12
     const [nx, ny, rock] = pushOut(m.x + (dx / len) * v, m.y + (dy / len) * v, BODY_R + 2)
-    if (rock && rock.b.mineral !== 'stone') eng.mine(rock, dt)
+    if (rock && rock.b.mineral !== 'stone' && !eng.final) eng.mine(rock, dt)
     const [qx, qy] = eng.pushSites(nx, ny, BODY_R + 2)
     m.x = mod(qx, WORLD_W)
     m.y = mod(qy, WORLD_H)
@@ -68,7 +70,8 @@ export function updateMate(eng, m, dt) {
   const oy = Math.max(-my, Math.min(my, wrapD(m.y - s.py, WORLD_H)))
   m.x = mod(s.px + ox, WORLD_W)
   m.y = mod(s.py + oy, WORLD_H)
-  sweepMate(eng, m)
+  if (eng.final) keepInArena(eng, m) // contra el jefe final: dentro de la arena y sin barrer
+  else sweepMate(eng, m)
   m.aimA = nearestAim(eng, m) ?? m.a
   fireMate(eng, m, dt, K.has('p2fire'))
 }
@@ -95,9 +98,11 @@ function updateRemote(eng, m, dt) {
     Object.assign(m, { hidden: true, x: inp.x, y: inp.y, moving: inp.moving, aimA: inp.aimA, tip: null, brush: null, fill: m.p.bucket / eng.capacity(m.p) })
     return
   }
-  if (eng.final || !inp || m.loc !== 'moon') { m.hidden = true; if (m.loc !== 'base') m.moving = false; m.tip = m.brush = null; return }
+  if (!inp || m.loc !== 'moon' || m.down) { m.hidden = true; if (m.loc !== 'base') m.moving = false; m.tip = m.brush = null; return }
   if (m.hidden) { m.hidden = false; m.tip = null }
   m.x = inp.x; m.y = inp.y; m.moving = inp.moving; m.aimA = inp.aimA
+  // contra el jefe final: solo dispara (su navegador le mantiene dentro de la arena)
+  if (eng.final) { m.tip = m.brush = null; if (eng.s.scene === 'moon' && !eng.trans) fireMate(eng, m, dt, inp.fire); return }
   if (m.moving) {
     // empujando contra una roca con mineral: la pica (la roca está justo delante)
     // (con el mismo radio con el que choca él, que depende de su vehículo, y un poco más: se para justo en el borde)
@@ -142,6 +147,12 @@ function sweepMate(eng, m) {
   const line = (prev, now, rr) => eng.sweepLine(now.x - wrapD(now.x - prev.x, WORLD_W), now.y - wrapD(now.y - prev.y, WORLD_H), now.x, now.y, rr, pow, p)
   if (m.moving && m.brush && brush) { const got = line(m.brush, brush, eng.vehicle(p).w); if (got > 0) p.total += got }
   m.brush = brush
+  // naves de luna del invitado: cepillos de más y drones
+  if (m.remote && m.p) {
+    const ex = eng.extraBrushes(p.lv.veh || 0, m.x, m.y, m.a ?? 0)
+    ex.forEach((b, k) => { const q = m.extraP?.[k]; if (q && !far(q, b) && (m.moving || b.orbit)) { const got = line(q, b, b.r); if (got > 0) p.total += got } })
+    m.extraP = ex
+  }
   if (m.tip && m.moving) {
     const got = line(m.tip, tip, r)
     if (got > 0) p.total += got
@@ -152,10 +163,19 @@ function sweepMate(eng, m) {
   m.tip = tip
 }
 
-// Ángulo hacia el enemigo más cercano (a menos de 700 px), o null
+// Que no se salga de la arena del jefe final
+export function keepInArena(eng, m) {
+  const F = eng.final, A = eng.arena
+  if (!F || !A) return
+  const lx = wrapD(m.x - A.x, WORLD_W), ly = wrapD(m.y - A.y, WORLD_H), d = Math.hypot(lx, ly), max = F.R - BODY_R - 6
+  if (d > max) { m.x = mod(A.x + (lx / d) * max, WORLD_W); m.y = mod(A.y + (ly / d) * max, WORLD_H) }
+}
+
+// Ángulo hacia el enemigo más cercano (a menos de 700 px), o null (contra el jefe final, también él)
 export function nearestAim(eng, p) {
   let target = null, best = 700
-  for (const e of eng.boss ? [...eng.enemies, eng.boss] : eng.enemies) {
+  const all = [...eng.enemies, ...(eng.boss ? [eng.boss] : []), ...(eng.final?.state === 'fight' && eng.arena ? [eng.finalWorld()] : [])]
+  for (const e of all) {
     const ex = wrapD(e.x - p.x, WORLD_W), ey = wrapD(e.y - p.y, WORLD_H)
     const d = Math.hypot(ex, ey)
     if (d < best) { best = d; target = Math.atan2(ey, ex) }

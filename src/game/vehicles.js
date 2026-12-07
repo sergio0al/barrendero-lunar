@@ -13,9 +13,31 @@ export const VEHICLES = [
   { id: 'jet', name: 'Nave personal', v: 820, w: 50, len: 44, cost: 100000000, light: 420 },
   // no se compra: se construye con las 8 piezas perdidas en el hangar secreto de la base
   { id: 'super', name: 'Supernave estelar', v: 1200, w: 75, len: 52, cost: 0, special: true, light: 520 },
+  // naves de las lunas siguientes: cada una pide haber llegado a su luna y trae un truco nuevo
+  { id: 'manta', name: 'Manta solar', v: 1300, w: 80, len: 54, cost: 8e10, moon: 1, light: 560, perk: 'Cepillo trasero: barre también por detrás' },
+  { id: 'comet', name: 'Cometa errante', v: 1420, w: 86, len: 56, cost: 6e12, moon: 2, light: 600, perk: 'Imán: atrae los cristales de lejos' },
+  { id: 'hive', name: 'Colmena orbital', v: 1550, w: 92, len: 56, cost: 4e14, moon: 3, light: 640, perk: 'Dos drones barredores giran a tu alrededor' },
+  { id: 'leviathan', name: 'Leviatán del vacío', v: 1700, w: 100, len: 60, cost: 3e16, moon: 4, light: 700, perk: 'Cepillos en las alas: barre a los dos lados' },
+  { id: 'singularity', name: 'Singularidad', v: 1900, w: 110, len: 62, cost: 2e18, moon: 5, light: 780, perk: 'Anillo que barre todo alrededor e imán enorme' },
 ]
-export const SUPER = VEHICLES.length - 1
+export const SUPER = VEHICLES.findIndex((v) => v.special)
 export const BUYABLE = VEHICLES.filter((v) => !v.special)
+// índices (en VEHICLES) que se compran, en orden
+export const SHOP_VEH = VEHICLES.map((v, i) => i).filter((i) => !VEHICLES[i].special)
+// siguiente vehículo que se puede comprar desde el nivel l (-1 si no hay)
+export const nextVehicle = (l) => SHOP_VEH.find((i) => i > (l || 0)) ?? -1
+export const MAX_VEH = SHOP_VEH[SHOP_VEH.length - 1]
+// Trucos extra de las naves de las lunas: cepillos de más (relativos al asiento: f = adelante, s = al lado) e imán
+export function vehicleExtras(l, t = 0) {
+  const v = vehicle(l || 0), out = { brushes: [], magnet: 0 }
+  const add = (f, s, r, orbit = false) => out.brushes.push({ f, s, r, orbit })
+  if (l >= 9) add(-v.len - 10, 0, v.w * 0.6) // manta y siguientes: cepillo trasero
+  if (l >= 10) out.magnet = 260
+  if (l >= 11) for (let k = 0; k < 2; k++) { const a = t * 2.4 + k * Math.PI; add(Math.cos(a) * 120, Math.sin(a) * 120, 40, true) }
+  if (l >= 12) for (const s of [-1, 1]) add(-6, s * (v.len + 34), v.w * 0.55)
+  if (l >= 13) { out.magnet = 400; for (let k = 0; k < 6; k++) { const a = t * 1.3 + (k * Math.PI) / 3; add(Math.cos(a) * 170, Math.sin(a) * 170, 46, true) } }
+  return out
+}
 
 export const vehicle = (l) => VEHICLES[Math.min(l, VEHICLES.length - 1)]
 export const speedText = (v) => (v / 20).toFixed(1) + ' m/s'
@@ -166,6 +188,88 @@ const designs = {
     for (const y of [-26, 26]) { g.beginPath(); g.arc(-14, y, 4, 0, Math.PI * 2); g.fill() }
     brush(g, v.len + 26, v.w, t, '#f0abfc')
   },
+
+  // Manta solar: ala ancha que ondula, con paneles dorados y cepillo trasero
+  manta(g, v, t) {
+    const fl = Math.sin(t * 4) * 6
+    for (let i = 0; i < 4; i++) { g.fillStyle = `rgba(251,191,36,${0.3 - i * 0.06})`; g.beginPath(); g.ellipse(-38 - i * 12, 0, 12, 6, 0, 0, Math.PI * 2); g.fill() }
+    const wing = g.createLinearGradient(0, -50, 0, 50)
+    wing.addColorStop(0, '#0e7490'); wing.addColorStop(0.5, '#22d3ee'); wing.addColorStop(1, '#0e7490')
+    g.fillStyle = wing
+    g.beginPath(); g.moveTo(30, 0); g.quadraticCurveTo(0, -30, -26, -50 - fl); g.quadraticCurveTo(-18, -14, -34, 0); g.quadraticCurveTo(-18, 14, -26, 50 + fl); g.quadraticCurveTo(0, 30, 30, 0); g.fill()
+    g.fillStyle = '#fbbf24'
+    for (const s of [-1, 1]) for (let k = 0; k < 3; k++) { g.save(); g.translate(-6 - k * 6, s * (18 + k * 8)); g.rotate(s * 0.5); g.fillRect(-4, -3, 8, 6); g.restore() }
+    const body = g.createLinearGradient(0, -12, 0, 12)
+    body.addColorStop(0, '#ecfeff'); body.addColorStop(1, '#0891b2')
+    g.fillStyle = body; g.beginPath(); g.ellipse(6, 0, v.len * 0.8, 11, 0, 0, Math.PI * 2); g.fill()
+    g.fillStyle = 'rgba(165,243,252,0.85)'; g.beginPath(); g.ellipse(22, 0, 11, 6, 0, 0, Math.PI * 2); g.fill()
+    brush(g, v.len + 28, v.w, t, '#67e8f9')
+  },
+
+  // Cometa errante: núcleo de hielo con cola larga y anillo magnético
+  comet(g, v, t) {
+    for (let i = 0; i < 9; i++) {
+      g.fillStyle = `hsla(${190 + i * 6},90%,${70 - i * 3}%,${0.4 - i * 0.04})`
+      g.beginPath(); g.ellipse(-30 - i * 11, Math.sin(t * 6 + i) * i * 0.8, 16 - i, 10 - i * 0.8, 0, 0, Math.PI * 2); g.fill()
+    }
+    g.strokeStyle = `rgba(196,181,253,${0.35 + 0.25 * Math.sin(t * 6)})`; g.lineWidth = 2; g.setLineDash([6, 6]); g.lineDashOffset = -t * 40
+    g.beginPath(); g.arc(4, 0, 44, 0, Math.PI * 2); g.stroke(); g.setLineDash([])
+    const core = g.createRadialGradient(10, -6, 2, 4, 0, 28)
+    core.addColorStop(0, '#ffffff'); core.addColorStop(0.5, '#a5f3fc'); core.addColorStop(1, '#4f46e5')
+    g.fillStyle = core; g.beginPath(); g.moveTo(34, 0); g.lineTo(10, -22); g.lineTo(-20, -16); g.lineTo(-26, 0); g.lineTo(-20, 16); g.lineTo(10, 22); g.closePath(); g.fill()
+    g.strokeStyle = '#e0e7ff'; g.lineWidth = 1.5; g.stroke()
+    g.fillStyle = 'rgba(255,255,255,0.8)'; g.beginPath(); g.ellipse(16, 0, 9, 5, 0, 0, Math.PI * 2); g.fill()
+    brush(g, v.len + 30, v.w, t, '#c4b5fd')
+  },
+
+  // Colmena orbital: casco hexagonal con celdas que brillan
+  hive(g, v, t) {
+    for (const y of [-14, 0, 14]) { g.fillStyle = `rgba(250,204,21,${0.45 + 0.35 * Math.sin(t * 28 + y)})`; g.beginPath(); g.ellipse(-36, y, 10, 4, 0, 0, Math.PI * 2); g.fill() }
+    const hex = (x, y, r) => { g.beginPath(); for (let k = 0; k < 6; k++) { const a = (k * Math.PI) / 3; g[k ? 'lineTo' : 'moveTo'](x + Math.cos(a) * r, y + Math.sin(a) * r) } g.closePath() }
+    g.fillStyle = '#78350f'; hex(0, 0, 34); g.fill()
+    for (const [x, y] of [[0, 0], [16, -10], [16, 10], [-16, -10], [-16, 10], [0, -20], [0, 20]]) {
+      g.fillStyle = `hsl(45,95%,${50 + 15 * Math.sin(t * 5 + x + y)}%)`; hex(x, y, 8); g.fill()
+      g.strokeStyle = '#451a03'; g.lineWidth = 1.5; g.stroke()
+    }
+    g.fillStyle = 'rgba(254,243,199,0.9)'; g.beginPath(); g.ellipse(30, 0, 9, 6, 0, 0, Math.PI * 2); g.fill()
+    brush(g, v.len + 30, v.w, t, '#fde047')
+  },
+
+  // Leviatán del vacío: casco largo con aletas, ojos rojos y cepillos en las alas
+  leviathan(g, v, t) {
+    for (let i = 0; i < 5; i++) { g.fillStyle = `rgba(244,63,94,${0.35 - i * 0.06})`; g.beginPath(); g.ellipse(-50 - i * 10, Math.sin(t * 5 + i) * 4, 12, 6, 0, 0, Math.PI * 2); g.fill() }
+    const fin = Math.sin(t * 3) * 4
+    g.fillStyle = '#1e1b4b'
+    for (const s of [-1, 1]) { g.beginPath(); g.moveTo(14, s * 10); g.lineTo(-10, s * (v.len + 30 + fin)); g.lineTo(-30, s * (v.len + 26 + fin)); g.lineTo(-24, s * 10); g.closePath(); g.fill() }
+    const body = g.createLinearGradient(0, -16, 0, 16)
+    body.addColorStop(0, '#6366f1'); body.addColorStop(0.5, '#312e81'); body.addColorStop(1, '#6366f1')
+    g.fillStyle = body; g.beginPath(); g.ellipse(0, 0, v.len, 16, 0, 0, Math.PI * 2); g.fill()
+    g.strokeStyle = '#818cf8'; g.lineWidth = 1.5
+    for (let k = -2; k <= 2; k++) { g.beginPath(); g.moveTo(-20 + k * 10, -14); g.lineTo(-14 + k * 10, 0); g.lineTo(-20 + k * 10, 14); g.stroke() }
+    g.fillStyle = '#f43f5e'; g.shadowColor = '#f43f5e'; g.shadowBlur = 8
+    for (const s of [-1, 1]) { g.beginPath(); g.arc(v.len - 14, s * 7, 3.5, 0, Math.PI * 2); g.fill() }
+    g.shadowBlur = 0
+    brush(g, v.len + 32, v.w, t, '#a5b4fc')
+  },
+
+  // Singularidad: esfera negra con disco de acreción y anillo barredor
+  singularity(g, v, t) {
+    g.save(); g.rotate(t * 2)
+    for (let i = 0; i < 3; i++) {
+      g.strokeStyle = `hsla(${(280 + i * 30 + t * 60) % 360},95%,65%,${0.6 - i * 0.15})`; g.lineWidth = 6 - i * 1.5
+      g.beginPath(); g.ellipse(0, 0, 46 + i * 8, 22 + i * 5, i * 0.6, 0, Math.PI * 2); g.stroke()
+    }
+    g.restore()
+    const hole = g.createRadialGradient(0, 0, 4, 0, 0, 26)
+    hole.addColorStop(0, '#000'); hole.addColorStop(0.7, '#1e1b4b'); hole.addColorStop(1, 'rgba(192,132,252,0.9)')
+    g.fillStyle = hole; g.beginPath(); g.arc(0, 0, 26, 0, Math.PI * 2); g.fill()
+    g.strokeStyle = '#f0abfc'; g.lineWidth = 2; g.stroke()
+    if (v.w) {
+      g.strokeStyle = `rgba(240,171,252,${0.25 + 0.15 * Math.sin(t * 6)})`; g.lineWidth = 8; g.setLineDash([14, 18]); g.lineDashOffset = -t * 80
+      g.beginPath(); g.arc(0, 0, 170, 0, Math.PI * 2); g.stroke(); g.setLineDash([])
+    }
+    brush(g, v.len + 34, v.w, t, '#e879f9')
+  },
 }
 
 // Dibuja el vehículo `id` con el asiento en (x, y) mirando hacia `a` (brushes = dibujar el cepillo)
@@ -182,4 +286,4 @@ export function drawVehicle(g, id, x, y, a, t, brushes = true) {
 }
 
 // Centro del cepillo delantero (relativo al asiento, en la dirección de marcha)
-export const brushOffset = (v) => (v.w ? v.len + [0, 2, 6, 10, 12, 16, 18, 22, 26][VEHICLES.indexOf(v)] : 0)
+export const brushOffset = (v) => (v.w ? v.len + [0, 2, 6, 10, 12, 16, 18, 22, 26, 28, 30, 30, 32, 34][VEHICLES.indexOf(v)] : 0)

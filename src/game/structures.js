@@ -18,13 +18,35 @@ export const refineKg = (l) => (l > 0 ? 0.6 * 1.3 ** (l - 1) : 0)
 export const refineCost = (l) => Math.floor(6000 * 2 ** l)
 export const refineLv = (p) => lvOf(p, 'refine')
 
-export function buyRefine(p) {
-  const l = refineLv(p)
-  const c = refineCost(l)
-  if (l >= REFINE_MAX || p.coins < c) return null
+// Las 3 máquinas de la sala (cada una con sus niveles en la ficha del jugador):
+//  0 Triturador (lv.refine): cuánto polvo refina por segundo (la de siempre; sin ella no hay nada)
+//  1 Horno de fusión (lv.refineHeat): multiplica lo que vale lo refinado
+//  2 Compresor (lv.refineStore): sin jugar trabaja más deprisa y durante más horas
+export const MACHINES = [
+  { id: 'refine', name: 'Triturador', color: '#a3e635', max: REFINE_MAX, cost: refineCost,
+    what: 'Tritura el polvo: cuántos kg refina cada segundo.' },
+  { id: 'refineHeat', name: 'Horno de fusión', color: '#fb923c', max: 15, cost: (l) => Math.floor(40000 * 2.6 ** l),
+    what: 'Funde lo triturado en lingotes: multiplica lo que vale.' },
+  { id: 'refineStore', name: 'Compresor', color: '#38bdf8', max: 8, cost: (l) => Math.floor(90000 * 3.2 ** l),
+    what: 'Guarda presión para cuando no juegas: más ritmo y más horas sin ti.' },
+]
+export const heatMult = (l) => 1 + 0.2 * l // Horno: ×1 … ×4
+export const offlineRate = (p) => Math.min(0.9, OFFLINE_RATE + 0.05 * lvOf(p, 'refineStore')) // 50 % … 90 %
+export const offlineMax = (p) => REFINE_MAX_OFFLINE + 2 * 3600 * lvOf(p, 'refineStore') // 8 h … 24 h
+// kg «equivalentes» por segundo de la Refinería de p (Triturador × Horno); se paga a su precio del polvo
+export const refineRate = (p) => refineKg(refineLv(p)) * heatMult(lvOf(p, 'refineHeat'))
+
+// k = máquina (0, 1 o 2). El Horno y el Compresor piden tener el Triturador en marcha
+export function buyRefine(p, k = 0) {
+  const M = MACHINES[k] ?? MACHINES[0]
+  const l = lvOf(p, M.id)
+  const c = M.cost(l)
+  if (l >= M.max || p.coins < c) return null
+  if (k > 0 && refineLv(p) < 1) return null
   p.coins -= c
-  p.lv.refine = l + 1
-  return l === 0 ? '¡La Refinería ya trabaja para ti!' : ''
+  p.lv[M.id] = l + 1
+  if (k === 0 && l === 0) return '¡La Refinería ya trabaja para ti!'
+  return l === 0 ? `¡${M.name} en marcha!` : ''
 }
 
 // ---------------------------------------------------------------- balizas

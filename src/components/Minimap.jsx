@@ -39,6 +39,14 @@ const icons = {
       <circle cx="8" cy="8" r="2.4" fill={on ? '#0f172a' : '#ef4444'} />
     </svg>
   ),
+  // piedra de lava (jefe final): roca oscura con grietas naranjas que late
+  lava: (
+    <svg viewBox="0 0 16 16" className="size-5 animate-pulse">
+      <circle cx="8" cy="8" r="7.5" fill="rgba(249,115,22,0.35)" />
+      <path d="M3 9 L5 4 L10 3 L13 7 L12 12 L6 13 Z" fill="#292524" stroke="#fb923c" strokeWidth="1.4" />
+      <path d="M6 6 L8 8 L7 11 M8 8 L11 7" stroke="#fdba74" strokeWidth="1.2" fill="none" />
+    </svg>
+  ),
   // astronauta perdido: cabeza con casco y un «!»
   lost: (follow) => (
     <svg viewBox="0 0 16 16" className={`size-4 ${follow ? '' : 'animate-bounce'}`}>
@@ -127,6 +135,10 @@ export default function Minimap({ snap }) {
           const title = state === 'hidden' ? 'Cueva oculta: barre aquí para encontrar la boca' : state === 'done' ? 'Cueva (jefe derrotado)' : 'Cueva descubierta: entra con una nave con luz'
           return mark('c' + i, pos(c.zone, c.fx, c.fy), icons.cave(state), title)
         })}
+        {snap.lavaRock && (() => {
+          const L = snap.lavaRock, cx = Math.floor(L.x / ZW), cy = Math.floor(L.y / ZH)
+          return mark('lava', pos(cy * MAP_W + cx, L.x / ZW - cx, L.y / ZH - cy), icons.lava, 'Piedra de lava: pulsa E junto a ella para despertar al Núcleo Lunar')
+        })()}
         {mark('base', pos(START_ZONE), icons.base, 'Base lunar')}
         {mark('me', pos(snap.sector, (snap.px % ZW) / ZW || 0, (snap.py % ZH) / ZH || 0), icons.me(snap.facing ?? -Math.PI / 2), 'Tú')}
       </div>
