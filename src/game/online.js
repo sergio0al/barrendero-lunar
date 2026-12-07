@@ -460,6 +460,7 @@ export class HostLink {
       hp: s.hp, bucket: s.bucket, coins: s.coins, total: s.total,
       buffs: { ...e.buffs },
       robots: e.robots.map((rb) => ({ bay: rb.bay, zone: rb.zone, x: rb.x, y: rb.y, a: rb.a })),
+      mining: [...e.mineProg].slice(-30), // rocas a medio picar: el invitado también ve la barra de romper
       event: e.event ? { ...e.event } : null,
       rooms: s.rooms,
       mined: s.mined.slice(-12), // rocas rotas hace poco (se quitan ya, sin esperar a la copia entera)
@@ -687,7 +688,17 @@ export class GuestEngine extends Engine {
     this.applyRooms(d.rooms)
     if (d.mined?.some((id) => !s.mined.includes(id))) { s.mined = [...s.mined, ...d.mined.filter((id) => !s.mined.includes(id))]; setMined(s.mined) }
     this.crystals = f.crystals
-    this.robots = d.robots
+    // robots: se mueven suaves entre foto y foto (antes saltaban 15 veces por segundo)
+    const prevBots = new Map((this.robots ?? []).map((rb) => [rb.bay, rb]))
+    this.robots = d.robots.map((n) => {
+      const o = prevBots.get(n.bay)
+      if (!o || o.zone !== n.zone || Math.hypot(o.x - n.x, o.y - n.y) > 300) return { ...n, tx: n.x, ty: n.y, ta: n.a, rx: n.x, ry: n.y, vx: 0, vy: 0, at: performance.now() }
+      // velocidad estimada para seguir avanzando hasta la próxima foto (sin quedarse parado esperando)
+      const dtS = Math.max(0.03, (performance.now() - (o.at ?? performance.now() - 66)) / 1000)
+      return { ...o, zone: n.zone, tx: n.x, ty: n.y, ta: n.a, rx: n.x, ry: n.y, vx: (n.x - (o.rx ?? n.x)) / dtS, vy: (n.y - (o.ry ?? n.y)) / dtS, at: performance.now() }
+    })
+    // barra de romper de las rocas: lo que lleva picado el anfitrión (sin bajar lo que ya ves tú)
+    if (d.mining) for (const [id, v] of d.mining) if (v > (this.mineProg.get(id) || 0)) this.mineProg.set(id, v)
     this.event = d.event
     // polvo
     for (const z of d.zones) {
@@ -727,6 +738,14 @@ export class GuestEngine extends Engine {
     else this.pl.moving = false
     this.updateRockFall(dt)
     if (this.final?.tx != null) { const f = Math.min(1, dt * 14); this.final.x += (this.final.tx - this.final.x) * f; this.final.y += (this.final.ty - this.final.y) * f }
+    // robots: avanzan con su velocidad y se van corrigiendo hacia donde dice el anfitrión
+    for (const rb of this.robots ?? []) {
+      if (rb.tx == null) continue
+      rb.tx += (rb.vx || 0) * dt; rb.ty += (rb.vy || 0) * dt
+      const f = Math.min(1, dt * 10)
+      rb.x += (rb.tx - rb.x) * f; rb.y += (rb.ty - rb.y) * f
+      let da = (rb.ta ?? rb.a) - rb.a; da = Math.atan2(Math.sin(da), Math.cos(da)); rb.a += da * f
+    }
     // E: entrar en una cueva o en la estación, o salir
     if (this.ePressed && !this.paused && !this.trans && this.prompt?.ok) {
       const pr = this.prompt
@@ -859,7 +878,13 @@ export class GuestEngine extends Engine {
       const pr = BODY_R + 2 + this.vehicle().w * 0.4
       let [nx, ny, rock] = pushOut(s.px + (dx / len) * v, s.py + (dy / len) * v, pr)
       // picando una roca con mineral: saltan trocitos (la pica el anfitrión, que es quien te paga)
-      if (rock && rock.b.mineral !== 'stone' && Math.random() < dt * 12) this.shards.push(this.shard(rock.wx, rock.wy, rock.b.r * 0.6, mineralById(rock.b.mineral).color, 0.5))
+      if (rock && rock.b.mineral !== 'stone') {
+        const mn = mineralById(rock.b.mineral)
+        if (Math.random() < dt * 12) this.shards.push(this.shard(rock.wx, rock.wy, rock.b.r * 0.6, mn.color, 0.5))
+        // la barra de romper avanza también en tu pantalla (la rompe de verdad el anfitrión)
+        const prog = (this.mineProg.get(rock.b.id) || 0) + dt * (1 + s.lv.power * 0.15)
+        this.mineProg.set(rock.b.id, Math.min(mn.hp * 0.97, prog))
+      }
       ;[nx, ny] = this.pushSites(nx, ny, pr)
       s.px = mod(nx, WORLD_W)
       s.py = mod(ny, WORLD_H)

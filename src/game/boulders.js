@@ -6,14 +6,14 @@ import { BASE, MAP_H, MAP_W, START_ZONE, ZH, ZONES, ZW, mod } from './map'
 import { CAVES, MOUTH_R, SITES, placeCaves } from './cave'
 
 // Rarezas: chance = % de las rocas grandes que salen de este tipo (suman 100).
-// reward = monedas al picarla (× capacidad del bidón × precio del polvo); hp = segundos picando
+// reward = monedas al picarla (× kilos de botín (lootKg) × precio del polvo); hp = segundos picando
 export const MINERALS = [
   { id: 'stone', name: 'Roca', rarity: 'Normal', chance: 70, color: null },
-  { id: 'iron', name: 'Hierro', rarity: 'Común', chance: 15, color: '#c2410c', light: '#fb923c', reward: 0.5, hp: 1.2 },
-  { id: 'quartz', name: 'Cuarzo', rarity: 'Poco común', chance: 8, color: '#d946ef', light: '#f5d0fe', reward: 1.2, hp: 1.8 },
-  { id: 'gold', name: 'Oro', rarity: 'Raro', chance: 4.5, color: '#eab308', light: '#fef08a', reward: 3, hp: 2.5 },
-  { id: 'emerald', name: 'Esmeralda', rarity: 'Muy raro', chance: 2, color: '#10b981', light: '#a7f3d0', reward: 8, hp: 3.5 },
-  { id: 'diamond', name: 'Diamante lunar', rarity: 'Legendario', chance: 0.5, color: '#22d3ee', light: '#ecfeff', reward: 25, hp: 5 },
+  { id: 'iron', name: 'Hierro', rarity: 'Común', chance: 15, color: '#c2410c', light: '#fb923c', reward: 0.4, hp: 1.2 },
+  { id: 'quartz', name: 'Cuarzo', rarity: 'Poco común', chance: 8, color: '#d946ef', light: '#f5d0fe', reward: 0.9, hp: 1.8 },
+  { id: 'gold', name: 'Oro', rarity: 'Raro', chance: 4.5, color: '#eab308', light: '#fef08a', reward: 2, hp: 2.5 },
+  { id: 'emerald', name: 'Esmeralda', rarity: 'Muy raro', chance: 2, color: '#10b981', light: '#a7f3d0', reward: 5, hp: 3.5 },
+  { id: 'diamond', name: 'Diamante lunar', rarity: 'Legendario', chance: 0.5, color: '#22d3ee', light: '#ecfeff', reward: 12, hp: 5 },
 ]
 export const mineralById = (id) => MINERALS.find((m) => m.id === id)
 

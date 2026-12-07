@@ -1,3 +1,4 @@
+import { moonK } from './aliens'
 // Jefes de las cuevas: uno distinto en cada cueva, en una arena grande al fondo.
 // Al derrotarlo te da una pieza de la Supernave. Por debajo de la mitad de vida se enfadan (fase 2).
 // El Ojo Abisal (hard) es MUY difícil: mucha más vida (y más en cada luna), 3 fases con escudo
@@ -23,7 +24,7 @@ export const PHASE_SHIELD = 3 // s invulnerable al cambiar de fase (jefes difíc
 // moonLv: en cada luna nueva los jefes difíciles tienen más vida
 export function makeBoss(i, x, y, moonLv = 0) {
   const B = BOSSES[i]
-  const hp = B.hard ? Math.round(B.hp * (1 + moonLv * 0.6)) : B.hp
+  const hp = B.hard ? Math.round(B.hp * moonK(moonLv) ** 0.8) : B.hp
   return { i, id: B.id, x, y, a: 0, hp, max: hp, hit: 0, t: 0, next: B.hard ? 1.5 : 2, state: 'walk', dash: null, spin: 0, trail: [], fade: 1, phase: 0, shield: 0 }
 }
 

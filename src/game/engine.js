@@ -7,7 +7,7 @@ import { renderRock } from './surface'
 import { atBaseDoor, drawBase, pushBase, underBase } from './station'
 import { SUPER, brushOffset, drawVehicle, vehicle, vehicleExtras } from './vehicles'
 import { ENTRY, IH, IW, ROOMS, canWalk, drawInteriorDynamic, isExit, isLocked, lockedDoorNear, machineNear, nearDesk, padAt, renderInterior, roomEntry, setUnlocked } from './interior'
-import { ENEMIES, MAX_HP, WEAPONS, drawBlast, drawBullet, drawChest, drawCrystal, drawEnemy, drawOrb, drawWeapon, makeEnemy, partyDmg, partyHp, weapon } from './aliens'
+import { ENEMIES, MAX_HP, WEAPONS, drawBlast, drawBullet, drawChest, drawCrystal, drawEnemy, drawOrb, drawWeapon, makeEnemy, moonDmg, moonK, partyDmg, partyHp, weapon } from './aliens'
 import { BOSSES, BOSS_DMG, CONTACT_DMG, PHASE_NAMES, drawBoss, makeBoss, phaseOf, updateBoss } from './bosses'
 import { drawPart } from './parts'
 import { PARTS } from './parts'
@@ -28,14 +28,14 @@ const CRIT_MULT = 2
 const MOON_TRANS = 6.5 // s que dura el viaje a la luna siguiente (tras el jefe final)
 
 // Vida del Núcleo Lunar en cada luna. Se calcula con el arma más potente que se vende en esa luna
-// (su daño «útil»: de cada ráfaga, como mucho 3 balas le dan) para que con ella dure ~1 min solo, y
+// (su daño «útil»: de cada ráfaga, como mucho 3 balas le dan) para que con ella dure ~75 s solo, y
 // un 25 % más por luna, porque el árbol (Munición, Gatillo, Puntería) también sube: así sigue siendo
 // difícil con lo que tienes. Antes crecía ×1,8 por luna sin mirar las armas (a partir de la luna 3,
-// sin armas nuevas, era imposible). Con más jugadores aguanta mucho más: +85 % por cada uno de más.
+// sin armas nuevas, era imposible). Con más jugadores aguanta mucho más: +95 % por cada uno de más.
 export function finalHp(moonLv, party = 1) {
   const w = [...WEAPONS].reverse().find((q) => (q.moon ?? 0) <= moonLv) ?? WEAPONS[WEAPONS.length - 1]
   const dps = w.dmg * w.rate * Math.min(w.shots, 3)
-  return Math.round(60 * dps * 1.25 ** moonLv * (1 + 0.85 * Math.max(0, party - 1)))
+  return Math.round(75 * dps * 1.25 ** moonLv * (1 + 0.95 * Math.max(0, party - 1)))
 }
 const CHEST_OPEN = 0.9 // s que tarda un cofre en abrirse
 const CHEST_REACH = 62 // px desde los que se puede abrir un cofre
@@ -374,6 +374,12 @@ export class Engine {
   capacity(p = this.s) {
     return stats.capacity(p.lv.cap) * (this.buffs.bag ? 3 : 1) * (hasSkill(this.s, 'cap') ? 1.15 : 1)
   }
+  // Kilos «de botín»: rocas, cofres, taquillas y cristales pagan como N bidones de este tamaño. Crece
+  // mucho más despacio que el bidón (antes pagaban bidones enteros y, con el bidón mejorado, daban
+  // muchísimo): con el bidón inicial es igual, con uno 50 veces más grande, unas 5 veces menos.
+  lootKg(p = this.s) {
+    return Math.max(20, 6 * stats.capacity(p.lv.cap) ** 0.6)
+  }
   room(p = this.s) {
     return Math.max(0, this.capacity(p) - p.bucket)
   }
@@ -652,7 +658,7 @@ export class Engine {
     this.mineProg.delete(b.id)
     this.s.mined.push(b.id)
     setMined(this.s.mined)
-    const coins = Math.max(15, Math.round(this.capacity(p) * this.price(p) * m.reward * fx.geo(p)))
+    const coins = Math.max(15, Math.round(this.lootKg(p) * this.price(p) * m.reward * fx.geo(p)))
     p.coins += coins
     if (p === this.s) { this.stat('minerals'); this.stat('mineral_' + m.id) }
     this.floats.push({ x: wx, y: wy - b.r, t: 0, text: `+${coins}` })
@@ -739,7 +745,7 @@ export class Engine {
       this.notices.push(why[Math.floor(Math.random() * why.length)])
       return
     }
-    const coins = Math.max(20, Math.round(this.capacity() * this.price() * (0.5 + Math.random() * 1.5) * fx.loot(s)))
+    const coins = Math.max(20, Math.round(this.lootKg() * this.price() * (0.3 + Math.random() * 0.9) * fx.loot(s)))
     s.coins += coins
     this.floats.push({ cave: true, x: l.x + l.w / 2, y: l.y - 10, t: 0, text: `+${fmt(coins)}` })
     this.notices.push(`Rebuscando en la taquilla: +${fmt(coins)} monedas`)
@@ -752,7 +758,7 @@ export class Engine {
     s.stationOn = true
     cv.spawns = []
     s.caves = CAVES.map((_, i) => i) // la red de radar muestra todas las cuevas
-    const coins = Math.max(300, Math.round(this.capacity() * this.price() * 10))
+    const coins = Math.max(300, Math.round(this.lootKg() * this.price() * 6))
     s.coins += coins
     this.stat('stationOn')
     this.floats.push({ cave: true, x: cv.control.x, y: cv.control.y - 40, t: 0, text: `+${fmt(coins)}` })
@@ -1321,7 +1327,7 @@ export class Engine {
 
   // who = jugador al que le dan (los invitados online tienen su propia vida; el resto, la de la partida)
   hurt(dmg, who) {
-    dmg *= partyDmg(this.party()) // con más jugadores, todo pega más
+    dmg *= partyDmg(this.party()) * moonDmg(this.s.moon) // con más jugadores y en lunas avanzadas, todo pega más
     if (who?.p) return this.hurtMate(who, dmg)
     if (this.god || this.down) return // modo dios (menú de administrador) · derribado contra el jefe final
     if ((this.s.lv.veh || 0) >= SUPER && this.s.scene === 'moon' && !this.final) return // escudo de la supernave (en la superficie; contra el jefe final no sirve)
@@ -1358,7 +1364,7 @@ export class Engine {
   // p = quién lo ha derribado (cobra él)
   killEnemy(e, p = this.s) {
     const T = ENEMIES[e.type]
-    const coins = Math.round(T.coins * this.price(p) * (1 + this.s.moon * 0.5))
+    const coins = Math.round(T.coins * this.price(p) * (1 + this.s.moon)) // aguantan más en cada luna: pagan más
     p.coins += coins
     if (p === this.s) { this.stat('kills'); this.stat('kill_' + e.type) }
     const cave = this.s.scene === 'cave'
@@ -1712,7 +1718,7 @@ export class Engine {
       }
       if (pl) {
         const p = pl.p ?? s // lo cobra quien lo coge
-        const coins = Math.max(10, Math.round(this.capacity(p) * this.price(p) * 0.4 * fx.geo(p)))
+        const coins = Math.max(10, Math.round(this.lootKg(p) * this.price(p) * 0.25 * fx.geo(p)))
         p.coins += coins
         c.taken = true
         if (p === s) this.stat('crystals')
@@ -1897,7 +1903,7 @@ export class Engine {
     const key = `${s.cave}-${k}`
     if (!c || s.caveLoot.includes(key)) return
     s.caveLoot.push(key)
-    const coins = Math.round(Math.max(150, this.capacity(p) * this.price(p) * 4 + 100 * (1 + s.moon)) * fx.loot(p))
+    const coins = Math.round(Math.max(150, this.lootKg(p) * this.price(p) * 2.5 + 100 * (1 + s.moon)) * fx.loot(p))
     p.coins += coins
     this.floats.push({ cave: true, x: c.x, y: c.y - 40, t: 0, text: `+${fmt(coins)}` })
     if (p === s) { this.stat('chests'); this.notices.push(`¡Cofre! +${fmt(coins)} monedas`) }
@@ -1912,8 +1918,8 @@ export class Engine {
     if (this.boss || (s.bosses || []).includes(bi) || Math.hypot(x - A.x, y - A.y) >= A.r - 90) return
     const a = Math.atan2(y - A.y, x - A.x) + Math.PI
     this.boss = makeBoss(bi, A.x + Math.cos(a) * A.r * 0.4, A.y + Math.sin(a) * A.r * 0.4, s.moon)
-    // los jefes normales antes no crecían con la luna (40 de vida en todas); ahora sí, y con más jugadores también
-    const k = (BOSSES[bi].hard ? 1 : 1 + s.moon * 0.6) * partyHp(this.party())
+    // los jefes normales crecen con la luna como los bichos (el difícil ya lo hace en makeBoss), y con más jugadores también
+    const k = (BOSSES[bi].hard ? 1 : 1.5 * moonK(s.moon)) * partyHp(this.party())
     this.boss.hp = this.boss.max = Math.round(this.boss.hp * k)
     this.enemies = []
     this.caveNotice(`¡JEFE: ${BOSSES[bi].name}!`)
@@ -2341,7 +2347,7 @@ export class Engine {
     const k = kindById(e.kind)
     this.event = null
     if (k.id === 'chest') {
-      const coins = Math.max(50, this.capacity() * this.price() * 3 * fx.loot(this.s))
+      const coins = Math.max(50, this.lootKg() * this.price() * 1.5 * fx.loot(this.s))
       this.s.coins += coins
       this.floats.push({ x: zoneX(e.zone) + e.x, y: zoneY(e.zone) + e.y - 30, t: 0, text: `+${Math.floor(coins)}` })
       this.notices.push(`${k.name}: +${Math.floor(coins)} monedas`)

@@ -38,15 +38,23 @@ export const ENEMIES = {
   sentry: { name: 'Centinela', hp: 4, dmg: 12, hitCd: 0.9, v: 55, r: 16, coins: 30, ranged: true },
 }
 
-// Dificultad según cuántos jugadores hay en la partida: con 2 los enemigos aguantan ×1,5, con 3 ×2…
-// y pegan un 20 % más por cada jugador de más
-export const partyHp = (n = 1) => 1 + 0.5 * Math.max(0, n - 1)
-export const partyDmg = (n = 1) => 1 + 0.2 * Math.max(0, n - 1)
+// Dificultad según cuántos jugadores hay en la partida (solo los bichos y los jefes; la economía no
+// cambia): con 2 los enemigos aguantan ×1,75, con 3 ×2,5… y pegan un 25 % más por cada jugador de más
+export const partyHp = (n = 1) => 1 + 0.75 * Math.max(0, n - 1)
+export const partyDmg = (n = 1) => 1 + 0.25 * Math.max(0, n - 1)
+
+// Cuánto más aguantan los enemigos en cada luna. Sigue a las armas que se venden allí (cada luna trae
+// un arma ~2 veces más fuerte): al llegar a una luna, con el arma de la anterior, cuesta; con la mejor
+// de esa luna vuelve a ir bien. Desde la luna 6 ya no hay armas nuevas y crece más despacio (×1,6).
+const MOON_K = [1, 7, 16, 34, 70, 140]
+export const moonK = (m = 0) => MOON_K[Math.min(m, 5)] * 1.6 ** Math.max(0, m - 5)
+// Y cuánto más pegan (todo lo que hace daño): +12 % por luna
+export const moonDmg = (m = 0) => 1 + 0.12 * m
 
 // Crea un enemigo del tipo dado (más vida en lunas avanzadas y con más jugadores)
 export function makeEnemy(type, x, y, moonLv = 0, party = 1) {
   const T = ENEMIES[type]
-  const hp = T.hp * (1 + moonLv * 0.5) * partyHp(party)
+  const hp = T.hp * 1.4 * moonK(moonLv) * partyHp(party)
   return { type, x, y, a: 0, hp, max: hp, hit: 0, cd: T.ranged ? 1.5 : 0, t: Math.random() * 10 }
 }
 

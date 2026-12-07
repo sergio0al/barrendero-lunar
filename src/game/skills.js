@@ -43,9 +43,9 @@ export const SKILLS = [
 
   // ---- Economía
   { id: 'cap', name: 'Bidón más grande', branch: 'eco', col: 2, row: 1, req: ['core'], ...pick('cap'),
-    desc: (l) => `Capacidad ${fmt(stats.capacity(l))} → ${fmt(stats.capacity(l + 1))} kg.` },
+    desc: (l) => `Capacidad ${fmt(stats.capacity(l))} → ${fmt(stats.capacity(l + 1))} kg.` + ((l + 1) % 10 === 0 ? ' ¡HITO: dobla la capacidad!' : '') },
   { id: 'value', name: 'Polvo valioso', key: true, branch: 'eco', col: 3, row: 1, req: ['core'], ...pick('value'),
-    desc: (l) => `El polvo vale ×${fmtX(stats.value(l))} → ×${fmtX(stats.value(l + 1))}.` + ((l + 1) % 10 === 0 ? ' ¡HITO: este nivel duplica el valor!' : ` Hito ×2 dentro de ${10 - ((l + 1) % 10)} niveles.`) },
+    desc: (l) => `El polvo vale ×${fmtX(stats.value(l))} → ×${fmtX(stats.value(l + 1))}.` + ((l + 1) % 10 === 0 ? ' ¡HITO: este nivel TRIPLICA el valor!' : ` Hito ×3 dentro de ${10 - ((l + 1) % 10)} niveles.`) },
   { id: 'drain', name: 'Vaciado rápido', branch: 'eco', col: 2, row: 2, req: ['cap'], ...pick('drain'),
     desc: (l) => `La Tolva vacía ${fmt(stats.drain(l))} → ${fmt(stats.drain(l + 1))} kg/s.` },
   { id: 'beacon', name: 'Balizas de venta', key: true, branch: 'eco', col: 2, row: 3, req: ['drain'], max: 1, base: 60000, mult: 1,
@@ -55,7 +55,7 @@ export const SKILLS = [
   { id: 'synergy', name: 'Sinergia de sectores', branch: 'eco', col: 3, row: 3, req: ['geo'], max: 5, base: 15000, mult: 3.2,
     desc: (l) => `+${(l * 0.3).toFixed(1)} % → +${((l + 1) * 0.3).toFixed(1)} % de valor por cada mini-zona limpia de esta luna.` },
   { id: 'prestige', name: 'Memoria lunar', key: true, branch: 'eco', col: 3, row: 4, req: ['synergy'], max: 5, base: 400000, mult: 4.2,
-    desc: (l) => `+${l * 20} % → +${(l + 1) * 20} % de valor por cada luna que hayas completado.` },
+    desc: (l) => `+${l * 25} % → +${(l + 1) * 25} % de valor por cada luna que hayas completado.` },
 
   // ---- Robots (los robots son de la partida: online solo cuentan los del anfitrión)
   { id: 'auto', name: 'Recogida de robots', branch: 'bots', col: 4, row: 1, req: ['core'], world: true, ...pick('auto'),
@@ -74,7 +74,7 @@ export const SKILLS = [
     desc: (l) => `Disparas un ${l * 8} % → ${(l + 1) * 8} % más deprisa.` },
   { id: 'crit', name: 'Puntería', branch: 'war', col: 5, row: 3, req: ['rate'], max: 5, base: 3000, mult: 2.4,
     desc: (l) => `Probabilidad de crítico ${15 + l * 3} % → ${15 + (l + 1) * 3} %.` },
-  { id: 'armor', name: 'Blindaje', branch: 'war', col: 6, row: 3, req: ['rate'], max: 5, base: 1800, mult: 2.3,
+  { id: 'armor', name: 'Blindaje', branch: 'war', col: 6, row: 3, req: ['rate'], max: 10, base: 1800, mult: 2.3,
     desc: (l) => `Vida máxima ${100 + l * 20} → ${100 + (l + 1) * 20}.` },
   { id: 'regen', name: 'Nanobots médicos', key: true, branch: 'war', col: 6, row: 4, req: ['armor'], max: 4, base: 9000, mult: 2.7,
     desc: (l) => `Te curas un ${l * 50} % → ${(l + 1) * 50} % más deprisa.` },
@@ -112,7 +112,7 @@ export const fx = {
   aura: (p) => 12 * lvOf(p, 'aura'),
   geo: (p) => 1 + 0.25 * lvOf(p, 'geo'),
   synergy: (p, zones) => 1 + 0.003 * lvOf(p, 'synergy') * zones,
-  prestige: (p, moons) => 1 + 0.2 * lvOf(p, 'prestige') * moons,
+  prestige: (p, moons) => 1 + 0.25 * lvOf(p, 'prestige') * moons,
   botspeed: (p) => 1 + 0.12 * lvOf(p, 'botspeed'),
   bottank: (p) => 1 + 0.3 * lvOf(p, 'bottank'),
   botpow: (p) => 1 + 0.1 * lvOf(p, 'botpow'),

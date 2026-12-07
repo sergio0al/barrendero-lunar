@@ -4,21 +4,21 @@
 // light = radio de la luz (px): solo las naves con luz pueden entrar en las cuevas
 export const VEHICLES = [
   { id: 'foot', name: 'A pie', v: 150, w: 0, len: 0, cost: 0 },
-  { id: 'scooter', name: 'Patinete lunar', v: 220, w: 5, len: 16, cost: 200 },
-  { id: 'bike', name: 'Bici de cráteres', v: 290, w: 9, len: 20, cost: 2000 },
-  { id: 'moto', name: 'Moto lunar', v: 370, w: 14, len: 24, cost: 18000 },
-  { id: 'quad', name: 'Quad barredor', v: 460, w: 20, len: 28, cost: 160000 },
-  { id: 'buggy', name: 'Buggy lunar', v: 560, w: 28, len: 34, cost: 1400000 },
-  { id: 'hover', name: 'Aerodeslizador', v: 680, w: 38, len: 38, cost: 12000000, light: 340 },
-  { id: 'jet', name: 'Nave personal', v: 820, w: 50, len: 44, cost: 100000000, light: 420 },
+  { id: 'scooter', name: 'Patinete lunar', v: 220, w: 5, len: 16, cost: 240 },
+  { id: 'bike', name: 'Bici de cráteres', v: 290, w: 9, len: 20, cost: 2900 },
+  { id: 'moto', name: 'Moto lunar', v: 370, w: 14, len: 24, cost: 31000 },
+  { id: 'quad', name: 'Quad barredor', v: 460, w: 20, len: 28, cost: 330000 },
+  { id: 'buggy', name: 'Buggy lunar', v: 560, w: 28, len: 34, cost: 3500000 },
+  { id: 'hover', name: 'Aerodeslizador', v: 680, w: 38, len: 38, cost: 36000000, light: 340 },
+  { id: 'jet', name: 'Nave personal', v: 820, w: 50, len: 44, cost: 360000000, light: 420 },
   // no se compra: se construye con las 8 piezas perdidas en el hangar secreto de la base
   { id: 'super', name: 'Supernave estelar', v: 1200, w: 75, len: 52, cost: 0, special: true, light: 520 },
   // naves de las lunas siguientes: cada una pide haber llegado a su luna y trae un truco nuevo
-  { id: 'manta', name: 'Manta solar', v: 1300, w: 80, len: 54, cost: 8e10, moon: 1, light: 560, perk: 'Cepillo trasero: barre también por detrás' },
-  { id: 'comet', name: 'Cometa errante', v: 1420, w: 86, len: 56, cost: 6e12, moon: 2, light: 600, perk: 'Imán: atrae los cristales de lejos' },
-  { id: 'hive', name: 'Colmena orbital', v: 1550, w: 92, len: 56, cost: 4e14, moon: 3, light: 640, perk: 'Dos drones barredores giran a tu alrededor' },
-  { id: 'leviathan', name: 'Leviatán del vacío', v: 1700, w: 100, len: 60, cost: 3e16, moon: 4, light: 700, perk: 'Cepillos en las alas: barre a los dos lados' },
-  { id: 'singularity', name: 'Singularidad', v: 1900, w: 110, len: 62, cost: 2e18, moon: 5, light: 780, perk: 'Anillo que barre todo alrededor e imán enorme' },
+  { id: 'manta', name: 'Manta solar', v: 1300, w: 80, len: 54, cost: 1.6e11, moon: 1, light: 560, perk: 'Cepillo trasero: barre también por detrás' },
+  { id: 'comet', name: 'Cometa errante', v: 1420, w: 86, len: 56, cost: 1.2e13, moon: 2, light: 600, perk: 'Imán: atrae los cristales de lejos' },
+  { id: 'hive', name: 'Colmena orbital', v: 1550, w: 92, len: 56, cost: 8e14, moon: 3, light: 640, perk: 'Dos drones barredores giran a tu alrededor' },
+  { id: 'leviathan', name: 'Leviatán del vacío', v: 1700, w: 100, len: 60, cost: 6e16, moon: 4, light: 700, perk: 'Cepillos en las alas: barre a los dos lados' },
+  { id: 'singularity', name: 'Singularidad', v: 1900, w: 110, len: 62, cost: 4e18, moon: 5, light: 780, perk: 'Anillo que barre todo alrededor e imán enorme' },
 ]
 export const SUPER = VEHICLES.findIndex((v) => v.special)
 export const BUYABLE = VEHICLES.filter((v) => !v.special)
