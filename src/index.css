@@ -114,3 +114,21 @@ body {
 }
 /* atajos de teclado: con el dedo no sirven */
 .is-touch .hide-touch { display: none !important; }
+
+/* monedas del HUD: el número rebota y brilla al ganar, la moneda da una vuelta y el «+X» sube */
+.coin-bump { display: inline-block; animation: coin-bump 0.45s cubic-bezier(.2,1.6,.4,1); }
+@keyframes coin-bump {
+  0% { transform: scale(1); color: #fff; }
+  30% { transform: scale(1.18); color: #fde68a; text-shadow: 0 0 14px rgba(250,204,21,.8); }
+  100% { transform: scale(1); color: #fff; text-shadow: none; }
+}
+.coin-spin { animation: coin-spin 0.5s ease-out; }
+@keyframes coin-spin { from { transform: rotateY(0deg) scale(1.25); } to { transform: rotateY(360deg) scale(1); } }
+.coin-gain { animation: coin-gain 1.3s ease-out forwards; text-shadow: 0 1px 0 #0f172a, 0 0 8px rgba(74,222,128,.6); }
+@keyframes coin-gain {
+  0% { opacity: 0; transform: translateY(6px) scale(.7); }
+  15% { opacity: 1; transform: translateY(0) scale(1.15); }
+  30% { transform: scale(1); }
+  80% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-6px); }
+}

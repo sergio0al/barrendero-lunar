@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react'
 import { fmt, goal } from '../game/config'
 import { moon } from '../game/moons'
 import { kindById } from '../game/events'
@@ -7,6 +8,51 @@ import { ACHIEVEMENTS } from '../game/achievements'
 import { vehicle } from '../game/vehicles'
 import { Coin } from './Icons'
 import { QUESTS, questDone, questProgress } from '../game/quests'
+
+// Contador de monedas que rueda hasta el valor nuevo, rebota al ganar y enseña cuánto has ganado
+function CoinCounter({ value }) {
+  const [shown, setShown] = useState(value)
+  const [gain, setGain] = useState(null) // { n, id }
+  const [bump, setBump] = useState(0)
+  const prev = useRef(value), acc = useRef({ n: 0, at: 0 }), lastBump = useRef(0)
+  useEffect(() => {
+    const d = value - prev.current
+    prev.current = value
+    if (d === 0) return
+    const start = shown, t0 = performance.now(), dur = d > 0 ? 450 : 200
+    let raf
+    const step = (now) => {
+      const k = Math.min(1, (now - t0) / dur), e = 1 - (1 - k) ** 3
+      setShown(start + (value - start) * e)
+      if (k < 1) raf = requestAnimationFrame(step)
+    }
+    raf = requestAnimationFrame(step)
+    if (d > 0) {
+      // las ganancias seguidas (menos de 1,2 s entre ellas) se suman en el mismo «+X»
+      const now = performance.now()
+      acc.current = now - acc.current.at < 1200 ? { n: acc.current.n + d, at: now } : { n: d, at: now }
+      setGain({ n: acc.current.n, id: now })
+      if (now - lastBump.current > 350) { lastBump.current = now; setBump((b) => b + 1) } // sin rebotar sin parar con ingresos seguidos
+    }
+    return () => cancelAnimationFrame(raf)
+  }, [value]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!gain) return
+    const id = setTimeout(() => setGain(null), 1300)
+    return () => clearTimeout(id)
+  }, [gain])
+  return (
+    <div className="mt-1.5 flex items-center gap-2 relative">
+      <Coin key={'c' + bump} className="size-6 text-amber-300 coin-spin" />
+      <span key={'n' + bump} className="text-3xl font-bold tabular-nums tracking-tight coin-bump">{fmt(Math.round(shown))}</span>
+      {gain && (
+        <span key={gain.id} className="coin-gain absolute left-9 -bottom-5 text-sm font-bold text-emerald-300 tabular-nums">
+          +{fmt(gain.n)}
+        </span>
+      )}
+    </div>
+  )
+}
 
 // Estilos compartidos: placas de consola (index.css) y botones con bisel.
 export const panel = 'ui-panel'
@@ -85,10 +131,7 @@ export default function Hud({ snap, touch = false }) {
             <span className="ui-label">Operario B-07</span>
             <span className="ui-label text-[var(--color-readout)]">{where}</span>
           </div>
-          <div className="mt-1.5 flex items-center gap-2">
-            <Coin className="size-6 text-amber-300" />
-            <span className="text-3xl font-bold tabular-nums tracking-tight">{fmt(snap.coins)}</span>
-          </div>
+          <CoinCounter value={snap.coins} />
           <div className="mt-2.5 flex items-center justify-between">
             <span className="ui-label">Integridad</span>
             <span className={`text-xs font-bold tabular-nums ${hp < 30 ? 'text-red-400' : 'text-slate-300'}`}>{Math.ceil(hp)} / {MAX_HP}</span>

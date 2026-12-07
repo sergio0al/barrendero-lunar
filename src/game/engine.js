@@ -19,7 +19,7 @@ import { LOST_EVERY, LOST_LEAVE, LOST_TALK, VISITORS, hasSkill, visitorById } fr
 import { FIRST_QUEST, QUEST_GAP, makeQuest, questDone } from './quests'
 import { fireMate, freeId, makeMate, mateTip, moonPlayers, playerSuit, updateMate } from './coop'
 import { fx, gunOf, lvOf } from './skills'
-import { BEACON_R, MACHINES, beacons, drawBeacon, drawExtract, refineRate } from './structures'
+import { BEACON_R, MACHINES, beacons, drawBeacon, drawCaveExit, refineRate } from './structures'
 import { caveFlow, navStep } from './nav'
 
 // Críticos: cada impacto tiene esta probabilidad (más con «Puntería») de hacer CRIT_MULT veces el daño
@@ -221,12 +221,16 @@ export class Engine {
         for (let cx = Math.max(0, Math.floor((b.x - rr) / CELL)); cx <= Math.min(COLS - 1, Math.floor((b.x + rr) / CELL)); cx++)
           if (Math.hypot((cx + 0.5) * CELL - b.x, (cy + 0.5) * CELL - b.y) < rr) arr[cy * COLS + cx] = 0
     }
-    // debajo de la base no hay polvo
-    if (i === START_ZONE) {
-      const R = BASE.r * 4
-      for (let cy = Math.max(0, Math.floor((ZH / 2 - R) / CELL)); cy <= Math.min(ROWS - 1, Math.floor((ZH / 2 + R) / CELL)); cy++)
-        for (let cx = Math.max(0, Math.floor((ZW / 2 - R) / CELL)); cx <= Math.min(COLS - 1, Math.floor((ZW / 2 + R) / CELL)); cx++)
-          if (underBase((cx + 0.5) * CELL - ZW / 2, (cy + 0.5) * CELL - ZH / 2, BASE.r)) arr[cy * COLS + cx] = 0
+    // alrededor y debajo de la base hay polvo como en el resto de la Luna. Una versión anterior lo quitaba
+    // y dejaba halos limpios: en las partidas de entonces se vuelve a poner una sola vez
+    if (i === START_ZONE && !this.s.baseDust) {
+      this.s.baseDust = true
+      if (target < DONE_AT) {
+        const R = BASE.r * 4
+        for (let cy = Math.max(0, Math.floor((ZH / 2 - R) / CELL)); cy <= Math.min(ROWS - 1, Math.floor((ZH / 2 + R) / CELL)); cy++)
+          for (let cx = Math.max(0, Math.floor((ZW / 2 - R) / CELL)); cx <= Math.min(COLS - 1, Math.floor((ZW / 2 + R) / CELL)); cx++)
+            if (underBase((cx + 0.5) * CELL - ZW / 2, (cy + 0.5) * CELL - ZH / 2, BASE.r)) arr[cy * COLS + cx] = 1
+      }
     }
     return arr
   }
@@ -1240,7 +1244,12 @@ export class Engine {
 
   flushSell() {
     const tv = ROOMS.find((r) => r.id === 'tolva')
-    if (this.sellAcc >= 1) this.floats.push({ base: true, x: tv.px, y: tv.py - 80, t: 0, text: `+${Math.floor(this.sellAcc)}` })
+    if (this.sellAcc >= 1) {
+      // un solo número que va subiendo mientras vacías el bidón (y rebota cada vez que suma)
+      const live = this.sellF && this.floats.includes(this.sellF) && this.sellF.t < 1
+      if (live) { this.sellF.n += Math.floor(this.sellAcc); this.sellF.t = Math.min(this.sellF.t, 0.4); this.sellF.bump = 1; this.sellF.scale = Math.min(1.5, (this.sellF.scale || 1) + 0.04) }
+      else { this.sellF = { base: true, x: tv.px, y: tv.py - 80, t: 0, n: Math.floor(this.sellAcc), text: '' }; this.floats.push(this.sellF) }
+    }
     this.sellAcc = 0
     this.sellFloat = 0.4
   }
@@ -2556,7 +2565,8 @@ export class Engine {
           z.dirty = true
           this.dustClears?.add(i)
           c = 1
-          this.floats.push({ x: zoneX(i) + ZW / 2, y: zoneY(i) + ZH / 2, t: 0, text: '¡100 %!' })
+          const mine = i === zoneAt(s.px, s.py) // si es el tuyo, sale encima de ti
+          this.floats.push({ x: mine ? s.px : zoneX(i) + ZW / 2, y: mine ? s.py - 90 : zoneY(i) + ZH / 2, t: 0, life: 2, text: '¡SECTOR LIMPIO!' })
         }
         this.zoneClean[i] = c
       }
@@ -2565,7 +2575,7 @@ export class Engine {
     this.shake = Math.max(0, this.shake - dt * 3)
     for (const p of this.particles) p.t += dt / p.d
     this.particles = this.particles.filter((p) => p.t < 1)
-    for (const f of this.floats) f.t += dt
+    for (const f of this.floats) { f.t += dt; if (f.bump) f.bump = Math.max(0, f.bump - dt * 6) }
     this.floats = this.floats.filter((f) => f.t < (f.life ?? 1.4))
     this.net?.tickCaves(dt) // online: las cuevas en las que hay invitados sin ti
     this.net?.tick(dt) // online: manda el estado a los invitados
@@ -2832,7 +2842,7 @@ export class Engine {
       const tr = this.trans
       const lift = tr?.extract ? (tr.phase === 'close' ? Math.min(1, tr.t / EXTRACT_T) : 1) : 0
       g.save(); g.translate(ox, oy)
-      drawExtract(g, cv.start.x, cv.start.y, t, Math.hypot(s.cx - cv.start.x, s.cy - cv.start.y) < 80, lift)
+      drawCaveExit(g, cv.start.x, cv.start.y, t, Math.hypot(s.cx - cv.start.x, s.cy - cv.start.y) < 80, lift)
       g.restore()
     }
     if (cv.lamps) lampGlow(g, cv, t, ox, oy, this.W, this.H)
@@ -2878,20 +2888,97 @@ export class Engine {
       const [fx, fy] = where === 'cave' ? [this.W / 2 + f.x - this.s.cx, this.H / 2 + f.y - this.s.cy]
         : where ? [this.W / 2 + f.x - this.s.ix, this.H / 2 + f.y - this.s.iy] : this.toScreen(f.x, f.y)
       if (f.dmg) { this.drawDmg(g, f, fx, fy); continue }
-      g.font = '700 22px Fredoka, system-ui'
-      g.textAlign = 'center'
-      g.lineWidth = 4
-      g.strokeStyle = `rgba(15,23,42,${0.8 * (1 - f.t / 1.4)})`
-      g.fillStyle = f.color ?? '#4ade80'
-      g.globalAlpha = 1 - f.t / 1.4
-      g.strokeText(f.text, fx, fy - f.t * 40)
-      g.fillText(f.text, fx, fy - f.t * 40)
-      g.globalAlpha = 1
+      this.drawGain(g, f, fx, fy)
     }
+  }
+
+  // Monedas que saltan: aparecen con un rebote, con moneda que gira y brillo dorado. Cuanto más
+  // grande es la ganancia (comparada con lo que llevas), más grande y brillante sale.
+  drawGain(g, f, fx, fy) {
+    const life = f.life ?? 1.4
+    const m = /^\+(\d+(?:\.\d+)?)$/.exec(f.text)
+    const n = f.n ?? (m ? Number(m[1]) : null)
+    const k = f.t / life
+    const a = k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3
+    // subida rápida que frena (ease-out)
+    const rise = 58 * (1 - (1 - Math.min(1, f.t / 0.9)) ** 3)
+    const x = fx, y = fy - rise
+    // rebote elástico al aparecer (y otro pequeño cada vez que suma más, ver flushSell)
+    const e = Math.min(1, f.t / 0.35)
+    const pop = 1 + Math.sin(e * Math.PI * 2.2) * (1 - e) * 0.55 + (f.bump || 0) * 0.35
+    g.save()
+    g.globalAlpha = Math.max(0, a)
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'
+    if (n == null) { // texto especial (¡100 %!, avisos)
+      const big = f.big ?? true
+      const size = (big ? 34 : 22) * pop
+      g.font = `700 ${size}px Fredoka, system-ui`
+      // rayos que giran detrás
+      g.save(); g.translate(x, y); g.rotate(f.t * 1.5)
+      g.fillStyle = `rgba(250,204,21,${0.25 * a})`
+      for (let i = 0; i < 10; i++) { g.rotate(Math.PI / 5); g.beginPath(); g.moveTo(0, 0); g.lineTo(size * 2, -size * 0.18); g.lineTo(size * 2, size * 0.18); g.closePath(); g.fill() }
+      g.restore()
+      g.lineWidth = 6; g.strokeStyle = 'rgba(15,23,42,0.9)'; g.strokeText(f.text, x, y)
+      const gr = g.createLinearGradient(0, y - size / 2, 0, y + size / 2)
+      gr.addColorStop(0, '#fef9c3'); gr.addColorStop(0.5, '#facc15'); gr.addColorStop(1, '#f97316')
+      g.fillStyle = f.color ?? gr; g.shadowColor = '#facc15'; g.shadowBlur = 16
+      g.fillText(f.text, x, y)
+      g.restore()
+      return
+    }
+    // tamaño según lo gorda que es la ganancia respecto a tu dinero
+    const ratio = n / Math.max(50, this.s.coins || 0)
+    const tier = Math.max(0, Math.min(1, (Math.log10(ratio) + 3) / 3)) // 0,1 % → 0 · 100 % → 1
+    const size = (20 + tier * 16) * pop * (f.scale ?? 1)
+    const label = '+' + fmt(n)
+    g.font = `700 ${size}px Fredoka, system-ui`
+    const tw = g.measureText(label).width
+    const cx = x - tw / 2 - size * 0.45
+    // destellos alrededor si es gorda
+    if (tier > 0.35) {
+      g.fillStyle = '#fef08a'
+      for (let i = 0; i < 6; i++) {
+        const q = i * 1.05 + f.t * 3, d = size * (0.9 + 0.6 * k) + tw * 0.4
+        const s = (1 - k) * 4 * tier
+        g.save(); g.translate(x + Math.cos(q) * d, y + Math.sin(q) * d * 0.55); g.rotate(q)
+        g.fillRect(-s, -s * 0.25, s * 2, s * 0.5); g.fillRect(-s * 0.25, -s, s * 0.5, s * 2)
+        g.restore()
+      }
+    }
+    // moneda que gira
+    const sx = Math.abs(Math.cos(f.t * 9)) * 0.85 + 0.15, cr = size * 0.36
+    g.save(); g.translate(cx, y); g.scale(sx, 1)
+    g.fillStyle = '#0f172a'; g.beginPath(); g.arc(0, 0, cr + 2.5, 0, Math.PI * 2); g.fill()
+    const cg = g.createRadialGradient(-cr * 0.3, -cr * 0.3, 1, 0, 0, cr)
+    cg.addColorStop(0, '#fef9c3'); cg.addColorStop(0.6, '#facc15'); cg.addColorStop(1, '#ca8a04')
+    g.fillStyle = cg; g.beginPath(); g.arc(0, 0, cr, 0, Math.PI * 2); g.fill()
+    g.strokeStyle = '#a16207'; g.lineWidth = 1.5; g.beginPath(); g.arc(0, 0, cr * 0.62, 0, Math.PI * 2); g.stroke()
+    g.restore()
+    // número con contorno grueso y degradado dorado
+    const tx = x + size * 0.18
+    g.lineWidth = Math.max(4, size * 0.22); g.strokeStyle = 'rgba(15,23,42,0.92)'
+    g.strokeText(label, tx, y)
+    const gr = g.createLinearGradient(0, y - size * 0.5, 0, y + size * 0.5)
+    if (f.color) { gr.addColorStop(0, '#fff'); gr.addColorStop(1, f.color) }
+    else { gr.addColorStop(0, '#f0fdf4'); gr.addColorStop(0.45, '#86efac'); gr.addColorStop(1, '#16a34a') }
+    g.fillStyle = gr
+    if (tier > 0.35) { g.shadowColor = '#4ade80'; g.shadowBlur = 8 + tier * 14 }
+    g.fillText(label, tx, y)
+    g.shadowBlur = 0
+    // brillo blanco que cruza el número al aparecer
+    if (f.t < 0.45) {
+      g.save(); g.beginPath(); g.rect(tx - tw / 2, y - size / 2, tw, size); g.clip()
+      const sx2 = tx - tw / 2 - 20 + (tw + 40) * (f.t / 0.45)
+      g.fillStyle = 'rgba(255,255,255,0.7)'
+      g.beginPath(); g.moveTo(sx2 - 6, y - size / 2); g.lineTo(sx2 + 6, y - size / 2); g.lineTo(sx2 - 4, y + size / 2); g.lineTo(sx2 - 16, y + size / 2); g.closePath(); g.fill()
+      g.restore()
+    }
+    g.restore()
   }
 
   // Número de daño que salta del enemigo: blanco normal; crítico más grande, amarillo/rojo y con un golpe de escala
   dmgFloat(x, y, dmg, crit, text) {
+    if (crit && !text) this.critKick = Math.min(9, (this.critKick || 0) + 5) // sacudida corta de pantalla
     this.floats.push({
       dmg: true, crit, cave: this.s.scene === 'cave', life: crit ? 1.1 : 0.8, t: 0,
       x: x + (Math.random() - 0.5) * 24, y, vx: (Math.random() - 0.5) * 50,
@@ -2905,10 +2992,19 @@ export class Engine {
     // salta hacia arriba y cae un poco (como un arco)
     const x = fx + f.vx * f.t
     const y = fy - 46 * f.t + 30 * f.t * f.t
-    const pop = f.crit ? 1 + 0.9 * Math.max(0, 1 - f.t / 0.15) : 1 + 0.4 * Math.max(0, 1 - f.t / 0.1)
-    const size = (f.crit ? 30 : 17) * pop
+    const pop = f.crit ? 1 + 1.2 * Math.max(0, 1 - f.t / 0.15) : 1 + 0.55 * Math.max(0, 1 - f.t / 0.1)
+    const size = (f.crit ? 34 : 19) * pop
     g.save()
     g.globalAlpha = Math.max(0, a)
+    if (f.crit) { // estallido de rayos detrás del crítico
+      const b = Math.min(1, f.t / 0.25)
+      g.save(); g.translate(x, y - size * 0.3); g.rotate(f.vx * 0.01)
+      g.fillStyle = `rgba(251,146,60,${0.55 * (1 - b)})`
+      for (let i = 0; i < 8; i++) { g.rotate(Math.PI / 4); g.beginPath(); g.moveTo(0, -4); g.lineTo(size * (0.8 + b * 1.4), 0); g.lineTo(0, 4); g.closePath(); g.fill() }
+      g.strokeStyle = `rgba(254,240,138,${0.8 * (1 - b)})`; g.lineWidth = 3
+      g.beginPath(); g.arc(0, 0, size * (0.4 + b * 1.2), 0, Math.PI * 2); g.stroke()
+      g.restore()
+    }
     g.textAlign = 'center'
     g.font = `700 ${size}px Fredoka, system-ui`
     g.lineJoin = 'round'
@@ -2929,7 +3025,8 @@ export class Engine {
       g.fillText('CRÍTICO', x, y - size * 0.85)
     } else {
       g.strokeText(f.text, x, y)
-      g.fillStyle = f.text === 'ESCUDO' ? '#94a3b8' : '#ffffff'
+      if (f.text === 'ESCUDO') g.fillStyle = '#94a3b8'
+      else { const gr = g.createLinearGradient(0, y - size * 0.8, 0, y); gr.addColorStop(0, '#ffffff'); gr.addColorStop(1, '#fde68a'); g.fillStyle = f.t < 0.06 ? '#fff' : gr }
       g.fillText(f.text, x, y)
     }
     g.restore()
@@ -3092,78 +3189,10 @@ export class Engine {
     g.fillText('J' + m.id, x, y - BODY_R - 22)
   }
 
-  // Pared de la nave entre las salas: paneles gruesos en relieve, vigas, tuberías y luces,
-  // fijos en el mundo. Las salas proyectan sombra encima (ver interiorShadow): parecen huecos en la pared.
-  drawHull(g, ox, oy, t = 0) {
-    const W = this.W, H = this.H
-    const hash = (x, y, k = 0) => { const h = Math.sin(x * 127.1 + y * 311.7 + k * 74.7) * 43758.5453; return h - Math.floor(h) }
-    g.fillStyle = '#05080f'
-    g.fillRect(0, 0, W, H)
-    const PW = 176, PH = 120 // panel
-    const BW = 3, BH = 3 // cada BW×BH paneles, una viga
-    const c0 = Math.floor(-ox / PW) - 1, c1 = Math.floor((W - ox) / PW) + 1
-    const r0 = Math.floor(-oy / PH) - 1, r1 = Math.floor((H - oy) / PH) + 1
-    for (let cy = r0; cy <= r1; cy++)
-      for (let cx = c0; cx <= c1; cx++) {
-        const x = cx * PW + ox, y = cy * PH + oy, r = hash(cx, cy)
-        // panel en relieve: cara, bisel claro arriba-izquierda y oscuro abajo-derecha
-        g.fillStyle = r > 0.7 ? '#1b2333' : r > 0.35 ? '#182030' : '#151c2b'
-        g.fillRect(x + 4, y + 4, PW - 8, PH - 8)
-        g.fillStyle = 'rgba(148,163,184,0.10)'
-        g.fillRect(x + 4, y + 4, PW - 8, 4); g.fillRect(x + 4, y + 4, 4, PH - 8)
-        g.fillStyle = 'rgba(0,0,0,0.45)'
-        g.fillRect(x + 4, y + PH - 8, PW - 8, 4); g.fillRect(x + PW - 8, y + 4, 4, PH - 8)
-        // placa interior hundida
-        g.fillStyle = 'rgba(0,0,0,0.22)'
-        g.fillRect(x + 22, y + 20, PW - 44, PH - 40)
-        g.fillStyle = 'rgba(148,163,184,0.06)'
-        g.fillRect(x + 22, y + PH - 22, PW - 44, 2)
-        // remaches
-        g.fillStyle = '#3a4659'
-        for (const [a, b] of [[11, 11], [PW - 14, 11], [11, PH - 14], [PW - 14, PH - 14]]) g.fillRect(x + a, y + b, 3, 3)
-        // detalles: rejilla, número de sección o luz de aviso
-        if (r > 0.86) {
-          g.fillStyle = '#0a0f19'
-          for (let k = 0; k < 5; k++) g.fillRect(x + PW * 0.32, y + PH * 0.3 + k * 9, PW * 0.36, 4)
-        } else if (r < 0.08) {
-          const on = Math.sin(t * 2 + cx * 3 + cy) > 0.2
-          g.fillStyle = on ? '#f59e0b' : '#3b2a0a'
-          g.fillRect(x + PW / 2 - 4, y + PH / 2 - 4, 8, 8)
-          if (on) { g.fillStyle = 'rgba(245,158,11,0.15)'; g.beginPath(); g.arc(x + PW / 2, y + PH / 2, 18, 0, Math.PI * 2); g.fill() }
-        } else if (r < 0.16) {
-          g.font = '700 11px "Chakra Petch", system-ui'; g.textAlign = 'left'; g.textBaseline = 'top'
-          g.fillStyle = 'rgba(148,163,184,0.22)'
-          g.fillText(`SEC-${String(Math.abs(cx * 7 + cy * 13) % 90 + 10)}`, x + 26, y + 24)
-        }
-      }
-    // vigas estructurales (verticales y horizontales) con tornillos
-    g.fillStyle = '#232c3c'
-    for (let cx = Math.floor(c0 / BW) * BW; cx <= c1; cx += BW) {
-      const x = cx * PW + ox
-      g.fillStyle = '#222b3a'; g.fillRect(x - 9, 0, 18, H)
-      g.fillStyle = 'rgba(148,163,184,0.14)'; g.fillRect(x - 9, 0, 3, H)
-      g.fillStyle = 'rgba(0,0,0,0.5)'; g.fillRect(x + 6, 0, 3, H)
-    }
-    for (let cy = Math.floor(r0 / BH) * BH; cy <= r1; cy += BH) {
-      const y = cy * PH + oy
-      g.fillStyle = '#222b3a'; g.fillRect(0, y - 9, W, 18)
-      g.fillStyle = 'rgba(148,163,184,0.14)'; g.fillRect(0, y - 9, W, 3)
-      g.fillStyle = 'rgba(0,0,0,0.5)'; g.fillRect(0, y + 6, W, 3)
-      g.fillStyle = '#475569'
-      for (let cx = c0; cx <= c1; cx++) { const x = cx * PW + ox; g.fillRect(x + PW / 2 - 2, y - 2, 4, 4) }
-    }
-    // tuberías: un par en algunas filas de vigas
-    for (let cy = Math.floor(r0 / BH) * BH; cy <= r1; cy += BH) {
-      if (hash(0, cy, 9) < 0.5) continue
-      for (const [dy, col] of [[24, '#334155'], [38, '#3f3a2a']]) {
-        const y = cy * PH + oy + dy
-        const pg = g.createLinearGradient(0, y - 5, 0, y + 5)
-        pg.addColorStop(0, col); pg.addColorStop(0.35, 'rgba(203,213,225,0.35)'); pg.addColorStop(1, '#0b1018')
-        g.fillStyle = pg; g.fillRect(0, y - 5, W, 10)
-        g.fillStyle = '#1e293b'
-        for (let cx = c0; cx <= c1; cx++) g.fillRect(cx * PW + ox + 40, y - 7, 6, 14) // abrazaderas
-      }
-    }
+  // Fondo de la nave entre las salas: casi negro y liso, como el casco entre salas de la estación abandonada
+  drawHull(g) {
+    g.fillStyle = '#080c16'
+    g.fillRect(0, 0, this.W, this.H)
   }
 
   // Sombra de las salas sobre la pared (se calcula una vez): las salas parecen excavadas en ella
@@ -3191,7 +3220,7 @@ export class Engine {
     const heroDy = this.s.iy - camY
     const ox = this.W / 2 - this.s.ix, oy = this.H / 2 - camY
     // fuera de las salas: el casco de la base (planchas de metal remachadas), no el cielo
-    this.drawHull(g, ox, oy, t)
+    this.drawHull(g)
     const sh = this.interiorShadow()
     g.drawImage(sh.c, ox - sh.P + 6, oy - sh.P + 12)
     g.drawImage(this.interior, ox, oy)
@@ -3218,7 +3247,8 @@ export class Engine {
     const g = this.c.ov.getContext('2d')
     const F = this.s.scene === 'moon' ? this.final : null
     // terremoto: tiembla toda la pantalla (menos la barra del jefe)
-    const sh = F && !this.paused ? (F.shake + F.kick) * 0.6 : this.s.scene === 'moon' ? this.rockShake || 0 : 0 // (o la piedra de lava al caer)
+    const sh = (F && !this.paused ? (F.shake + F.kick) * 0.6 : this.s.scene === 'moon' ? this.rockShake || 0 : 0) + (this.critKick || 0) // (o la piedra de lava al caer; o un crítico)
+    this.critKick = Math.max(0, (this.critKick || 0) * 0.82 - 0.05)
     if (sh > 0.2) { g.save(); g.translate((Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh) }
     this.drawScene()
     if (sh > 0.2) g.restore()

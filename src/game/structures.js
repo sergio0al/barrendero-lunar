@@ -165,3 +165,52 @@ export function drawExtract(g, x, y, t, near, lift = 0) {
   g.fillStyle = '#6ee7b7'; g.fillText('SALIDA', 0, R + 14.5)
   g.restore()
 }
+
+// Salida de cuevas y estación, como una cueva normal: un agujero en el techo por el que entra la luz
+// de la Luna, con una escalera de cuerda colgando y motas de polvo flotando en el haz.
+// near = estás debajo · lift (0..1) = saliendo: la luz se hace más intensa
+export function drawCaveExit(g, x, y, t, near, lift = 0) {
+  g.save()
+  g.translate(x, y)
+  const R = 46
+  // charco de luz en el suelo (irregular, como el hueco del techo)
+  const a = 0.38 + (near ? 0.1 : 0) + lift * 0.45 + 0.04 * Math.sin(t * 1.5)
+  const pool = g.createRadialGradient(0, 0, 4, 0, 0, R * 1.9)
+  pool.addColorStop(0, `rgba(226,232,240,${a})`)
+  pool.addColorStop(0.55, `rgba(203,213,225,${a * 0.45})`)
+  pool.addColorStop(1, 'rgba(203,213,225,0)')
+  g.fillStyle = pool
+  g.beginPath()
+  for (let i = 0; i <= 14; i++) {
+    const q = (i / 14) * Math.PI * 2, k = 1.75 + 0.18 * Math.sin(i * 2.7) + 0.1 * Math.cos(i * 5.1)
+    g[i ? 'lineTo' : 'moveTo'](Math.cos(q) * R * k, Math.sin(q) * R * k * 0.85)
+  }
+  g.closePath(); g.fill()
+  // haz de luz que baja inclinado desde el hueco
+  const beam = g.createLinearGradient(0, -R * 3, 0, 0)
+  beam.addColorStop(0, 'rgba(241,245,249,0)')
+  beam.addColorStop(1, `rgba(241,245,249,${0.16 + lift * 0.3})`)
+  g.fillStyle = beam
+  g.beginPath(); g.moveTo(-R * 0.5, -R * 3); g.lineTo(R * 0.3, -R * 3); g.lineTo(R * 0.95, 0); g.lineTo(-R * 0.95, 0); g.closePath(); g.fill()
+  // motas de polvo flotando en la luz
+  for (let i = 0; i < 12; i++) {
+    const f = (t * 0.12 + i * 0.083) % 1
+    const px = Math.sin(i * 4.1 + t * 0.6) * R * 0.8, py = -f * R * 2.4 + R * 0.4
+    g.fillStyle = `rgba(248,250,252,${0.5 * Math.sin(f * Math.PI)})`
+    g.fillRect(px, py, 2, 2)
+  }
+  // piedras caídas del borde del agujero
+  g.fillStyle = 'rgba(71,85,105,0.85)'
+  for (const [sx, sy, sr] of [[-34, 18, 5], [30, 24, 4], [-12, 34, 3], [40, -6, 3.5], [-40, -10, 3]]) { g.beginPath(); g.arc(sx, sy, sr, 0, Math.PI * 2); g.fill() }
+  // escalera de cuerda que cuelga del techo (se balancea un poco)
+  const sw = Math.sin(t * 1.2) * 3
+  g.strokeStyle = '#a16207'; g.lineWidth = 2.5; g.lineCap = 'round'
+  g.beginPath(); g.moveTo(-8, -R * 2.6); g.lineTo(-8 + sw, 6); g.moveTo(8, -R * 2.6); g.lineTo(8 + sw, 6); g.stroke()
+  g.strokeStyle = '#ca8a04'; g.lineWidth = 3
+  for (let yy = -R * 2.5; yy < 6; yy += 13) {
+    const k = (yy + R * 2.6) / (R * 2.6 + 6)
+    g.beginPath(); g.moveTo(-8 + sw * k, yy); g.lineTo(8 + sw * k, yy); g.stroke()
+  }
+  g.lineCap = 'butt'
+  g.restore()
+}

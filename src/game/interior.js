@@ -396,7 +396,7 @@ function sign(g, r) {
   g.fillStyle = 'rgba(15,23,42,0.92)'; g.fill()
   g.strokeStyle = r.color; g.lineWidth = 2; g.stroke()
   g.fillStyle = r.color; g.fillRect(x - w / 2, top + 8, 4, 28)
-  g.textAlign = 'center'
+  g.textAlign = 'center'; g.textBaseline = 'alphabetic' // fijo: si venía otro de antes, el subtítulo se salía del cartel
   g.font = '700 20px "Chakra Petch", system-ui'; g.fillStyle = '#fff'; g.fillText(r.name.toUpperCase(), x + 2, top + 22)
   g.font = '600 12px "Chakra Petch", system-ui'; g.fillStyle = '#94a3b8'; g.fillText(r.sub, x + 2, top + 37)
 }
@@ -557,68 +557,49 @@ function drawPad(g, r, t, on) {
   g.restore()
 }
 
-// Punto de descarga del polvo (Tolva): boca de embudo con rejilla que gira, anillo de luces,
-// flechas que bajan y, mientras descargas, polvo que cae en espiral hacia dentro.
+// Punto de descarga del polvo (Tolva): boca de embudo metálica con una rejilla que gira despacio
+// y un brillo azul que respira. Al descargar gira deprisa y el polvo cae en espiral hacia dentro.
 // on = alguien está encima · flow = está descargando
 function drawHopper(g, r, t, on, flow) {
-  const R = PAD_R + 6
-  const C = on ? '#38bdf8' : '#0ea5e9'
+  const R = PAD_R + 4
   g.save()
   g.translate(r.px, r.py)
-  // sombra y marco exterior con franjas de peligro
-  g.fillStyle = 'rgba(15,23,42,0.28)'; g.beginPath(); g.arc(4, 7, R + 10, 0, Math.PI * 2); g.fill()
-  g.save(); g.beginPath(); g.arc(0, 0, R + 10, 0, Math.PI * 2); g.arc(0, 0, R, 0, Math.PI * 2, true); g.clip()
-  for (let k = 0; k < 24; k++) { g.fillStyle = k % 2 ? '#111827' : '#facc15'; g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, R + 12, (k * Math.PI) / 12, ((k + 1) * Math.PI) / 12); g.fill() }
-  g.restore()
-  g.strokeStyle = '#334155'; g.lineWidth = 2; g.beginPath(); g.arc(0, 0, R + 10, 0, Math.PI * 2); g.stroke()
-  // embudo: anillos que se oscurecen hacia el centro
-  const fun = g.createRadialGradient(0, 0, 4, 0, 0, R)
-  fun.addColorStop(0, '#020617'); fun.addColorStop(0.55, '#1e293b'); fun.addColorStop(1, '#94a3b8')
+  // sombra y aro de acero
+  g.fillStyle = 'rgba(15,23,42,0.22)'; g.beginPath(); g.arc(3, 5, R + 8, 0, Math.PI * 2); g.fill()
+  const rim = g.createLinearGradient(0, -R - 8, 0, R + 8)
+  rim.addColorStop(0, '#f1f5f9'); rim.addColorStop(1, '#64748b')
+  g.fillStyle = rim; g.beginPath(); g.arc(0, 0, R + 8, 0, Math.PI * 2); g.fill()
+  g.strokeStyle = '#475569'; g.lineWidth = 1.5; g.stroke()
+  // embudo que se oscurece hacia el centro
+  const fun = g.createRadialGradient(0, 0, 2, 0, 0, R)
+  fun.addColorStop(0, '#020617'); fun.addColorStop(0.6, '#1e293b'); fun.addColorStop(1, '#94a3b8')
   g.fillStyle = fun; g.beginPath(); g.arc(0, 0, R, 0, Math.PI * 2); g.fill()
-  g.strokeStyle = 'rgba(148,163,184,0.5)'; g.lineWidth = 1.5
-  for (const k of [0.78, 0.56, 0.36]) { g.beginPath(); g.arc(0, 0, R * k, 0, Math.PI * 2); g.stroke() }
-  // brillo azul del fondo (más fuerte al descargar)
-  const glow = g.createRadialGradient(0, 0, 0, 0, 0, R * 0.6)
-  glow.addColorStop(0, `rgba(56,189,248,${flow ? 0.75 : on ? 0.45 : 0.25})`); glow.addColorStop(1, 'rgba(56,189,248,0)')
-  g.fillStyle = glow; g.beginPath(); g.arc(0, 0, R * 0.6, 0, Math.PI * 2); g.fill()
-  // rejilla que gira (deprisa al descargar)
-  g.save(); g.rotate(t * (flow ? 4 : 0.6))
-  g.strokeStyle = '#cbd5e1'; g.lineWidth = 3
-  for (let k = 0; k < 6; k++) { const a = (k * Math.PI) / 3; g.beginPath(); g.moveTo(Math.cos(a) * 6, Math.sin(a) * 6); g.lineTo(Math.cos(a + 0.5) * R * 0.8, Math.sin(a + 0.5) * R * 0.8); g.stroke() }
-  g.fillStyle = '#475569'; g.beginPath(); g.arc(0, 0, 7, 0, Math.PI * 2); g.fill()
-  g.fillStyle = C; g.beginPath(); g.arc(0, 0, 3, 0, Math.PI * 2); g.fill()
-  g.restore()
-  // polvo que cae en espiral
-  if (flow) {
-    for (let k = 0; k < 18; k++) {
-      const f = (t * 1.4 + k / 18) % 1, a = k * 2.4 + f * 5, d = R * (1 - f) * 0.95
-      g.fillStyle = `rgba(214,211,209,${0.9 * (1 - f * 0.7)})`
-      g.beginPath(); g.arc(Math.cos(a) * d, Math.sin(a) * d, 2.6 * (1 - f * 0.6), 0, Math.PI * 2); g.fill()
-    }
-  }
-  // luces alrededor que giran en cadena (verdes al descargar)
-  for (let k = 0; k < 12; k++) {
-    const a = (k * Math.PI) / 6, lit = flow ? (Math.floor(t * 12) + k) % 3 === 0 : (Math.floor(t * 3) % 12) === k
-    g.fillStyle = lit ? (flow ? '#4ade80' : C) : '#334155'
-    if (lit) { g.shadowColor = g.fillStyle; g.shadowBlur = 8 }
-    g.beginPath(); g.arc(Math.cos(a) * (R + 5), Math.sin(a) * (R + 5), 2.5, 0, Math.PI * 2); g.fill()
-    g.shadowBlur = 0
-  }
-  // flechas que bajan hacia la boca (arriba)
-  for (let k = 0; k < 3; k++) {
-    const f = (t * 0.9 + k / 3) % 1, yy = -R - 46 + f * 26
-    g.strokeStyle = `rgba(14,165,233,${(1 - f) * (on ? 1 : 0.6)})`; g.lineWidth = 4; g.lineCap = 'round'
-    g.beginPath(); g.moveTo(-10, yy - 7); g.lineTo(0, yy); g.lineTo(10, yy - 7); g.stroke()
+  // brillo azul que respira (más fuerte si estás encima o descargando)
+  const k = (flow ? 0.7 : on ? 0.45 : 0.22) + 0.12 * Math.sin(t * 2.5)
+  const glow = g.createRadialGradient(0, 0, 0, 0, 0, R * 0.7)
+  glow.addColorStop(0, `rgba(56,189,248,${k})`); glow.addColorStop(1, 'rgba(56,189,248,0)')
+  g.fillStyle = glow; g.beginPath(); g.arc(0, 0, R * 0.7, 0, Math.PI * 2); g.fill()
+  // rejilla curva que gira
+  g.save(); g.rotate(t * (flow ? 3.5 : 0.5))
+  g.strokeStyle = 'rgba(226,232,240,0.85)'; g.lineWidth = 2.5; g.lineCap = 'round'
+  for (let i = 0; i < 6; i++) {
+    const a = (i * Math.PI) / 3
+    g.beginPath(); g.moveTo(Math.cos(a) * 7, Math.sin(a) * 7)
+    g.quadraticCurveTo(Math.cos(a + 0.5) * R * 0.5, Math.sin(a + 0.5) * R * 0.5, Math.cos(a + 0.9) * R * 0.92, Math.sin(a + 0.9) * R * 0.92)
+    g.stroke()
   }
   g.lineCap = 'butt'
-  // cartel
-  g.font = '700 11px "Chakra Petch", system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'
-  const label = flow ? 'DESCARGANDO…' : 'DESCARGA DE POLVO'
-  const lw = g.measureText(label).width + 16
-  g.fillStyle = flow ? '#15803d' : '#0f172a'; g.fillRect(-lw / 2, R + 16, lw, 17)
-  g.strokeStyle = flow ? '#86efac' : C; g.lineWidth = 1.5; g.strokeRect(-lw / 2, R + 16, lw, 17)
-  g.fillStyle = '#fff'; g.fillText(label, 0, R + 25)
-  g.textBaseline = 'alphabetic'
+  g.fillStyle = '#cbd5e1'; g.beginPath(); g.arc(0, 0, 6, 0, Math.PI * 2); g.fill()
+  g.fillStyle = '#38bdf8'; g.beginPath(); g.arc(0, 0, 2.5, 0, Math.PI * 2); g.fill()
+  g.restore()
+  // polvo que cae en espiral al descargar
+  if (flow) {
+    for (let i = 0; i < 16; i++) {
+      const f = (t * 1.3 + i / 16) % 1, a = i * 2.4 + f * 5, d = R * (1 - f) * 0.92
+      g.fillStyle = `rgba(214,211,209,${0.9 * (1 - f * 0.7)})`
+      g.beginPath(); g.arc(Math.cos(a) * d, Math.sin(a) * d, 2.4 * (1 - f * 0.5), 0, Math.PI * 2); g.fill()
+    }
+  }
   g.restore()
 }
 
