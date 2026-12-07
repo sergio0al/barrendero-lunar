@@ -1,6 +1,6 @@
 import { CELL, UNIT, fmt, stats, tool } from './config'
 import { HANDLE, drawTool } from './tools'
-import { BASE, DONE_AT, MAP_W, START_ZONE, WORLD_H, WORLD_W, ZH, ZONES, ZW, average, decode, encode, mod, resample, wrapD, zoneAt, zoneDist } from './map'
+import { BASE, BIG, DONE_AT, MAP_W, START_ZONE, WORLD_H, WORLD_W, ZH, ZONES, ZW, average, decode, encode, mod, resample, wrapD, zoneAt, zoneDist, moonMapSize, setMapSize } from './map'
 import { ROBOTS, drawRobot } from './robots'
 import { moon } from './moons'
 import { renderRock } from './surface'
@@ -296,6 +296,22 @@ export class Engine {
 
   // Luna nueva: todo el polvo vuelve, con los colores de la siguiente luna
   newMoon() {
+    // cada luna es más grande que la anterior (nunca encoge: las partidas de antes ya eran grandes)
+    const size = this.s.seed ? Math.max(moonMapSize(this.s.moon), BIG) : BIG // (el mapa clásico no cambia)
+    if (size !== BIG) {
+      setMapSize(size)
+      this.s.mapSize = size
+      setWorldSeed(this.s.seed ?? 0) // rocas y cuevas repartidas por el mapa nuevo
+      this.beaconList = null
+      this.s.lost = null
+      this.event = null
+      this.crystals = []
+    }
+    this.s.scene = 'moon'
+    this.s.px = SPAWN.x
+    this.s.py = SPAWN.y
+    this.s.sector = zoneAt(SPAWN.x, SPAWN.y)
+    for (const m of this.mates) if (!m.remote) { m.x = mod(SPAWN.x + 45, WORLD_W); m.y = SPAWN.y }
     this.s.mined = [] // en la luna nueva vuelven a salir todos los minerales
     setMined([])
     this.mineProg.clear()

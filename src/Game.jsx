@@ -27,7 +27,7 @@ import { BUYABLE, SUPER } from './game/vehicles'
 import { WEAPONS } from './game/aliens'
 import { PARTS } from './game/parts'
 import { ROBOTS } from './game/robots'
-import { DONE_AT, START_ZONE, ZONES, setMapSize, zoneReward } from './game/map'
+import { DONE_AT, START_ZONE, ZONES, moonMapSize, setMapSize, zoneReward } from './game/map'
 import { moon } from './game/moons'
 import { TOOLS, UPGRADES, fmt, goal, newState } from './game/config'
 import Admin from './components/Admin'
@@ -53,7 +53,7 @@ const fresh = () => ({ ...newState(), mapV: MAP_V, sector: START_ZONE, px: SPAWN
 function load(key) {
   let saved = null
   try { saved = JSON.parse(localStorage.getItem(key)) } catch { /* corrupta: partida nueva */ }
-  const mapSize = saved ? saved.mapSize ?? 'small' : 'big'
+  const mapSize = saved ? saved.mapSize ?? 'small' : moonMapSize(0) // nueva: la primera luna es pequeña
   setMapSize(mapSize) // antes de todo lo demás: la base y el mapa dependen de él
   const st = readSave(key)
   st.mapSize = mapSize

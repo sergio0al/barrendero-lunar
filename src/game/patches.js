@@ -22,6 +22,7 @@ export const PATCHES = [
       'Progresión reequilibrada: recompensas por zona que ya no se disparan, jefes que crecen con la luna y mejoras que se multiplican',
       'Precios más altos y curva más empinada, con hitos: cada 10 niveles de Polvo valioso el polvo vale el doble',
       'Entre las salas de la base se ve la pared de la nave (paneles, vigas y tuberías)',
+      'Las lunas crecen: la primera es pequeña y cada luna nueva tiene más mapa que limpiar (las partidas de antes conservan su tamaño)',
     ],
   },
   {

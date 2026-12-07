@@ -16,8 +16,8 @@ import { hostRoom, joinRoom } from './net'
 import { fireMate, freeId, makeMate, nearestAim, playerSuit } from './coop'
 import { CELL, fmt, goal, newState, stats } from './config'
 import { GUEST_BUYS, buildSuper, buyRoom, payBay } from './shop'
-import { BASE, WORLD_H, WORLD_W, ZH, ZONES, ZW, decode, encode, mod, wrapD, zoneAt, zoneDist } from './map'
-import { mineralById, pushOut, setMined } from './boulders'
+import { BASE, BIG, WORLD_H, WORLD_W, ZH, ZONES, ZW, decode, encode, mod, wrapD, zoneAt, zoneDist, setMapSize, sizeOf } from './map'
+import { mineralById, pushOut, setMined, setWorldSeed } from './boulders'
 import { BODY_R } from './player'
 import { hasSkill } from './visitors'
 
@@ -391,7 +391,12 @@ export class HostLink {
     for (const g of [...this.guests.values()]) if (now - g.seen > 15000) { this.leave(g.conn); try { g.conn.close() } catch { /* ya cerrada */ } }
     this.sellGuests(dt)
     // luna nueva: todo el polvo ha vuelto, se manda otra vez entero
-    if (s.moon !== this.moon) { this.moon = s.moon; for (const g of this.guests.values()) g.sent.clear() }
+    if (s.moon !== this.moon) { // (y el mapa puede haber crecido: las cuevas y la Luna aparte se rehacen)
+      this.moon = s.moon
+      for (const g of this.guests.values()) g.sent.clear()
+      this.caves.clear()
+      this.moonInst = null
+    }
     this.snapT -= dt
     this.stateT -= dt
     if (this.snapT > 0) return
@@ -555,6 +560,14 @@ export class GuestEngine extends Engine {
       if (s.moon !== this.moon) { // luna nueva: también ves el viaje
         if (s.moon > this.moon) this.moonTrans = { t: 0, from: this.moon, to: s.moon }
         this.moon = s.moon; this.zones.clear(); this.packed = {}
+        if (s.mapSize !== undefined && sizeOf(s.mapSize) !== BIG) { // el mapa ha crecido
+          setMapSize(s.mapSize)
+          setWorldSeed(s.seed ?? 0)
+          this.beaconList = null
+        }
+        if (s.scene === 'cave') { this.cave = null; this.caveTiles = null; this.clearFight() }
+        this.trans = null
+        s.scene = 'moon'; s.px = SPAWN.x; s.py = SPAWN.y
       }
       this.zoneClean = d.zoneClean
     }

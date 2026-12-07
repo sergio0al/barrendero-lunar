@@ -16,7 +16,7 @@ import SuperShip from './components/SuperShip'
 import Diary from './components/Diary'
 import StationNote from './components/StationNote'
 import { useTouch, useUiScale } from './ui'
-import { setMapSize } from './game/map'
+import { moonMapSize, setMapSize } from './game/map'
 import { GuestEngine, WALLET, guestState, joinGame, walletOf } from './game/online'
 import { newState } from './game/config'
 import { netError } from './game/net'
@@ -40,7 +40,7 @@ const readSlot = (slot) => {
 // Si la ranura estaba vacía, se crea en ella una partida nueva con tu ficha (tu Luna empieza de cero).
 function saveWallet(slot, s) {
   if (slot == null || !s) return
-  const saved = readSlot(slot) ?? { ...newState(), mapSize: 'big' }
+  const saved = readSlot(slot) ?? { ...newState(), mapSize: moonMapSize(0) }
   const w = walletOf(s)
   for (const k of WALLET) saved[k] = w[k]
   saved.savedAt = Date.now()
