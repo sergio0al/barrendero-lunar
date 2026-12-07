@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { fmt, goal } from '../game/config'
 import { moon } from '../game/moons'
 import { kindById } from '../game/events'
-import { armOf, partyDmg, partyHp, weapon } from '../game/aliens'
-import { PARTS, partsOf } from '../game/parts'
+import { partyDmg, partyHp, weapon } from '../game/aliens'
+import { PARTS } from '../game/parts'
 import { ACHIEVEMENTS } from '../game/achievements'
-import { SECRET, SUPER, ownsVeh, rideVeh } from '../game/vehicles'
+import { vehicle } from '../game/vehicles'
 import { Coin } from './Icons'
 import { QUESTS, questDone, questProgress } from '../game/quests'
 
@@ -116,7 +116,7 @@ export default function Hud({ snap, touch = false }) {
           <div className="mt-1.5">
             <Segments value={hp} max={MAX_HP} n={16} color={hp < 30 ? '#ef4444' : '#f97316'} low={hp < 30} />
           </div>
-          <div className="mt-1.5 text-[11px] font-semibold text-slate-400">Sin curación · a pie · {weapon(armOf(snap)).name}</div>
+          <div className="mt-1.5 text-[11px] font-semibold text-slate-400">Sin curación · a pie · {weapon(snap.lv.gun).name}</div>
         </div>
       </div>
     )
@@ -149,9 +149,9 @@ export default function Hud({ snap, touch = false }) {
           <div className="mt-3 flex flex-col gap-1 border-t border-white/5 pt-2">
             {snap.refineRate > 0 && <Row label="Refinería">+{fmt(snap.refineRate)}/s</Row>}
             {party > 1 && <Row label="Dificultad">×{partyHp(party).toFixed(1)} vida · ×{partyDmg(party).toFixed(1)} daño ({party} jugadores)</Row>}
-            <Row label="Arma">{weapon(armOf(snap)).name}</Row>
-            <Row label="Vehículo">{rideVeh(snap).name}</Row>
-            <Row label="Piezas nave">{(() => { const m = Math.min(4, snap.moon || 0); return ownsVeh(snap, m ? SECRET[m] : SUPER) ? 'Montada ✓' : `${partsOf(snap, m)} / ${PARTS.length}` })()}</Row>
+            <Row label="Arma">{weapon(snap.lv.gun).name}</Row>
+            <Row label="Vehículo">{vehicle(snap.lv.veh || 0).name}</Row>
+            <Row label="Piezas nave">{snap.superShip ? 'Montada ✓' : `${snap.parts?.length ?? 0} / ${PARTS.length}`}</Row>
             <Row label="Logros">
               {snap.ach?.length ?? 0} / {ACHIEVEMENTS.length}
             </Row>

@@ -5,9 +5,6 @@
 //   manda al anfitrión dónde está y si dispara, y el anfitrión barre, pica y dispara por él.
 // - Cada invitado trae su "ficha" (dinero, bidón, vida, mejoras, traje) de su propia partida: lo que gana
 //   es suyo. El anfitrión la lleva mientras juega (mate.p) y se la devuelve en cada foto para que la guarde.
-import { migrateContent } from './content'
-import { armOf } from './aliens'
-import { rideOf } from './vehicles'
 import { Engine, FIGHT, SPAWN } from './engine'
 import { CAVES, MOUTH_R, caveWalk } from './cave'
 import { doorXY } from './sites'
@@ -21,7 +18,7 @@ import { hostRoom, joinRoom } from './net'
 import { fireMate, freeId, makeMate, nearestAim, playerSuit } from './coop'
 import { LAVA_TALK, finalView } from './finalboss'
 import { CELL, fmt, goal, newState, stats } from './config'
-import { GUEST_BUYS, buildShip, buyRoom, payBay } from './shop'
+import { GUEST_BUYS, buildSuper, buyRoom, payBay } from './shop'
 import { BIG, WORLD_H, WORLD_W, ZH, ZONES, ZW, decode, encode, mod, wrapD, zoneAt, zoneDist, setMapSize, sizeOf } from './map'
 import { mineralById, pushOut, setMined, setWorldSeed } from './boulders'
 import { BODY_R } from './player'
@@ -35,16 +32,15 @@ const INPUT_EVERY = 1 / 20 // s entre mensajes del invitado
 // datos de la partida que son de cada uno (no se copian del anfitrión)
 const OWN = ['px', 'py', 'ix', 'iy', 'scene', 'sector', 'cave', 'cx', 'cy', 'tut', 'tips', 'savedAt']
 // la ficha de cada jugador: lo que es suyo aunque juegue en la Luna de otro
-export const WALLET = ['bucket', 'coins', 'hp', 'total', 'lv', 'suit', 'suits', 'superShip', 'goal', 'parts', 'ships'] // ships: naves secretas // parts: piezas de la nave (cada uno las suyas)
+export const WALLET = ['bucket', 'coins', 'hp', 'total', 'lv', 'suit', 'suits', 'superShip', 'goal', 'parts'] // parts: piezas de la nave (cada uno las suyas)
 export function walletOf(s) {
   const base = newState()
   const w = {}
   for (const k of WALLET) w[k] = s?.[k] ?? base[k]
-  w.lv = migrateSkills({ ...base.lv, ...migrateContent({ cv: 1, ...(s?.lv ?? {}) }) })
+  w.lv = migrateSkills({ ...base.lv, ...(s?.lv ?? {}) })
   w.hp ??= 100
   w.goal ??= 0
   w.parts = [...(w.parts ?? [])]
-  w.ships = [...(w.ships ?? [])]
   return plain(w)
 }
 
@@ -52,11 +48,11 @@ const plain = (o) => JSON.parse(JSON.stringify(o)) // sin undefined, Set… (par
 const off = (p, tip) => (tip ? [wrapD(tip.x - p.x, WORLD_W), wrapD(tip.y - p.y, WORLD_H)] : null)
 // Cómo se ve un jugador: dónde está, hacia dónde mira, su equipo, su traje y dónde lleva la herramienta
 const pose = (id, p, extra) => ({ id, x: p.x, y: p.y, a: p.a, walk: p.walk, moving: p.moving, aimA: p.aimA, ...extra })
-const look = (p) => ({ size: p.lv.size, gun: armOf(p), veh: rideOf(p) }) // lo que lleva puesto (para dibujarle)
-const NOFIGHT = { crystals: [], enemies: [], bullets: [], orbs: [], blasts: [], floats: [], boss: null, rings: [], marks: [], hazards: [], bossDeath: null, dropAt: null }
+const look = (lv) => ({ size: lv.size, gun: lv.gun || 0, veh: lv.veh || 0 })
+const NOFIGHT = { crystals: [], enemies: [], bullets: [], orbs: [], blasts: [], floats: [], boss: null, rings: [], marks: [], bossDeath: null, dropAt: null }
 // de 'cave:3' / 'cave:station' a la cueva (3 / 'station')
 // lo que hay en la Luna mientras se juega en ella (sin ti: ver keepMoon / tickMoon)
-const MOON = ['enemies', 'bullets', 'orbs', 'rings', 'marks', 'hazards', 'blasts', 'floats', 'crystals']
+const MOON = ['enemies', 'bullets', 'orbs', 'rings', 'marks', 'blasts', 'floats', 'crystals']
 const caveId = (loc) => { const v = loc.slice(5); return v === 'station' ? v : Number(v) }
 
 // Junta rectángulos que se solapan (o casi) para mandar menos trozos
@@ -119,7 +115,7 @@ export class HostLink {
       // lo de la partida (robots, salas, piezas de la nave) lo paga él, pero se queda en la partida
       const world = {
         bay: () => payBay(e.s, d.id, p),
-        super: () => buildShip(p, +(d.id ?? 0)), // la nave secreta de la luna d.id
+        super: () => buildSuper(p, p.parts),
         room: () => {
           const r = buyRoom(e.s, d.id, p)
           if (r !== null) {
@@ -316,7 +312,7 @@ export class HostLink {
     const e = this.eng, s = e.s
     const out = e.mates.filter((m) => m.p && m.input && m.loc === 'moon')
     if (s.scene === 'moon' || !out.length) { if (s.scene !== 'moon') this.moonInst = null; return }
-    const inst = (this.moonInst ??= { enemies: [], bullets: [], orbs: [], rings: [], marks: [], hazards: [], blasts: [], floats: [], crystals: [], alienTimer: 3, crystalTimer: 3 })
+    const inst = (this.moonInst ??= { enemies: [], bullets: [], orbs: [], rings: [], marks: [], blasts: [], floats: [], crystals: [], alienTimer: 3, crystalTimer: 3 })
     const saved = { alienTimer: e.alienTimer, crystalTimer: e.crystalTimer, scene: s.scene }
     for (const k of MOON) { saved[k] = e[k]; e[k] = inst[k] }
     e.alienTimer = inst.alienTimer
@@ -348,15 +344,14 @@ export class HostLink {
     return {
       crystals: cave ? [] : (f.crystals ?? []).map((c) => ({ x: c.x, y: c.y })),
       enemies: plain(f.enemies),
-      bullets: f.bullets.map((b) => [b.x, b.y, b.a, b.speed, b.color, b.life, b.kind ?? null]),
+      bullets: f.bullets.map((b) => [b.x, b.y, b.a, b.speed, b.color, b.life]),
       orbs: f.orbs.map((o) => ({ x: o.x, y: o.y, vx: o.vx, vy: o.vy, r: o.r, color: o.color, fin: !!o.fin, life: o.life })),
       blasts: f.blasts.filter(here).map((b) => ({ ...b })),
       floats: f.floats.filter(here).map((x) => ({ ...x })),
       boss: cave && f.boss ? plain(f.boss) : null,
       rings: cave || this.eng.final ? f.rings.map((w) => ({ x: w.x, y: w.y, r: w.r, color: w.color })) : [],
       // en la Luna, las zonas marcadas solo las pone el jefe final (meteoritos, grietas)
-      marks: f.marks.map((m) => ({ x: m.x, y: m.y, r: m.r, t: m.t, total: m.total, color: m.color, meteor: m.meteor, fin: m.fin })),
-      hazards: (f.hazards ?? []).map((h) => ({ x: h.x, y: h.y, r: h.r, life: h.life, max: h.max, kind: h.kind })),
+      marks: cave || this.eng.final ? f.marks.map((m) => ({ x: m.x, y: m.y, r: m.r, t: m.t, total: m.total, color: m.color, meteor: m.meteor, fin: m.fin })) : [],
       bossDeath: cave && f.bossDeath ? plain(f.bossDeath) : null,
       dropAt: cave ? f.dropAt : null,
     }
@@ -456,12 +451,12 @@ export class HostLink {
       }
       return fights.get(loc)
     }
-    const players = [pose(1, me, { loc: hostLoc, suit: s.suit, lv: look(s), tipOff: hostLoc === 'moon' ? off(me, e.tip) : null, fill: s.bucket / e.capacity(), down: !!e.down })]
+    const players = [pose(1, me, { loc: hostLoc, suit: s.suit, lv: look(s.lv), tipOff: hostLoc === 'moon' ? off(me, e.tip) : null, fill: s.bucket / e.capacity(), down: !!e.down })]
     for (const m of e.mates) {
       if (m.p) {
         if (!m.input) continue
         const where = m.loc === 'base' ? { x: m.ix, y: m.iy } : { x: m.x, y: m.y }
-        players.push(pose(m.id, { ...m, ...where }, { loc: m.loc, suit: m.suit, lv: look(m.p), tipOff: off(m, m.input.tip), fill: m.p.bucket / e.capacity(m.p), down: !!m.down }))
+        players.push(pose(m.id, { ...m, ...where }, { loc: m.loc, suit: m.suit, lv: look(m.p.lv), tipOff: off(m, m.input.tip), fill: m.p.bucket / e.capacity(m.p), down: !!m.down }))
       } else if (!m.hidden) players.push(pose(m.id, m, { loc: 'moon', suit: playerSuit(m.id, s.suit), fill: s.bucket / e.capacity() })) // compañero local
     }
     const common = {
@@ -505,7 +500,7 @@ export class HostLink {
         dust: rects.filter((r) => g.sent.has(r.i) && !fresh.has(r.i)),
         clears: clears.filter((i) => g.sent.has(i) && !fresh.has(i)),
         zones,
-        you: { ...plain({ bucket: p.bucket, coins: p.coins, hp: p.hp, total: p.total, lv: p.lv, goal: p.goal, suit: p.suit, suits: p.suits, superShip: p.superShip, parts: p.parts ?? [], ships: p.ships ?? [] }), dead: !!m.dead, passive: (() => { const v = p.passiveAcc || 0; p.passiveAcc = 0; return v })(), quest: p.quest ? plain(p.quest) : null, questOffer: p.questOffer ? plain(p.questOffer) : null, stats: plain(p.stats ?? {}), deaths: m.deaths ?? 0, down: !!m.down, frost: m.frost > 0, notes: (p.notes ?? []).splice(0) },
+        you: { ...plain({ bucket: p.bucket, coins: p.coins, hp: p.hp, total: p.total, lv: p.lv, goal: p.goal, suit: p.suit, suits: p.suits, superShip: p.superShip, parts: p.parts ?? [] }), dead: !!m.dead, passive: (() => { const v = p.passiveAcc || 0; p.passiveAcc = 0; return v })(), quest: p.quest ? plain(p.quest) : null, questOffer: p.questOffer ? plain(p.questOffer) : null, stats: plain(p.stats ?? {}), deaths: m.deaths ?? 0, down: !!m.down, notes: (p.notes ?? []).splice(0) },
         mySuit: m.suit,
       }
       if (full) { msg.s = this.state(); msg.zoneClean = [...e.zoneClean] }
@@ -614,10 +609,9 @@ export class GuestEngine extends Engine {
     const you = d.you
     if (you.hp < s.hp - 0.5) { this.hurtFlash = 1; this.shake = 1 }
     if (this.selling && you.coins > s.coins) this.sellAcc = (this.sellAcc || 0) + (you.coins - s.coins) // lo que vas cobrando en la tolva
-    Object.assign(s, { bucket: you.bucket, coins: you.coins, hp: you.hp, total: you.total, lv: you.lv, goal: you.goal, suit: you.suit, suits: you.suits, superShip: you.superShip, parts: you.parts ?? s.parts ?? [], ships: you.ships ?? [] })
+    Object.assign(s, { bucket: you.bucket, coins: you.coins, hp: you.hp, total: you.total, lv: you.lv, goal: you.goal, suit: you.suit, suits: you.suits, superShip: you.superShip, parts: you.parts ?? s.parts ?? [] })
     if (you.dead && !this.dead) { this.death = 'dead'; sfx('die') } // te han derrotado: pantalla «Has muerto» → Reaparecer
     this.dead = !!you.dead
-    this.frost = you.frost ? 1 : 0 // congelado por la escarcha (lo lleva el anfitrión)
     this.passiveGain = (this.passiveGain || 0) + (you.passive || 0) // lo de la Refinería: se ve pero no suena
     s.quest = you.quest ?? null
     s.questOffer = you.questOffer ?? null
@@ -688,14 +682,13 @@ export class GuestEngine extends Engine {
     }
     this.enemyMap = live
     this.enemies = [...live.values()]
-    this.bullets = f.bullets.map(([x, y, a, speed, color, life, kind]) => ({ x, y, a, speed, color, life, kind }))
+    this.bullets = f.bullets.map(([x, y, a, speed, color, life]) => ({ x, y, a, speed, color, life }))
     this.orbs = f.orbs
     this.blasts = f.blasts
     for (const x of f.floats) if (x.dmg && x.t < SNAP_EVERY * 1.5) sfx(x.crit && !x.text?.startsWith('ESCUDO') ? 'crit' : 'hit') // suenan los golpes nuevos
     this.floats = [...f.floats, ...this.floats.filter((x) => x.base)] // los de la base son tuyos (tolva)
     this.rings = f.rings
     this.marks = f.marks
-    this.hazards = f.hazards ?? []
     this.bossDeath = f.bossDeath
     this.dropAt = f.dropAt
     const old = this.boss
@@ -806,7 +799,7 @@ export class GuestEngine extends Engine {
       const fire = !this.paused && !this.wait && !this.down && !this.dead && (this.firing || this.keys.has('fire'))
       const gun = gunOf(s)
       this.shotT = (this.shotT ?? 0) - INPUT_EVERY
-      if (fire && gun.shots && this.shotT <= 0 && (this.loc() === 'moon' || this.loc().startsWith('cave:'))) { this.shotT = 1 / gun.rate; sfx('shoot', armOf(s)) }
+      if (fire && gun.shots && this.shotT <= 0 && (this.loc() === 'moon' || this.loc().startsWith('cave:'))) { this.shotT = 1 / gun.rate; sfx('shoot', s.lv.gun) }
       const pt = (q) => (q ? { x: q.x, y: q.y } : null)
       const loc = this.loc(), inCave = loc.startsWith('cave:')
       const [x, y] = loc === 'base' ? [s.ix, s.iy] : inCave ? [s.cx, s.cy] : [s.px, s.py]
@@ -915,16 +908,10 @@ export class GuestEngine extends Engine {
       d = Math.atan2(Math.sin(d), Math.cos(d))
       p.a += d * Math.min(1, dt * 11)
       const len = Math.hypot(dx, dy)
-      const v = this.vehicle().v * (this.buffs.turbo ? 1.5 : 1) * (hasSkill(s, 'speed') ? 1.12 : 1) * fx.stride(s) * this.chillMul() * this.staminaMul(dt, true) * dt
+      const v = this.vehicle().v * (this.buffs.turbo ? 1.5 : 1) * (hasSkill(s, 'speed') ? 1.12 : 1) * fx.stride(s) * this.staminaMul(dt, true) * dt
       p.walk += dt * 12
-      this.glide((dx / len) * v, (dy / len) * v, dt)
-    } else this.glide(0, 0, dt)
-    if (this.slv.x || this.slv.y) {
       const pr = BODY_R + 2 + this.vehicle().w * 0.4
-      const tx = s.px + this.slv.x * dt, ty = s.py + this.slv.y * dt
-      let [nx, ny, rock] = pushOut(tx, ty, pr)
-      if (Math.hypot(nx - tx, ny - ty) > 0.5) { this.slv.x *= 0.5; this.slv.y *= 0.5 }
-      if (!p.moving) rock = null
+      let [nx, ny, rock] = pushOut(s.px + (dx / len) * v, s.py + (dy / len) * v, pr)
       // picando una roca con mineral: saltan trocitos (la pica el anfitrión, que es quien te paga)
       if (rock && rock.b.mineral !== 'stone') {
         const mn = mineralById(rock.b.mineral)

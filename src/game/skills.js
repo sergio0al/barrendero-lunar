@@ -7,7 +7,7 @@
 // Casi todo multiplica: el valor del polvo, la sinergia por sector limpio y el bonus por luna
 // completada se multiplican entre sí, y eso es lo que hace la «bola de nieve».
 import { UPGRADES, fmt, stats } from './config'
-import { armOf, weapon } from './aliens'
+import { weapon } from './aliens'
 
 export const lvOf = (p, id) => p?.lv?.[id] || 0
 const up = (id) => UPGRADES.find((u) => u.id === id)
@@ -128,7 +128,7 @@ export const fx = {
 
 // El arma de un jugador con sus mejoras de combate
 export function gunOf(p) {
-  const w = weapon(armOf(p))
+  const w = weapon(p?.lv?.gun)
   return { ...w, dmg: w.dmg * fx.dmg(p), rate: w.rate * fx.rate(p) }
 }
 

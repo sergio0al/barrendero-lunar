@@ -17,16 +17,10 @@ export const TOOLS = [
   { id: 'broom2', name: 'Escoba doble', r: 42, cost: 6e7 },
   { id: 'magic', name: 'Escoba mágica', r: 48, cost: 4.6e8 },
   { id: 'cosmic', name: 'Escoba cósmica', r: 55, cost: 3.7e9 },
-  // dos por luna: la primera llega con la luna; la segunda (×9 de precio, +7 % de radio) es el
-  // objetivo largo de esa luna antes de saltar a la siguiente
   { id: 'nebula', name: 'Aspiradora nebular', r: 63, cost: 1.2e11, moon: 1 },
-  { id: 'frostbroom', name: 'Escoba de escarcha', r: 67, cost: 1.1e12, moon: 1 },
   { id: 'galactic', name: 'Escoba galáctica', r: 72, cost: 8e12, moon: 2 },
-  { id: 'magmabroom', name: 'Escoba de magma', r: 77, cost: 7e13, moon: 2 },
   { id: 'plasma', name: 'Barredora de plasma', r: 82, cost: 5.6e14, moon: 3 },
-  { id: 'sporevac', name: 'Aspiradora de esporas', r: 87, cost: 5e15, moon: 3 },
   { id: 'vortex', name: 'Aspiradora vórtice', r: 93, cost: 4e16, moon: 4 },
-  { id: 'prismbroom', name: 'Escoba prismática', r: 99, cost: 3.6e17, moon: 4 },
   { id: 'quantum', name: 'Escoba cuántica', r: 106, cost: 2.8e18, moon: 5 },
   { id: 'bigbang', name: 'Escoba Big Bang', r: 120, cost: 2e20, moon: 6 },
 ]
@@ -126,10 +120,7 @@ export const newState = () => ({
   done: [],
   // garaje de robots: zone = mini-zona donde trabaja; wait = segundos para volver de la base
   bays: Array.from({ length: 4 }, () => ({ model: -1, paid: 0, load: 0, zone: null, wait: null })),
-  // veh = vehículo comprado (el mejor), gun = arma comprada; ride / arm = el que llevas puesto (si no, el mejor)
-  // cv = versión del contenido (content.js)
-  lv: { ...Object.fromEntries(UPGRADES.map((u) => [u.id, 0])), veh: 0, gun: 0, cv: 2 },
-  ships: [], // naves secretas construidas (una por luna, con las piezas de sus jefes)
+  lv: { ...Object.fromEntries(UPGRADES.map((u) => [u.id, 0])), veh: 0, gun: 0 }, // veh = vehículo, gun = arma
   hp: 100, // vida (los aliens te la quitan)
   parts: [], // piezas de la supernave encontradas
   suit: 'white', // traje puesto (suits.js)

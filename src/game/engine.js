@@ -5,13 +5,12 @@ import { ROBOTS, drawRobot } from './robots'
 import { moon } from './moons'
 import { renderRock } from './surface'
 import { atBaseDoor, drawBase, pushBase, underBase } from './station'
-import { brushOffset, drawVehicle, rideOf, rideVeh, vehicleExtras } from './vehicles'
-import { tintCtx } from './tint'
-import { bossNameOf, drawHazard, finalNameOf, themeOf } from './themes'
+import { SUPER, brushOffset, drawVehicle, vehicle, vehicleExtras } from './vehicles'
 import { ENTRY, IH, IW, ROOMS, canWalk, drawInteriorDynamic, isExit, isLocked, lockedDoorNear, machineNear, nearDesk, padAt, renderInterior, roomEntry, setUnlocked } from './interior'
-import { ENEMIES, MAX_HP, WEAPONS, armOf, drawBlast, drawBullet, drawChest, drawCrystal, drawEnemy, drawOrb, drawWeapon, makeEnemy, moonDmg, moonK, partyDmg, partyHp, shotsOf, weapon } from './aliens'
+import { ENEMIES, MAX_HP, WEAPONS, drawBlast, drawBullet, drawChest, drawCrystal, drawEnemy, drawOrb, drawWeapon, makeEnemy, moonDmg, moonK, partyDmg, partyHp, weapon } from './aliens'
 import { BOSSES, BOSS_DMG, CONTACT_DMG, PHASE_NAMES, drawBoss, makeBoss, phaseOf, updateBoss } from './bosses'
-import { PARTS, drawPart, partId, partName, partsOf } from './parts'
+import { drawPart } from './parts'
+import { PARTS } from './parts'
 import { moonUnlocks } from './unlocks'
 import { CAVES, MOUTH_R, TILE, activeCave, caveOpen, caveWalk, drawCaveMouth, generateCave, renderCaveTile } from './cave'
 import { BODY_R, SPRINT_MUL, STAMINA_DRAIN, STAMINA_REGEN, STAMINA_WAIT, TIRED_MUL, TIRED_UNTIL, drawPlayer } from './player'
@@ -79,7 +78,7 @@ function plate(g, x, y, w, h, fill, stroke) {
 // (se lee de BASE cada vez: la base cambia de sitio con el tamaño del mapa)
 // Lo que hay en una cueva mientras se juega en ella (online: el anfitrión lleva a la vez las cuevas
 // en las que hay invitados, y se las cambia por las suyas un momento para moverlas; ver online.js)
-export const FIGHT = ['cave', 'caveSpawned', 'enemies', 'bullets', 'orbs', 'rings', 'marks', 'hazards', 'boss', 'bossDeath', 'dropAt', 'blasts', 'floats']
+export const FIGHT = ['cave', 'caveSpawned', 'enemies', 'bullets', 'orbs', 'rings', 'marks', 'boss', 'bossDeath', 'dropAt', 'blasts', 'floats']
 
 export const SPAWN = { get x() { return BASE.x }, get y() { return BASE.y + BASE.r * 1.9 } }
 
@@ -110,7 +109,6 @@ export class Engine {
     this.pad = null // plataforma de la base que pisas
     this.padEntered = null // lo recoge App para abrir la tienda de esa sala
     this.enemies = [] // enemigos (en la Luna o en la cueva)
-    this.hazards = [] // charcos de lava y nubes de gas (lunas con tema)
     this.bullets = [] // tus disparos
     this.orbs = [] // disparos de los jefes
     this.rings = [] // ondas expansivas
@@ -339,8 +337,6 @@ export class Engine {
     this.s.py = SPAWN.y
     this.s.sector = zoneAt(SPAWN.x, SPAWN.y)
     for (const m of this.mates) if (!m.remote) { m.x = mod(SPAWN.x + 45, WORLD_W); m.y = SPAWN.y }
-    this.s.caves = [] // cuevas nuevas: se vuelven a esconder (y salen de una en una) con los jefes de esta luna
-    this.s.bosses = []
     this.s.mined = [] // en la luna nueva vuelven a salir todos los minerales
     setMined([])
     this.mineProg.clear()
@@ -391,7 +387,7 @@ export class Engine {
     return Math.max(0, this.capacity(p) - p.bucket)
   }
   vehicle(p = this.s) {
-    return rideVeh(p)
+    return vehicle(p.lv.veh || 0)
   }
   // Aviso para un jugador: el 1 lo ve como siempre; a un invitado se le manda por la red
   tell(p, text) {
@@ -522,7 +518,7 @@ export class Engine {
     if (ar > 0 && this.auraP && p.moving) { const f = from(this.auraP, me); got += this.sweepLine(f.x, f.y, px, py, BODY_R + ar, pow) }
     this.auraP = me
     // naves de luna: cepillos de más (trasero, alas, drones que giran)
-    const ex = this.extraBrushes(rideOf(this.s), px, py, p.a)
+    const ex = this.extraBrushes(this.s.lv.veh || 0, px, py, p.a)
     ex.forEach((b, k) => { const q = this.extraP?.[k]; if (q && (p.moving || b.orbit)) { const f = from(q, b); got += this.sweepLine(f.x, f.y, b.x, b.y, b.r, pow) } })
     this.extraP = ex
     this.tip = tip
@@ -620,17 +616,12 @@ export class Engine {
       d = Math.atan2(Math.sin(d), Math.cos(d))
       p.a += d * Math.min(1, dt * 11) // giro suave
       const len = Math.hypot(dx, dy)
-      const v = this.vehicle().v * (this.buffs.turbo ? 1.5 : 1) * (hasSkill(this.s, 'speed') ? 1.12 : 1) * fx.stride(this.s) * this.speedMul * this.chillMul() * this.staminaMul(dt, true) * dt
+      const v = this.vehicle().v * (this.buffs.turbo ? 1.5 : 1) * (hasSkill(this.s, 'speed') ? 1.12 : 1) * fx.stride(this.s) * this.speedMul * this.staminaMul(dt, true) * dt
       p.walk += dt * 12
-      this.glide((dx / len) * v, (dy / len) * v, dt)
-    } else this.glide(0, 0, dt)
-    if (this.slv.x || this.slv.y) {
       // el mundo da la vuelta: no hay bordes
       const pr = BODY_R + 2 + this.vehicle().w * 0.4
-      const tx = this.s.px + this.slv.x * dt, ty = this.s.py + this.slv.y * dt
-      const [nx, ny, rock] = pushOut(tx, ty, pr)
-      if (rock && rock.b.mineral !== 'stone' && p.moving) this.mine(rock, dt)
-      if (Math.hypot(nx - tx, ny - ty) > 0.5) { this.slv.x *= 0.5; this.slv.y *= 0.5 } // chocas: pierdes el derrape
+      const [nx, ny, rock] = pushOut(this.s.px + (dx / len) * v, this.s.py + (dy / len) * v, pr)
+      if (rock && rock.b.mineral !== 'stone') this.mine(rock, dt)
       const [qx, qy] = this.pushSites(nx, ny, pr)
       this.s.px = mod(qx, WORLD_W)
       this.s.py = mod(qy, WORLD_H)
@@ -639,30 +630,6 @@ export class Engine {
     this.sweepPlayer()
     // ¿has entrado en la base? (solo por la puerta grande)
     if (this.atDoor(this.s.px, this.s.py, BODY_R + 2 + this.vehicle().w * 0.4)) this.startTrans('enter')
-  }
-
-  // Velocidad en la superficie (px/s) a partir del paso que quieres dar (sx, sy en px de este fotograma).
-  // En la luna de hielo resbala: la velocidad cambia poco a poco (derrapas), salvo con una nave de patines
-  glide(sx, sy, dt) {
-    this.slv ??= { x: 0, y: 0 }
-    const wx = dt > 0 ? sx / dt : 0, wy = dt > 0 ? sy / dt : 0
-    const ice = themeOf(this.s.moon)?.id === 'ice' && !this.vehicle().ex?.grip && !this.final
-    if (!ice) { this.slv.x = wx; this.slv.y = wy; return }
-    const k = Math.min(1, dt * (sx || sy ? 2.6 : 1.1))
-    this.slv.x += (wx - this.slv.x) * k
-    this.slv.y += (wy - this.slv.y) * k
-    if (Math.hypot(this.slv.x, this.slv.y) < 4) this.slv.x = this.slv.y = 0
-  }
-
-  // Congelado por la escarcha: vas más lento un rato
-  chillMul() {
-    return this.frost > 0 ? 0.55 : 1
-  }
-
-  // Alguien ha recibido escarcha (q = jugador de la lista de la pelea)
-  chill(q, t = 1.6) {
-    if (q?.p) q.frost = Math.max(q.frost || 0, t)
-    else if (q?.host || !q) this.frost = Math.max(this.frost || 0, t)
   }
 
   // ¿Hay alguien delante de la puerta? (se abre sola)
@@ -695,7 +662,7 @@ export class Engine {
     this.mineProg.delete(b.id)
     this.s.mined.push(b.id)
     setMined(this.s.mined)
-    const coins = Math.max(15, Math.round(this.lootKg(p) * this.price(p) * m.reward * fx.geo(p) * (themeOf(this.s.moon)?.id === 'lava' ? 1.5 : 1)))
+    const coins = Math.max(15, Math.round(this.lootKg(p) * this.price(p) * m.reward * fx.geo(p)))
     p.coins += coins
     this.stat('minerals', 1, p)
     if (p === this.s) this.stat('mineral_' + m.id)
@@ -746,7 +713,7 @@ export class Engine {
       s.cx = this.cave.start.x
       s.cy = this.cave.start.y
       this.pl.a = -Math.PI / 2
-      if (!s.stationOn) this.notices.push(weapon(armOf(s)).dmg > 0 ? 'Estación abandonada: cuidado con los robots averiados' : 'Estación abandonada: sin arma, los robots averiados te harán daño')
+      if (!s.stationOn) this.notices.push(weapon(s.lv.gun).dmg > 0 ? 'Estación abandonada: cuidado con los robots averiados' : 'Estación abandonada: sin arma, los robots averiados te harán daño')
     })
   }
 
@@ -1427,7 +1394,7 @@ export class Engine {
     dmg *= partyDmg(this.party()) * moonDmg(this.s.moon) // con más jugadores y en lunas avanzadas, todo pega más
     if (who?.p) return this.hurtMate(who, dmg)
     if (this.god || this.down) return // modo dios (menú de administrador) · derribado contra el jefe final
-    if (rideVeh(this.s).armor && this.s.scene === 'moon' && !this.final) dmg *= 0.5 // blindaje de las naves secretas (en la superficie; contra el jefe final no sirve)
+    if ((this.s.lv.veh || 0) >= SUPER && this.s.scene === 'moon' && !this.final) return // escudo de la supernave (en la superficie; contra el jefe final no sirve)
     this.s.hp -= dmg
     this.regenWait = 4
     this.hurtFlash = 1
@@ -1444,110 +1411,16 @@ export class Engine {
     const armed = ((at?.p ?? s).lv.gun || 0) >= 1
     let type = r < 0.07 ? 'titan' : armed && r < 0.2 ? 'spitter' : armed && r < 0.32 ? 'bomber' : r < 0.6 ? 'brute' : 'runner'
     if (s.moon >= 1 && armed && type === 'brute' && Math.random() < 0.4) type = 'ravager' // desde la segunda luna
-    // los bichos propios de la luna (themes.js): cuatro de cada diez
-    const th = themeOf(s.moon)
-    if (th && Math.random() < 0.4) {
-      const pick = th.enemies[Math.floor(Math.random() * th.enemies.length)]
-      if (armed || !ENEMIES[pick].ranged) type = pick
-    }
     const a = Math.random() * Math.PI * 2, d = 650 + Math.random() * 300
     const x = mod(c.x + Math.cos(a) * d, WORLD_W), y = mod(c.y + Math.sin(a) * d, WORLD_H)
-    if (Math.hypot(wrapD(x - BASE.x, WORLD_W), wrapD(y - BASE.y, WORLD_H)) <= 900) return
-    const n = type === 'sporeling' ? 4 : 1 // las esporas van en grupo
-    for (let k = 0; k < n; k++) this.enemies.push(makeEnemy(type, mod(x + (k ? (Math.random() - 0.5) * 80 : 0), WORLD_W), mod(y + (k ? (Math.random() - 0.5) * 80 : 0), WORLD_H), s.moon, this.party()))
-  }
-
-  // Charco de lava o nube de gas en el suelo (vx, vy: la nube se mueve)
-  addHazard(x, y, r, life, dps, kind, vx = 0, vy = 0) {
-    if (this.hazards.length > 70) return
-    this.hazards.push({ x, y, r, life, max: life, dps, kind, vx, vy })
-  }
-
-  // ¿La nave de q le protege de esto? (solo en la superficie: en las cuevas y contra el jefe final vas a pie)
-  immune(q, perk) {
-    if (this.s.scene !== 'moon' || this.final) return false
-    return !!rideVeh(q?.p ?? this.s).ex?.[perk]
-  }
-
-  // Ataque propio del tema de la luna (jefes de cueva y jefe final): desde (x, y) hacia (tx, ty)
-  themeAttack(kind, x, y, tx, ty, { k = 1, fin = false } = {}) {
-    const sp = this.space()
-    const [dx, dy] = sp.d(x, y, tx, ty)
-    const a0 = Math.atan2(dy, dx)
-    const shoot = (a, v, r, dmg, color, extra) => this.orbs.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r, dmg: dmg * k, color, life: 4, fin, ...extra })
-    if (kind === 'ice') for (let i = 0; i < 7; i++) shoot(a0 + (i / 6 - 0.5) * 1.1, 300, 9, 13, '#bae6fd', { frost: true })
-    else if (kind === 'lava') for (let i = 0; i < 4; i++) {
-      const a = Math.random() * Math.PI * 2, r = Math.random() * 120
-      const [mx, my] = sp.fix(x + dx + Math.cos(a) * r, y + dy + Math.sin(a) * r)
-      this.marks.push({ x: mx, y: my, r: 56, t: 1.2, total: 1.2, dmg: 22 * k, color: '#f97316', pool: true, boom: true, fin })
-    } else if (kind === 'toxic') for (let i = 0; i < 3; i++) {
-      const f = (i + 1) / 3.2
-      const [hx, hy] = sp.fix(x + dx * f + (Math.random() - 0.5) * 80, y + dy * f + (Math.random() - 0.5) * 80)
-      this.addHazard(hx, hy, 72, 6, 10, 'gas')
-    } else { const off = Math.random(); for (let i = 0; i < 10; i++) shoot(off + (i / 10) * Math.PI * 2, 220, 10, 12, '#e879f9', { split: true }) }
-  }
-
-  // Peligros de la superficie según la luna: erupciones, gas o lluvia de cristales cerca de alguien
-  // (en la de hielo, el peligro es que resbala). Cerca de la base no pasa nada.
-  biome(dt, players) {
-    const th = themeOf(this.s.moon)
-    if (!th || th.id === 'ice' || !players.length) return
-    this.biomeT = (this.biomeT ?? 6) - dt
-    if (this.biomeT > 0) return
-    const q = players[Math.floor(Math.random() * players.length)]
-    if (Math.hypot(wrapD(q.x - BASE.x, WORLD_W), wrapD(q.y - BASE.y, WORLD_H)) < 900) { this.biomeT = 2; return }
-    const at = (a, r) => [mod(q.x + Math.cos(a) * r, WORLD_W), mod(q.y + Math.sin(a) * r, WORLD_H)]
-    if (th.id === 'lava') {
-      this.biomeT = 8 + Math.random() * 4
-      for (let k = 0; k < 3; k++) { const [x, y] = at(Math.random() * Math.PI * 2, 60 + Math.random() * 160); this.marks.push({ x, y, r: 58, t: 1.5, total: 1.5, dmg: 24, color: '#f97316', pool: true, boom: true }) }
-    } else if (th.id === 'toxic') {
-      this.biomeT = 9 + Math.random() * 4
-      const a = Math.random() * Math.PI * 2, [x, y] = at(a, 380)
-      this.addHazard(x, y, 95, 11, 9, 'gas', -Math.cos(a) * 38, -Math.sin(a) * 38)
-    } else {
-      this.biomeT = 8 + Math.random() * 3
-      const off = Math.random() * Math.PI * 2
-      for (let k = 0; k < 6; k++) { const [x, y] = at(off + (k * Math.PI * 2) / 6, 150); this.marks.push({ x, y, r: 46, t: 1.4, total: 1.4, dmg: 22, color: '#e879f9', kind: 'shard', boom: true }) }
-    }
-  }
-
-  // Misil: gira poco a poco hacia el bicho (o jefe) más cercano
-  steer(b, dt, sp) {
-    let best = 520, ta = null
-    const cands = [...this.enemies.filter((e) => e.hp > 0 && !e.under), ...(this.boss ? [this.boss] : []), ...(this.final?.state === 'fight' ? [this.finalWorld()] : [])]
-    for (const e of cands) {
-      const [dx, dy] = sp.d(b.x, b.y, e.x, e.y), d = Math.hypot(dx, dy)
-      if (d < best) { best = d; ta = Math.atan2(dy, dx) }
-    }
-    if (ta == null) return
-    const diff = Math.atan2(Math.sin(ta - b.a), Math.cos(ta - b.a))
-    b.a += Math.max(-4.5 * dt, Math.min(4.5 * dt, diff))
-  }
-
-  // Lo que hace una bala al dar a un bicho, según el arma: congela, quema, salta en cadena o explota
-  bulletFx(b, e, dmg, sp) {
-    if (b.slow) e.slow = b.slow
-    if (b.burn) { e.burn = b.burn; e.burnDps = b.dmg * 1.5; e.burnBy = b.owner ?? this.s }
-    const near = (r, n) => this.enemies.filter((o) => o !== e && o.hp > 0 && !o.under && !b.hits.has(o) && Math.hypot(...sp.d(e.x, e.y, o.x, o.y)) < r).sort((p, q) => Math.hypot(...sp.d(e.x, e.y, p.x, p.y)) - Math.hypot(...sp.d(e.x, e.y, q.x, q.y))).slice(0, n)
-    const zap = (o, d, color, r = 18) => {
-      o.hp -= d
-      o.hit = 0.15
-      this.dmgFloat(o.x, o.y - ENEMIES[o.type].r, d, false)
-      this.blasts.push({ x: o.x, y: o.y, r, t: 0, cave: this.s.scene === 'cave', color })
-      if (o.hp <= 0.001) this.killEnemy(o, b.owner ?? this.s)
-    }
-    if (b.chain) for (const o of near(230, b.chain)) { b.hits.add(o); zap(o, dmg * 0.6, b.color) } // rayo en cadena
-    if (b.splash) { // misil: explota y daña alrededor
-      this.blasts.push({ x: e.x, y: e.y, r: b.splash, t: 0, cave: this.s.scene === 'cave', color: '#bef264' })
-      for (const o of near(b.splash, 8)) zap(o, dmg * 0.5, '#d9f99d', 10)
-    }
+    if (Math.hypot(wrapD(x - BASE.x, WORLD_W), wrapD(y - BASE.y, WORLD_H)) > 900) this.enemies.push(makeEnemy(type, x, y, s.moon, this.party()))
   }
 
   // Invitado online herido: solo baja su vida
   hurtMate(m, dmg) {
     const p = m.p
     if (m.down) return
-    if (rideVeh(p).armor && this.s.scene === 'moon' && !this.final) dmg *= 0.5 // blindaje de las naves secretas
+    if ((p.lv.veh || 0) >= SUPER && this.s.scene === 'moon' && !this.final) return // escudo de la supernave
     p.hp -= dmg
     m.regenWait = 4
   }
@@ -1555,11 +1428,6 @@ export class Engine {
   // p = quién lo ha derribado (cobra él)
   killEnemy(e, p = this.s) {
     const T = ENEMIES[e.type]
-    if (e.dead) return
-    e.dead = true
-    e.hp = 0
-    if (T.spore) this.addHazard(e.x, e.y, 55, 3.5, 10, 'gas')
-    if (T.splits) for (let k = 0; k < 3; k++) { const a = (k * Math.PI * 2) / 3; this.enemies.push(makeEnemy('shard', e.x + Math.cos(a) * 26, e.y + Math.sin(a) * 26, this.s.moon, this.party())) }
     const coins = Math.round(T.coins * this.price(p) * (1 + this.s.moon)) // aguantan más en cada luna: pagan más
     p.coins += coins
     this.stat('kills', 1, p)
@@ -1602,7 +1470,7 @@ export class Engine {
     }
     if (!this.ghost) this.stat('bossKills')
     this.floats.push({ cave: true, x: b.x, y: b.y - 40, t: 0, text: `+${shown}` })
-    this.caveNotice(`¡${bossNameOf(B, b.i, s.moon)} derrotado! Ha soltado una pieza de la nave: la recoge uno que no la tenga`, true)
+    this.caveNotice(`¡${B.name} derrotado! Ha soltado una pieza de la nave: la recoge uno que no la tenga`, true)
   }
 
   // Jugadores en la cueva en la que se está jugando: tú (si estás) y los invitados que hay dentro
@@ -1677,9 +1545,7 @@ export class Engine {
         if (this.boss || this.caveSpawned.has(k) || !players.some((q) => Math.hypot(p.x - q.x, p.y - q.y) <= 650)) return
         this.caveSpawned.add(k)
         // desde la segunda luna, uno de cada tres brutos de las cuevas es un devastador
-        let type = s.moon >= 1 && p.type === 'brute' && k % 3 === 0 ? 'ravager' : p.type
-        const th = themeOf(s.moon)
-        if (th && k % 3 === 1) type = th.enemies[k % 2] // en las lunas con tema, uno de cada tres es de los de esa luna
+        const type = s.moon >= 1 && p.type === 'brute' && k % 3 === 0 ? 'ravager' : p.type
         this.enemies.push(makeEnemy(type, p.x, p.y, s.moon, this.party()))
       })
     }
@@ -1687,9 +1553,6 @@ export class Engine {
     for (const e of this.enemies) {
       const T = ENEMIES[e.type]
       if (e.hp <= 0.001) continue
-      // congelado (va más lento) y quemándose (pierde vida unos segundos)
-      if (e.slow > 0) e.slow -= dt
-      if (e.burn > 0) { e.burn -= dt; e.hp -= e.burnDps * dt; if (e.hp <= 0.001) { this.killEnemy(e, e.burnBy ?? s); continue } }
       let dx = 0, dy = 0, d = Infinity, tgt = null
       for (const pl of players) {
         const [qx, qy] = sp.d(e.x, e.y, pl.x, pl.y)
@@ -1699,38 +1562,18 @@ export class Engine {
       e.a = Math.atan2(dy, dx)
       e.hit = Math.max(0, e.hit - dt)
       e.cd -= dt
-      // gusano de hielo: va bajo el hielo (no le das) y sale de golpe a tu lado; al rato vuelve a meterse
-      if (T.burrow) {
-        if (e.under == null) e.under = true
-        if (e.under && d < 120) { e.under = false; e.upT = 3.5; this.blasts.push({ x: e.x, y: e.y, r: 36, t: 0, cave: s.scene === 'cave', color: '#e0f2fe' }) }
-        else if (!e.under) { e.upT -= dt; if (e.upT <= 0 && d > 220) e.under = true }
-      }
-      // salamandra: deja un rastro de fuego
-      if (T.trail) { e.trailT = (e.trailT ?? 0.3) - dt; if (e.trailT <= 0) { e.trailT = 0.32; this.addHazard(e.x, e.y, 26, 2.6, 14, 'fire') } }
-      // prisma: de vez en cuando salta a otro sitio cerca de ti
-      if (T.prism && tgt) {
-        e.jumpT = (e.jumpT ?? 3) - dt
-        if (e.jumpT <= 0 && d < 700) {
-          e.jumpT = 3.2 + Math.random()
-          const a = Math.random() * Math.PI * 2, rr = 240 + Math.random() * 120
-          const [nx, ny] = sp.fix(tgt.x + Math.cos(a) * rr, tgt.y + Math.sin(a) * rr)
-          if (sp.free(nx, ny, T.r)) { this.blasts.push({ x: e.x, y: e.y, r: 26, t: 0, cave: s.scene === 'cave', color: '#f0abfc' }); e.x = nx; e.y = ny; e.cd = Math.min(e.cd, 0.4) }
-        }
-      }
       // chispa: al llegar a tu lado se para, parpadea y explota
       if (T.bomb) {
         if (e.fuse != null) {
           e.fuse -= dt
           if (e.fuse <= 0) {
             e.hp = 0 // explota sola: no da monedas
-            const R0 = T.big ? 140 : 90 // el escarabajo revienta más grande y deja lava
-            this.blasts.push({ x: e.x, y: e.y, r: R0, t: 0, cave: s.scene === 'cave', color: '#f97316' })
-            if (d < R0 + BODY_R) this.hurt(T.big ? 42 : 30, tgt)
-            if (T.big) this.addHazard(e.x, e.y, 90, 4, 16, 'fire')
+            this.blasts.push({ x: e.x, y: e.y, r: 90, t: 0, cave: s.scene === 'cave', color: '#f97316' })
+            if (d < 90 + BODY_R) this.hurt(30, tgt)
           }
           continue
         }
-        if (d < (T.big ? 70 : 55)) { e.fuse = T.big ? 0.8 : 0.6; continue }
+        if (d < 55) { e.fuse = 0.6; continue }
       }
       // devastador: se para, brilla en rojo y embiste en línea recta
       if (T.charger) {
@@ -1761,18 +1604,15 @@ export class Engine {
         if (d < 560 && e.cd <= 0) {
           e.cd = 2.2
           const a = e.a + (Math.random() - 0.5) * 0.12
-          if (T.plant) { // planta: abanico de tres esporas
-            e.cd = 2.6
-            for (const k of [-1, 0, 1]) this.orbs.push({ x: e.x + Math.cos(a) * T.r, y: e.y + Math.sin(a) * T.r, vx: Math.cos(a + k * 0.25) * 300, vy: Math.sin(a + k * 0.25) * 300, r: 8, dmg: T.dmg * 0.6, color: '#bef264', life: 2.4 })
-          } else this.orbs.push({ x: e.x + Math.cos(a) * T.r, y: e.y + Math.sin(a) * T.r, vx: Math.cos(a) * 320, vy: Math.sin(a) * 320, r: 7, dmg: T.dmg, color: T.frost ? '#bae6fd' : T.prism ? '#f0abfc' : '#a3e635', frost: T.frost, split: T.prism, life: 2.5 })
+          this.orbs.push({ x: e.x + Math.cos(a) * T.r, y: e.y + Math.sin(a) * T.r, vx: Math.cos(a) * 320, vy: Math.sin(a) * 320, r: 7, dmg: T.dmg, color: '#a3e635', life: 2.5 })
         }
       }
       if (d < 1600 && (d > T.r + BODY_R - 4 || T.ranged)) {
         // rodea rocas y paredes en vez de quedarse empujándolas; en las cuevas sigue el túnel
-        const moved = navStep(e, e.a + dir, T.v * (e.under ? 1.7 : 1) * (e.slow > 0 ? 0.45 : 1) * dt, sp, T.r, dt, flow && dir === 0 ? flow : null)
+        const moved = navStep(e, e.a + dir, T.v * dt, sp, T.r, dt, flow && dir === 0 ? flow : null)
         if (!moved && T.ranged) e.side = -e.side
       }
-      if (!T.bomb && !e.under && d < T.r + BODY_R + 2 && e.cd <= 0) {
+      if (!T.bomb && d < T.r + BODY_R + 2 && e.cd <= 0) {
         e.cd = T.hitCd
         this.hurt(T.dmg, tgt)
         if (!this.ghost && !tgt?.p) sfx('bite', e.type)
@@ -1794,30 +1634,17 @@ export class Engine {
       })
       b.cd = (b.cd || 0) - dt
       for (const q of players) if (Math.hypot(b.x - q.x, b.y - q.y) < BOSSES[b.i].r + BODY_R && b.cd <= 0) { b.cd = 1; this.hurt(BOSSES[b.i].contact ?? CONTACT_DMG, q) }
-      // en las lunas con tema, además, su ataque propio (más a menudo cuando está furioso)
-      const th = themeOf(s.moon)
-      if (th && !(b.shield > 0)) {
-        b.thT = (b.thT ?? 4) - dt * (b.hp < b.max / 2 ? 1.4 : 1)
-        if (b.thT <= 0) { b.thT = 5; this.themeAttack(th.id, b.x, b.y, tg.x, tg.y, { k: BOSS_DMG }) }
-      }
     }
     if (this.final) this.updateFinalFight(dt)
-    else if (s.scene === 'moon') this.biome(dt, players)
     // disparos enemigos (jefes en la cueva; escupidores en la Luna y en la cueva)
     for (const o of this.orbs) {
       ;[o.x, o.y] = sp.fix(o.x + o.vx * dt, o.y + o.vy * dt)
       o.life -= dt
-      if (o.split && (o.age = (o.age || 0) + dt) > 0.6) { // cristal: se parte en tres
-        o.life = 0
-        const a0 = Math.atan2(o.vy, o.vx), v = Math.hypot(o.vx, o.vy)
-        for (const k of [-0.45, 0, 0.45]) this.orbs.push({ x: o.x, y: o.y, vx: Math.cos(a0 + k) * v, vy: Math.sin(a0 + k) * v, r: o.r * 0.75, dmg: o.dmg * 0.6, color: o.color, life: 1.6, fin: o.fin })
-        continue
-      }
       const blocked = o.fin ? false : s.scene === 'cave' ? !caveWalk(this.cave, o.x, o.y, 0) : hitsBoulder(o.x, o.y, 2) // las del jefe final atraviesan las rocas
       if (blocked) o.life = 0
       else {
         const pl = players.find((q) => Math.hypot(...sp.d(o.x, o.y, q.x, q.y)) < o.r + BODY_R - 2)
-        if (pl) { o.life = 0; this.hurt(o.dmg, pl); if (o.frost) this.chill(pl) }
+        if (pl) { o.life = 0; this.hurt(o.dmg, pl) }
       }
     }
     this.orbs = this.orbs.filter((o) => o.life > 0)
@@ -1841,26 +1668,10 @@ export class Engine {
     this.rings = this.rings.filter((w) => w.r < w.max)
     for (const m of this.marks) {
       m.t -= dt
-      if (m.t <= 0) for (const q of players) if (Math.hypot(...sp.d(m.x, m.y, q.x, q.y)) < m.r + BODY_R * 0.5 && !(m.kind === 'shard' && this.immune(q, 'shardproof'))) this.hurt(m.dmg, q)
-      if (m.t <= 0 && m.pool) this.addHazard(m.x, m.y, m.r, 4, 16, 'fire')
-      if (m.t <= 0 && m.boom) this.blasts.push({ x: m.x, y: m.y, r: m.r * 1.2, t: 0, cave: s.scene === 'cave', color: m.color })
+      if (m.t <= 0) for (const q of players) if (Math.hypot(...sp.d(m.x, m.y, q.x, q.y)) < m.r + BODY_R * 0.5) this.hurt(m.dmg, q)
       if (m.t <= 0 && m.fin) { this.blasts.push({ x: m.x, y: m.y, r: m.r * 1.3, t: 0, cave: false, color: m.color }); if (this.final) this.final.kick = Math.max(this.final.kick, m.meteor ? 7 : 4) }
     }
     this.marks = this.marks.filter((m) => m.t > 0)
-    // charcos de lava y nubes de gas: hacen daño cada medio segundo a quien esté dentro
-    for (const h of this.hazards) {
-      h.life -= dt
-      if (h.vx || h.vy) [h.x, h.y] = sp.fix(h.x + h.vx * dt, h.y + h.vy * dt)
-      h.tick = (h.tick ?? 0) - dt
-      if (h.tick > 0) continue
-      h.tick = 0.5
-      for (const q of players) {
-        if (Math.hypot(...sp.d(h.x, h.y, q.x, q.y)) > h.r + BODY_R * 0.4) continue
-        if (this.immune(q, h.kind === 'fire' ? 'fireproof' : 'gasproof')) continue
-        this.hurt(h.dps * 0.5, q)
-      }
-    }
-    this.hazards = this.hazards.filter((h) => h.life > 0)
     // vida: se recupera sola si llevas un rato sin recibir daño
     if (!ghost) {
       this.regenWait -= dt
@@ -1909,22 +1720,23 @@ export class Engine {
       this.aimA = target ?? this.pl.a
       if (wantFire && this.fireCd <= 0) {
         this.fireCd = 1 / gun.rate
-        this.bullets.push(...shotsOf(gun, sp.px, sp.py, this.aimA, fx.crit(s)))
-        if (gun.shots && (gun.kind !== 'flame' || Math.random() < 0.3)) sfx('shoot', armOf(s))
+        for (let i = 0; i < gun.shots; i++) {
+          const a = this.aimA + (gun.shots > 1 ? (i / (gun.shots - 1) - 0.5) * gun.spread * 2 : 0)
+          this.bullets.push({ x: sp.px + Math.cos(a) * 20, y: sp.py + Math.sin(a) * 20, a, life: 1.1, dmg: gun.dmg, pierce: gun.pierce, hits: new Set(), color: gun.color, speed: gun.speed, crit: fx.crit(s) })
+        }
+        if (gun.shots) sfx('shoot', s.lv.gun)
       }
     } else if (wantFire && this.fireCd <= 0) {
       this.fireCd = 2
       this.notices.push('No tienes arma: cómprala en la Armería de la base')
     }
     for (const b of this.bullets) {
-      if (b.homing) this.steer(b, dt, sp)
-      if (b.boomerang && !b.back && b.life < b.life0 * 0.5) { b.back = true; b.a += Math.PI; b.hits = new Set() } // vuelve y vuelve a golpear
       ;[b.x, b.y] = sp.fix(b.x + Math.cos(b.a) * b.speed * dt, b.y + Math.sin(b.a) * b.speed * dt)
       b.life -= dt
       if (s.scene === 'cave' && !caveWalk(this.cave, b.x, b.y, 0)) { b.life = 0; continue }
       if (s.scene === 'moon' && hitsBoulder(b.x, b.y, 2)) { b.life = 0; continue }
       for (const e of this.enemies) {
-        if (e.hp <= 0 || e.under || b.hits.has(e)) continue
+        if (e.hp <= 0 || b.hits.has(e)) continue
         const [dx, dy] = sp.d(b.x, b.y, e.x, e.y)
         if (Math.hypot(dx, dy) < ENEMIES[e.type].r + 4) {
           const crit = Math.random() < (b.crit ?? CRIT_CHANCE)
@@ -1933,7 +1745,6 @@ export class Engine {
           this.dmgFloat(e.x, e.y - ENEMIES[e.type].r, dmg, crit)
           e.hit = 0.15
           b.hits.add(e)
-          this.bulletFx(b, e, dmg, sp)
           if (e.hp <= 0.001) this.killEnemy(e, b.owner ?? s)
           if (!b.pierce) { b.life = 0; break }
         }
@@ -1960,7 +1771,7 @@ export class Engine {
     if (s.scene !== 'moon' || this.final) return
     this.crystalTimer -= dt
     if (this.crystalTimer <= 0) {
-      this.crystalTimer = (5 + Math.random() * 5) * (themeOf(s.moon)?.id === 'crystal' ? 0.5 : 1)
+      this.crystalTimer = 5 + Math.random() * 5
       if (this.crystals.length < 6) {
         const a = Math.random() * Math.PI * 2, d = 350 + Math.random() * 600
         const at = players[Math.floor(Math.random() * players.length)]
@@ -1974,12 +1785,12 @@ export class Engine {
       for (const q of players) {
         const dx = wrapD(q.x - c.x, WORLD_W), dy = wrapD(q.y - c.y, WORLD_H), d = Math.hypot(dx, dy)
         if (d < 28) { pl = q; break }
-        const mg = vehicleExtras(rideOf(q.p ?? s)).magnet
+        const mg = vehicleExtras((q.p ?? s).lv.veh || 0).magnet
         if (mg && d < 28 + mg && d < best) { best = d; c.x = mod(c.x + (dx / d) * Math.min(d, 420 * dt), WORLD_W); c.y = mod(c.y + (dy / d) * Math.min(d, 420 * dt), WORLD_H) }
       }
       if (pl) {
         const p = pl.p ?? s // lo cobra quien lo coge
-        const coins = Math.max(10, Math.round(this.lootKg(p) * this.price(p) * 0.25 * fx.geo(p) * (themeOf(s.moon)?.id === 'crystal' ? 1.5 : 1)))
+        const coins = Math.max(10, Math.round(this.lootKg(p) * this.price(p) * 0.25 * fx.geo(p)))
         p.coins += coins
         c.taken = true
         this.stat('crystals', 1, p)
@@ -2010,7 +1821,6 @@ export class Engine {
 
   clearFight() {
     this.enemies = []
-    this.hazards = []
     this.bullets = []
     this.orbs = []
     this.rings = []
@@ -2051,7 +1861,7 @@ export class Engine {
   newCave(i) {
     const cave = i === 'station' ? makeStation() : generateCave(CAVES[i].seed)
     if (i === 'station' && this.s.stationOn) cave.spawns = [] // reactivada: los robots se apagaron
-    return { id: i, cave, caveSpawned: new Set(), enemies: [], bullets: [], orbs: [], rings: [], marks: [], hazards: [], boss: null, bossDeath: null, dropAt: null, blasts: [], floats: [] }
+    return { id: i, cave, caveSpawned: new Set(), enemies: [], bullets: [], orbs: [], rings: [], marks: [], boss: null, bossDeath: null, dropAt: null, blasts: [], floats: [] }
   }
 
   // Al entrar: si hay invitados dentro (online), te metes en la suya, con sus enemigos y su jefe
@@ -2096,7 +1906,7 @@ export class Engine {
     const s = this.s
     if (!this.cave || this.cave.kind || !this.dropAt) return null
     const B = BOSSES[CAVES[s.cave].boss]
-    return { id: partId(B.part, s.moon), x: this.dropAt.x, y: this.dropAt.y }
+    return { id: B.part, x: this.dropAt.x, y: this.dropAt.y }
   }
 
   // Dentro de la cueva vas a pie (con cuidado, solo con el arma) y las paredes bloquean.
@@ -2133,7 +1943,8 @@ export class Engine {
     if (drop && !this.bossDeath && !s.parts.includes(drop.id) && Math.hypot(s.cx - drop.x, s.cy - drop.y) < 40) {
       s.parts.push(drop.id)
       this.dropAt = null
-      this.notices.push(`¡Pieza recogida: ${partName(drop.id)}! (${partsOf(s, s.moon)}/${PARTS.length} de esta luna)`)
+      const pt = PARTS.find((q) => q.id === drop.id)
+      this.notices.push(`¡Pieza recogida: ${pt.name}! (${s.parts.length}/${PARTS.length})`)
       this.partLeft(drop.id, 'El anfitrión')
     }
     if (cv.kind) {
@@ -2177,15 +1988,15 @@ export class Engine {
 
   // Tras recoger una pieza: si a alguien de la cueva aún le falta, el jefe volverá a salir para él
   partLeft(id, who) {
-    const pt = { name: partName(id) }
+    const pt = PARTS.find((q) => q.id === id)
     const left = this.cavePlayers().filter((pl) => !((pl.p ?? this.s).parts || []).includes(id)).length
     this.caveNotice(left ? `${who} se lleva la pieza ${pt.name}. Aún le falta a ${left === 1 ? 'un jugador' : left + ' jugadores'}: ¡el jefe volverá a salir!` : `${who} se lleva la pieza ${pt.name}`, true)
   }
 
   // ¿Alguien de los que están en esta cueva aún no tiene la pieza de su jefe? (entonces el jefe sale)
   partWanted() {
-    const B = BOSSES[CAVES[this.s.cave].boss], id = partId(B.part, this.s.moon)
-    return this.cavePlayers().some((pl) => !((pl.p ?? this.s).parts || []).includes(id))
+    const B = BOSSES[CAVES[this.s.cave].boss]
+    return this.cavePlayers().some((pl) => !((pl.p ?? this.s).parts || []).includes(B.part))
   }
 
   // Alguien entra en la arena del jefe (x, y): se despierta
@@ -2200,7 +2011,7 @@ export class Engine {
     const k = (BOSSES[bi].hard ? 1 : 1.5 * moonK(s.moon)) * partyHp(this.party())
     this.boss.hp = this.boss.max = Math.round(this.boss.hp * k)
     this.enemies = []
-    this.caveNotice(`¡JEFE: ${bossNameOf(BOSSES[bi], bi, s.moon)}!`)
+    this.caveNotice(`¡JEFE: ${BOSSES[bi].name}!`)
     if (!(s.seenBoss ||= []).includes(bi)) s.seenBoss.push(bi) // para el diario
   }
 
@@ -2214,7 +2025,8 @@ export class Engine {
       if (drop && !this.bossDeath && !mp.includes(drop.id) && Math.hypot(m.x - drop.x, m.y - drop.y) < 40) {
         mp.push(drop.id)
         this.dropAt = null
-        this.tell(m.p, `¡Pieza recogida: ${partName(drop.id)}! (${partsOf(m.p, s.moon)}/${PARTS.length} de esta luna)`)
+        const pt = PARTS.find((q) => q.id === drop.id)
+        this.tell(m.p, `¡Pieza recogida: ${pt.name}! (${mp.length}/${PARTS.length})`)
         this.partLeft(drop.id, `El jugador ${m.id}`)
       }
       if (!cv.kind) this.bossCheck(m.x, m.y)
@@ -2357,9 +2169,6 @@ export class Engine {
     const party = this.party()
     this.clearFight()
     this.final = makeFinal(finalHp(s.moon, party))
-    this.final.name = finalNameOf(s.moon)
-    this.final.filter = themeOf(s.moon)?.filter ?? null
-    this.final.theme = themeOf(s.moon)?.id ?? null
     // más deprisa en cada luna (hasta +45 %) y un 12 % más por cada jugador de más
     this.final.pace = Math.min(1.45, 1 + 0.06 * s.moon) * (1 + 0.12 * (party - 1))
     this.final.party = party
@@ -2403,15 +2212,6 @@ export class Engine {
       blast: (x, y, r, color) => { const [wx, wy] = toW(x, y); this.blasts.push({ x: wx, y: wy, r, t: 0, cave: false, color }) },
       slow: (t) => { this.slow = Math.max(this.slow, t) },
     })
-    // el de las lunas con tema, además, hace su ataque propio cada pocos segundos (más a menudo en cada fase)
-    if (F.state === 'fight' && F.theme) {
-      F.thT = (F.thT ?? 5) - dt * (1 + F.phase * 0.35)
-      if (F.thT <= 0) {
-        F.thT = 6
-        const [bx, by] = this.toWorld(F.x, F.y), q = list[Math.floor(Math.random() * list.length)]
-        this.themeAttack(F.theme, bx, by, q.x, q.y, { k: 1.25, fin: true })
-      }
-    }
     if (F.state === 'done') this.winFinal()
   }
 
@@ -2946,8 +2746,6 @@ export class Engine {
     if ((s.scene === 'moon' || s.scene === 'cave') && live) this.updateCombat(dt)
     if (s.scene === 'cave' && this.cave && live) this.caveMateChecks()
     this.updateMatesHp(dt)
-    if (this.frost > 0) this.frost -= dt
-    for (const m of this.mates) if (m.frost > 0) m.frost -= dt
     this.updateEvents(dt)
     const every = stats.autoEvery(s.lv.auto)
     if (every > 0) {
@@ -3168,7 +2966,6 @@ export class Engine {
       const t0 = this.chestAnim.get(key)
       drawChest(g, c.x, c.y, t, open, open && t0 != null ? Math.min(1, (t - t0) / CHEST_OPEN) : null, !open && this.chestNear === k)
     })
-    for (const h of this.hazards) drawHazard(g, h.x, h.y, h, t)
     for (const m of this.marks) {
       const k = 1 - m.t / m.total
       g.strokeStyle = m.color; g.lineWidth = 3
@@ -3177,8 +2974,7 @@ export class Engine {
       g.beginPath(); g.arc(m.x, m.y, m.r * k, 0, Math.PI * 2); g.fill()
     }
     for (const e of this.enemies) drawEnemy(g, e, e.x, e.y, t)
-    const th = themeOf(s.moon), bg = th ? tintCtx(g, th.filter) : g // los jefes, con el color de su luna
-    if (this.boss) drawBoss(bg, this.boss, this.boss.x, this.boss.y, t, (x, y) => [x, y])
+    if (this.boss) drawBoss(g, this.boss, this.boss.x, this.boss.y, t, (x, y) => [x, y])
     const dying = this.bossDeath
     if (dying && dying.t < BOSS_DEATH) {
       const b = dying.b, k = dying.t / BOSS_DEATH
@@ -3189,7 +2985,7 @@ export class Engine {
       b.shield = 0
       g.save()
       g.translate(b.x, b.y); g.scale(1 + k * 0.3, 1 + k * 0.3); g.translate(-b.x, -b.y)
-      drawBoss(bg, b, b.x + jx, b.y + jy, t, (x, y) => [x + jx, y + jy])
+      drawBoss(g, b, b.x + jx, b.y + jy, t, (x, y) => [x + jx, y + jy])
       g.restore()
       // brillo que crece hasta el estallido
       const R = BOSSES[b.i].r * (1.2 + k)
@@ -3275,7 +3071,7 @@ export class Engine {
     }
     g.globalAlpha = 1
     for (const o of this.orbs) drawOrb(g, o.x, o.y, o.r, o.color)
-    for (const b of this.bullets) drawBullet(g, b.x, b.y, b.a, b.color, 1, b.kind, b.life)
+    for (const b of this.bullets) drawBullet(g, b.x, b.y, b.a, b.color)
     g.restore()
     // barra de vida del jefe
     if (this.boss) {
@@ -3283,8 +3079,7 @@ export class Engine {
       const w = Math.min(560, this.W - 80), x = this.W / 2 - w / 2, y = 96
       g.fillStyle = 'rgba(15,23,42,0.9)'; g.beginPath(); g.roundRect(x - 6, y - 26, w + 12, 50, 12); g.fill()
       g.font = '700 16px Fredoka, system-ui'; g.textAlign = 'center'; g.fillStyle = '#fff'
-      const bn = bossNameOf(B, this.boss.i, this.s.moon)
-      g.fillText(B.hard ? bn + (this.boss.shield > 0 ? ' · ESCUDO' : PHASE_NAMES[phaseOf(this.boss)]) + '  ' + Math.ceil(this.boss.hp) + ' / ' + this.boss.max : bn + (this.boss.hp < this.boss.max / 2 ? ' · ¡FURIOSO!' : ''), this.W / 2, y - 6)
+      g.fillText(B.hard ? B.name + (this.boss.shield > 0 ? ' · ESCUDO' : PHASE_NAMES[phaseOf(this.boss)]) + '  ' + Math.ceil(this.boss.hp) + ' / ' + this.boss.max : B.name + (this.boss.hp < this.boss.max / 2 ? ' · ¡FURIOSO!' : ''), this.W / 2, y - 6)
       g.fillStyle = '#334155'; g.beginPath(); g.roundRect(x, y + 2, w, 12, 6); g.fill()
       g.fillStyle = B.color; g.beginPath(); g.roundRect(x, y + 2, w * Math.max(0, this.boss.hp / this.boss.max), 12, 6); g.fill()
     }
@@ -3530,14 +3325,14 @@ export class Engine {
     }
     // en la estación vas a pie y solo llevas el arma, con las dos manos
     if (inCave && !onVehicle) {
-      const gun = weapon(armOf(this.s))
+      const gun = weapon(this.s.lv.gun)
       const gx = cx + Math.cos(p.a) * 17, gy = cy + Math.sin(p.a) * 17
       drawPlayer(g, cx, cy, p.a, p.walk, false, gun.dmg > 0 ? { x: gx, y: gy } : null, this.s.bucket / this.capacity(), p.moving, t, look)
       if (gun.dmg > 0) drawWeapon(g, gun.id, gx, gy, this.final ? this.aimA : p.a, 1)
       return
     }
     if (onVehicle) drawVehicle(g, veh.id, cx, cy, p.a, t, !inCave) // en la cueva no se barre: sin cepillo
-    if (onVehicle && !inCave) this.drawExtras(g, rideOf(this.s), this.s.px, this.s.py, p.a, t)
+    if (onVehicle && !inCave) this.drawExtras(g, this.s.lv.veh || 0, this.s.px, this.s.py, p.a, t)
     let tx, ty
     if (onVehicle && this.tip && !inCave) [tx, ty] = this.toScreen(this.tip.x, this.tip.y)
     else {
@@ -3550,7 +3345,7 @@ export class Engine {
     const k = (BODY_R + 5) / Math.max(1, Math.hypot(tx - cx, ty - cy))
     drawPlayer(g, cx, cy, p.a, p.walk, !!veh.w && onVehicle, { x: cx + (tx - cx) * k, y: cy + (ty - cy) * k }, this.s.bucket / this.capacity(), p.moving, t, look)
     // arma en la otra mano, apuntando
-    const gun = weapon(armOf(this.s))
+    const gun = weapon(this.s.lv.gun)
     if (gun.dmg > 0) {
       const side = p.a - Math.PI / 2
       drawWeapon(g, gun.id, cx + Math.cos(side) * 12, cy + Math.sin(side) * 12, this.s.scene === 'moon' ? this.aimA : p.a, 1)
@@ -3846,10 +3641,11 @@ export class Engine {
       const [sx, sy] = this.toScreen(c.x, c.y)
       if (this.onScreen(sx, sy)) drawCrystal(g, sx, sy, t)
     }
-    // charcos de lava y nubes de gas; zonas marcadas (erupciones, cristales, jefe final) y sus avisos
-    for (const h of this.hazards) { const [sx, sy] = this.toScreen(h.x, h.y); if (this.onScreen(sx, sy, h.r)) drawHazard(g, sx, sy, h, t) }
-    for (const m of this.marks) { const [sx, sy] = this.toScreen(m.x, m.y); if (this.onScreen(sx, sy)) drawMark(g, sx, sy, m, t) }
-    if (F) drawFinalWarnings(g, F, fS)
+    // zonas marcadas y avisos del jefe final (en el suelo)
+    if (F) {
+      for (const m of this.marks) { const [sx, sy] = this.toScreen(m.x, m.y); if (this.onScreen(sx, sy)) drawMark(g, sx, sy, m, t) }
+      drawFinalWarnings(g, F, fS)
+    }
     // barrendero, vehículo, herramienta y arma (contra el jefe final, a pie y solo con el arma)
     if (F) this.drawHero(g, t, false, true)
     else this.drawHero(g, t, true)
@@ -3869,7 +3665,7 @@ export class Engine {
     if (F) drawFinalBoss(g, F, fS, t)
     for (const b of this.bullets) {
       const [sx, sy] = this.toScreen(b.x, b.y)
-      drawBullet(g, sx, sy, b.a, b.color, 1, b.kind, b.life)
+      drawBullet(g, sx, sy, b.a, b.color)
     }
     for (const o of this.orbs) {
       const [sx, sy] = this.toScreen(o.x, o.y)

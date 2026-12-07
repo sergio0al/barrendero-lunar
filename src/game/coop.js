@@ -8,8 +8,6 @@ import { pushOut } from './boulders'
 import { fx, gunOf } from './skills'
 import { BODY_R } from './player'
 import { hasSkill } from './visitors'
-import { rideOf } from './vehicles'
-import { shotsOf } from './aliens'
 
 export const MATE_EDGE = 40 // margen con el borde de la pantalla (compañero local)
 
@@ -152,7 +150,7 @@ function sweepMate(eng, m) {
   m.brush = brush
   // naves de luna del invitado: cepillos de más y drones
   if (m.remote && m.p) {
-    const ex = eng.extraBrushes(rideOf(p), m.x, m.y, m.a ?? 0)
+    const ex = eng.extraBrushes(p.lv.veh || 0, m.x, m.y, m.a ?? 0)
     ex.forEach((b, k) => { const q = m.extraP?.[k]; if (q && !far(q, b) && (m.moving || b.orbit)) { const got = line(q, b, b.r); if (got > 0) p.total += got } })
     m.extraP = ex
   }
@@ -193,7 +191,10 @@ export function fireMate(eng, m, dt, want) {
   m.fireCd -= dt
   if (gun.dmg <= 0 || (!m.remote && eng.paused) || !want || m.fireCd > 0) return // el invitado tiene su propia pausa
   m.fireCd = 1 / gun.rate
-  eng.bullets.push(...shotsOf(gun, m.x, m.y, m.aimA, fx.crit(p), p))
+  for (let i = 0; i < gun.shots; i++) {
+    const a = m.aimA + (gun.shots > 1 ? (i / (gun.shots - 1) - 0.5) * gun.spread * 2 : 0)
+    eng.bullets.push({ x: m.x + Math.cos(a) * 20, y: m.y + Math.sin(a) * 20, a, life: 1.1, dmg: gun.dmg, pierce: gun.pierce, hits: new Set(), color: gun.color, speed: gun.speed, owner: p, crit: fx.crit(p) })
+  }
 }
 
 // Jugadores en la superficie (a por quién van los enemigos): el 1 y los compañeros visibles

@@ -1,8 +1,7 @@
 // Partidas guardadas: 3 ranuras en localStorage (estado + polvo del mapa de cada una).
 import { moon } from './game/moons'
 import { zonesOf } from './game/map'
-import { PARTS, partsOf } from './game/parts'
-import { SECRET, SUPER, ownsVeh } from './game/vehicles'
+import { PARTS } from './game/parts'
 
 export const SLOTS = [1, 2, 3]
 export const saveKeyOf = (slot) => `barrendero_slot${slot}`
@@ -34,9 +33,9 @@ export function slotInfo(slot) {
       moonName: moon(s.moon || 0).name,
       done: (s.done || []).length,
       zones: zonesOf(s.mapSize),
-      parts: partsOf(s, Math.min(4, s.moon || 0)),
+      parts: (s.parts || []).length,
       totalParts: PARTS.length,
-      superShip: ownsVeh(s, Math.min(4, s.moon || 0) ? SECRET[Math.min(4, s.moon || 0)] : SUPER),
+      superShip: !!s.superShip,
       robots: (s.bays || []).filter((b) => b.model >= 0).length,
       savedAt: s.savedAt || null,
       total: s.total || 0,

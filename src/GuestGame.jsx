@@ -258,10 +258,10 @@ export default function GuestGame({ code, slot, onExit }) {
           {panelId === 'refinery' && <Refinery key={machine} snap={snap} machine={machine} onBuy={(k) => send({ t: 'buy', kind: 'refine', id: k })} onClose={close} />}
           {panelId === 'roomIntro' && <RoomIntro key={intro} room={intro} onClose={close} />}
           {panelId === 'tools' && <ToolShop snap={snap} onBuy={(id) => send({ t: 'buy', kind: 'upgrade', id })} onClose={close} />}
-          {panelId === 'weapons' && <Armory snap={snap} onBuy={() => send({ t: 'buy', kind: 'weapon' })} onEquip={(i) => send({ t: 'buy', kind: 'arm', id: i })} onClose={close} />}
-          {panelId === 'vehicles' && <Vehicles snap={snap} onBuy={() => send({ t: 'buy', kind: 'vehicle' })} onRide={(i) => send({ t: 'buy', kind: 'ride', id: i })} onClose={close} />}
+          {panelId === 'weapons' && <Armory snap={snap} onBuy={() => send({ t: 'buy', kind: 'weapon' })} onClose={close} />}
+          {panelId === 'vehicles' && <Vehicles snap={snap} onBuy={() => send({ t: 'buy', kind: 'vehicle' })} onClose={close} />}
           {panelId === 'robots' && <Garage snap={snap} onPay={(i) => send({ t: 'buy', kind: 'bay', id: i })} onClose={close} />}
-          {panelId === 'super' && <SuperShip snap={snap} onBuild={(m) => send({ t: 'buy', kind: 'super', id: m })} onClose={close} />}
+          {panelId === 'super' && <SuperShip snap={snap} onBuild={() => send({ t: 'buy', kind: 'super' })} onClose={close} />}
           {panelId === 'diary' && <Diary state={snap} onClose={close} />}
           {panelId === 'note' && <StationNote snap={snap} note={note} onClose={close} />}
           {panelId === 'newStuff' && <NewStuff moonLv={newMoon ?? snap.moon} onClose={close} />}

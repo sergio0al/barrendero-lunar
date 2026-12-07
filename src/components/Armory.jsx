@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { fmt, moonOk } from '../game/config'
-import { WEAPONS, armOf, drawWeapon } from '../game/aliens'
+import { WEAPONS, drawWeapon } from '../game/aliens'
 import { renderFit } from './fitDraw'
 import { btn, Key, panel } from './Hud'
 import { Close, Coin } from './Icons'
@@ -13,10 +13,9 @@ function WeaponPreview({ id }) {
   return <canvas ref={ref} style={{ width: 110, height: 60 }} />
 }
 
-// Armería: compras la siguiente y te pones la que quieras de las tuyas (las de cada luna tienen su truco)
-export default function Armory({ snap, onBuy, onEquip, onClose }) {
+// Armería: ranura de arma. Siempre llevas la mejor que tengas.
+export default function Armory({ snap, onBuy, onClose }) {
   const owned = snap.lv.gun || 0
-  const arm = armOf(snap)
   return (
     <div className="absolute inset-0 z-20 grid place-items-center bg-slate-950/60 backdrop-blur-sm font-game text-white" onMouseDown={onClose}>
       <div className={`${panel} w-[min(860px,94%)] max-h-[90%] min-h-0 flex flex-col`} onMouseDown={(e) => e.stopPropagation()}>
@@ -46,7 +45,7 @@ export default function Armory({ snap, onBuy, onEquip, onClose }) {
               <div
                 key={w.id}
                 className={`rounded p-3 flex flex-col items-center gap-2 ring-1 ${
-                  i === arm ? 'bg-red-500/10 ring-red-400' : isNext ? 'bg-white/5 ring-emerald-400/60' : 'bg-white/5 ring-white/10'
+                  i === owned ? 'bg-red-500/10 ring-red-400' : isNext ? 'bg-white/5 ring-emerald-400/60' : 'bg-white/5 ring-white/10'
                 } ${i > owned + 1 ? 'opacity-50' : ''}`}
               >
                 <WeaponPreview id={w.id} />
@@ -56,9 +55,8 @@ export default function Armory({ snap, onBuy, onEquip, onClose }) {
                   <span className="rounded-[2px] bg-slate-950/70 px-2 py-0.5">{w.rate} disparos/s</span>
                   {w.pierce && <span className="rounded-[2px] bg-slate-950/70 px-2 py-0.5">atraviesa</span>}
                 </div>
-                {w.perk && <span className="text-center text-[11px] leading-tight text-cyan-200">{w.perk}</span>}
-                {i === arm && <span className="rounded-[2px] bg-red-400 px-2 py-0.5 text-xs font-bold text-slate-900">Equipada</span>}
-                {i <= owned && i !== arm && <button onClick={() => onEquip?.(i)} className={`${btn} px-3 py-1 text-sm bg-sky-600 hover:bg-sky-500 text-white`}>Equipar</button>}
+                {i === owned && <span className="rounded-[2px] bg-red-400 px-2 py-0.5 text-xs font-bold text-slate-900">Equipada</span>}
+                {i < owned && <span className="rounded-[2px] bg-slate-700 px-2 py-0.5 text-xs font-bold">Tuya</span>}
                 {i > owned && gate && <span className="rounded-[2px] bg-indigo-500/30 px-2 py-0.5 text-xs font-bold text-indigo-200">Requiere Luna {w.moon + 1}</span>}
                 {i > owned && !gate && (
                   <button
