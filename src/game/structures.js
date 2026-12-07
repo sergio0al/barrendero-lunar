@@ -1,0 +1,142 @@
+// Estructuras nuevas de la actualización:
+// - Refinería (sala de la base): convierte polvo en monedas ella sola, aunque no estés barriendo
+//   (y a medio ritmo mientras no juegas). Sus niveles van en la ficha de cada jugador (lv.refine).
+// - Balizas de venta: una en el centro de cada zona grande de la Luna (menos la de la base). Con el
+//   nodo «Balizas de venta» del Laboratorio, quedarte encima vende tu bidón ahí mismo (al 80 %).
+import { BIG, SUB, MAP_W, ZW, ZH, START_ZONE, bigZone } from './map'
+import { lvOf } from './skills'
+import { hitsBoulder } from './boulders'
+
+// ---------------------------------------------------------------- refinería
+export const REFINE_MAX_OFFLINE = 8 * 3600 // como mucho se cobran 8 h de ausencia
+export const OFFLINE_RATE = 0.5 // sin jugar, la refinería va a medio ritmo
+// kg de polvo «equivalente» que refina por segundo (se paga al precio del polvo de ese jugador)
+export const refineKg = (l) => (l > 0 ? 0.6 * 1.5 ** (l - 1) : 0)
+export const refineCost = (l) => Math.floor(4000 * 1.75 ** l)
+export const refineLv = (p) => lvOf(p, 'refine')
+
+export function buyRefine(p) {
+  const l = refineLv(p)
+  const c = refineCost(l)
+  if (p.coins < c) return null
+  p.coins -= c
+  p.lv.refine = l + 1
+  return l === 0 ? '¡La Refinería ya trabaja para ti!' : ''
+}
+
+// ---------------------------------------------------------------- balizas
+export const BEACON_R = 46 // radio de la plataforma (px)
+// Centro (en el mundo) de cada baliza: la mini-zona del medio de cada zona grande
+export function beacons() {
+  const out = []
+  for (let z = 0; z < BIG * BIG; z++) {
+    const i = bigZone(z)[Math.floor((SUB * SUB) / 2)]
+    if (i === START_ZONE) continue // la de la base ya tiene la base
+    const cx = (i % MAP_W) * ZW + ZW * 0.5, cy = Math.floor(i / MAP_W) * ZH + ZH * 0.5
+    // en el centro de la mini-zona, o en el primer sitio libre de rocas alrededor
+    let x = cx, y = cy
+    for (let k = 0; k < 40 && hitsBoulder(x, y, BEACON_R + 10); k++) {
+      const a = k * 2.4, r = 30 + k * 12
+      x = cx + Math.cos(a) * r; y = cy + Math.sin(a) * r
+    }
+    out.push({ i, x, y })
+  }
+  return out
+}
+
+const poly = (g, pts) => { g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath() }
+
+// Baliza vista desde arriba: plataforma octogonal con un mástil y una luz que gira.
+// on = el jugador tiene el nodo (si no, apagada) · selling = alguien está vendiendo encima
+export function drawBeacon(g, x, y, t, on, selling) {
+  const R = BEACON_R
+  g.save()
+  g.translate(x, y)
+  const oct = Array.from({ length: 8 }, (_, k) => [Math.cos(Math.PI / 8 + (k * Math.PI) / 4) * R, Math.sin(Math.PI / 8 + (k * Math.PI) / 4) * R])
+  g.fillStyle = 'rgba(0,0,0,0.25)'; poly(g, oct.map(([a, b]) => [a + 5, b + 7])); g.fill()
+  g.fillStyle = '#475569'; poly(g, oct); g.fill()
+  g.strokeStyle = '#0f172a'; g.lineWidth = 3; g.stroke()
+  // franjas de peligro en el borde
+  g.save(); poly(g, oct); g.clip()
+  g.strokeStyle = on ? '#facc15' : '#64748b'; g.lineWidth = 6; g.setLineDash([10, 8])
+  g.beginPath(); g.arc(0, 0, R - 6, 0, Math.PI * 2); g.stroke(); g.setLineDash([])
+  g.restore()
+  g.fillStyle = on ? '#1e293b' : '#334155'; g.beginPath(); g.arc(0, 0, R * 0.55, 0, Math.PI * 2); g.fill()
+  if (on) {
+    const p = 0.5 + 0.5 * Math.sin(t * (selling ? 10 : 3))
+    const glow = g.createRadialGradient(0, 0, 4, 0, 0, R * 1.6)
+    glow.addColorStop(0, `rgba(250,204,21,${0.35 + 0.3 * p})`); glow.addColorStop(1, 'rgba(250,204,21,0)')
+    g.fillStyle = glow; g.beginPath(); g.arc(0, 0, R * 1.6, 0, Math.PI * 2); g.fill()
+    // haz giratorio
+    g.save(); g.rotate(t * 2)
+    g.fillStyle = 'rgba(254,240,138,0.35)'
+    g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, R * 1.3, -0.25, 0.25); g.closePath(); g.fill()
+    g.restore()
+  }
+  // mástil con la moneda
+  g.fillStyle = on ? '#facc15' : '#94a3b8'; g.strokeStyle = '#0f172a'; g.lineWidth = 2
+  g.beginPath(); g.arc(0, 0, 11, 0, Math.PI * 2); g.fill(); g.stroke()
+  g.fillStyle = '#0f172a'; g.font = '700 13px "Chakra Petch", system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'
+  g.fillText('$', 0, 1)
+  g.textBaseline = 'alphabetic'
+  g.restore()
+}
+
+// ---------------------------------------------------------------- punto de extracción
+// Plataforma de salida de cuevas y estación: anillos que laten, flechas que suben y un haz de luz.
+// Se dibuja por encima de la oscuridad para que se vea desde lejos. near = estás encima.
+// lift (0..1) = animación de extracción en marcha: el haz se ensancha y se vuelve blanco
+export function drawExtract(g, x, y, t, near, lift = 0) {
+  g.save()
+  g.translate(x, y)
+  const p = 0.5 + 0.5 * Math.sin(t * 3)
+  const R = 40
+  // halo
+  const glow = g.createRadialGradient(0, 0, 6, 0, 0, R * (2.2 + lift * 2))
+  glow.addColorStop(0, `rgba(52,211,153,${0.35 + p * 0.15 + lift * 0.4})`)
+  glow.addColorStop(1, 'rgba(52,211,153,0)')
+  g.fillStyle = glow; g.beginPath(); g.arc(0, 0, R * (2.2 + lift * 2), 0, Math.PI * 2); g.fill()
+  // plataforma
+  g.fillStyle = 'rgba(2,6,23,0.75)'; g.beginPath(); g.arc(0, 0, R, 0, Math.PI * 2); g.fill()
+  g.strokeStyle = '#34d399'; g.lineWidth = 3
+  g.beginPath(); g.arc(0, 0, R, 0, Math.PI * 2); g.stroke()
+  g.setLineDash([8, 7]); g.lineDashOffset = -t * 30
+  g.beginPath(); g.arc(0, 0, R - 8, 0, Math.PI * 2); g.stroke()
+  g.setLineDash([])
+  // anillos que se expanden
+  for (let k = 0; k < 2; k++) {
+    const f = (t * 0.8 + k / 2) % 1
+    g.strokeStyle = `rgba(110,231,183,${(1 - f) * 0.7})`; g.lineWidth = 2
+    g.beginPath(); g.arc(0, 0, R * (0.4 + f * 1.3), 0, Math.PI * 2); g.stroke()
+  }
+  // flechas que suben (salida)
+  g.fillStyle = `rgba(167,243,208,${near ? 0.95 : 0.7})`
+  for (let k = 0; k < 3; k++) {
+    const yy = 14 - ((t * 26 + k * 12) % 36)
+    g.globalAlpha = Math.min(1, (yy + 22) / 14) * Math.min(1, (14 - yy) / 8 + 0.2)
+    g.beginPath(); g.moveTo(0, yy - 9); g.lineTo(9, yy); g.lineTo(4, yy); g.lineTo(4, yy + 5); g.lineTo(-4, yy + 5); g.lineTo(-4, yy); g.lineTo(-9, yy); g.closePath(); g.fill()
+  }
+  g.globalAlpha = 1
+  // haz de luz hacia arriba
+  const bw = 16 + lift * 40 + (near ? 6 : 0)
+  const beam = g.createLinearGradient(0, 0, 0, -220 - lift * 400)
+  beam.addColorStop(0, lift > 0 ? `rgba(240,253,250,${0.5 + lift * 0.5})` : `rgba(110,231,183,${0.28 + p * 0.12})`)
+  beam.addColorStop(1, 'rgba(110,231,183,0)')
+  g.fillStyle = beam
+  g.beginPath(); g.moveTo(-bw, 0); g.lineTo(bw, 0); g.lineTo(bw * 0.6, -220 - lift * 400); g.lineTo(-bw * 0.6, -220 - lift * 400); g.closePath(); g.fill()
+  // chispas que suben con la extracción
+  if (lift > 0) {
+    g.fillStyle = '#ecfdf5'
+    for (let k = 0; k < 14; k++) {
+      const f = (t * 1.6 + k * 0.071) % 1
+      g.globalAlpha = 1 - f
+      g.fillRect(Math.sin(k * 7.3) * bw * 0.8, -f * 200 * (0.5 + lift), 2.5, 2.5)
+    }
+    g.globalAlpha = 1
+  }
+  // cartel
+  g.font = '700 11px "Chakra Petch", system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'
+  g.fillStyle = '#022c22'; g.fillRect(-36, R + 6, 72, 16)
+  g.fillStyle = '#6ee7b7'; g.fillText('SALIDA', 0, R + 14.5)
+  g.restore()
+}

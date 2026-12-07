@@ -7,8 +7,8 @@ import { SUITS } from './suits'
 
 // Estamina: correr con Shift gasta; si llega a 0 vas cansado (más lento) hasta recuperar TIRED_UNTIL
 export const MAX_STAMINA = 100
-export const SPRINT_MUL = 1.6 // velocidad al correr
-export const STAMINA_DRAIN = 30 // por segundo corriendo (unos 3,3 s de carrera)
+export const SPRINT_MUL = 1.3 // velocidad al correr (sutil: se nota pero no salta)
+export const STAMINA_DRAIN = 22 // por segundo corriendo (unos 4,5 s de carrera)
 export const STAMINA_REGEN = 25 // por segundo descansando (andando se recupera al 60 %)
 export const STAMINA_WAIT = 0.8 // s sin correr antes de empezar a recuperarla
 export const TIRED_UNTIL = 35 // cansado hasta tener esta estamina

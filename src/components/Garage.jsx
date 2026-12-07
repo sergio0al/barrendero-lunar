@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { fmt } from '../game/config'
+import { fmt, moonOk } from '../game/config'
 import { BAYS, ROBOTS, drawRobot, meters, robotCost, speed } from '../game/robots'
 import { renderFit } from './fitDraw'
 import { btn, Key, panel } from './Hud'
@@ -91,7 +91,12 @@ function Bay({ i, snap, onPay }) {
         </div>
       </div>
 
-      {!maxed && (
+      {!maxed && !moonOk(ROBOTS[next], snap.moon) && (
+        <div className="rounded bg-indigo-500/20 px-4 py-3 text-center text-sm font-bold text-indigo-200">
+          Este robot se fabrica con materiales de la Luna {ROBOTS[next].moon + 1}: completa antes las anteriores.
+        </div>
+      )}
+      {!maxed && moonOk(ROBOTS[next], snap.moon) && (
         <>
           <div className="relative h-8 rounded-[2px] bg-slate-950/70 overflow-hidden">
             <div className="h-full bg-emerald-500/70 transition-[width]" style={{ width: `${(bay.paid / price) * 100}%` }} />

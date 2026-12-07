@@ -12,6 +12,7 @@ const kills = (s, id) => s.stats?.['kill_' + id] ?? 0
 const mined = (s, id) => s.stats?.['mineral_' + id] ?? 0
 
 const CREATURE_TEXT = {
+  ravager: 'Aparece a partir de la segunda luna. Se agacha un momento y carga en línea recta a toda velocidad: cuando lo veas encogerse, apártate de su camino.',
   runner: 'Pequeño y rapidísimo. Suele ir en grupo y se lanza a por ti. Un disparo basta.',
   brute: 'Lento, pero pega muy fuerte. Mantén la distancia y no dejes de disparar.',
   titan: 'Guarda los cofres al fondo de los ramales de las cuevas. Aguanta muchísimo.',

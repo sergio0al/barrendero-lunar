@@ -366,6 +366,17 @@ const tools = {
     }
     g.restore()
   },
+
+  // herramientas de las lunas siguientes: la cósmica con otros colores
+  nebula(g, r, t = 0) { tinted(g, 'hue-rotate(120deg) saturate(1.3)', () => tools.cosmic(g, r, t)) },
+  galactic(g, r, t = 0) { tinted(g, 'hue-rotate(210deg) saturate(1.6) brightness(1.15)', () => tools.cosmic(g, r, t)) },
+}
+
+function tinted(g, filter, fn) {
+  g.save()
+  g.filter = filter
+  fn()
+  g.restore()
 }
 
 // Dibuja la herramienta `id` centrada en (x, y). `full` la tiñe de rojo.

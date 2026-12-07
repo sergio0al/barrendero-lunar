@@ -9,6 +9,9 @@ export const WEAPONS = [
   { id: 'triple', name: 'Blaster triple', dmg: 1.5, rate: 1.3, shots: 3, spread: 0.2, speed: 800, cost: 25000, color: '#a3e635' },
   { id: 'ray', name: 'Cañón de rayos', dmg: 3, rate: 1.6, shots: 1, spread: 0, speed: 1050, cost: 300000, pierce: true, color: '#e879f9' },
   { id: 'nova', name: 'Lanzador nova', dmg: 4, rate: 1.8, shots: 3, spread: 0.3, speed: 950, cost: 4000000, pierce: true, color: '#facc15' },
+  // de las lunas siguientes (moon = luna desde la que se venden): los enemigos allí aguantan más
+  { id: 'storm', name: 'Tormenta iónica', dmg: 7, rate: 2.2, shots: 3, spread: 0.25, speed: 1100, cost: 6e7, pierce: true, color: '#22d3ee', moon: 1 },
+  { id: 'quasar', name: 'Cañón cuásar', dmg: 12, rate: 2.5, shots: 5, spread: 0.35, speed: 1200, cost: 9e8, pierce: true, color: '#f472b6', moon: 2 },
 ]
 export const weapon = (l) => WEAPONS[Math.min(l || 0, WEAPONS.length - 1)]
 
@@ -24,16 +27,23 @@ export const ENEMIES = {
   spitter: { name: 'Escupidor', hp: 2, dmg: 10, hitCd: 0.8, v: 120, r: 13, coins: 16, ranged: true },
   // corre hacia ti y explota: dispárale antes de que llegue
   bomber: { name: 'Chispa', hp: 1, dmg: 0, hitCd: 9, v: 270, r: 11, coins: 12, bomb: true },
+  // desde la segunda luna: se para, carga y embiste en línea recta
+  ravager: { name: 'Devastador', hp: 7, dmg: 30, hitCd: 0.8, v: 120, r: 20, coins: 55, charger: true },
   // robots averiados de la estación abandonada
   scrapbot: { name: 'Robot averiado', hp: 2, dmg: 18, hitCd: 0.7, v: 150, r: 13, coins: 14 },
   loader: { name: 'Robot de carga', hp: 9, dmg: 36, hitCd: 1.1, v: 62, r: 24, coins: 70 },
   sentry: { name: 'Centinela', hp: 4, dmg: 12, hitCd: 0.9, v: 55, r: 16, coins: 30, ranged: true },
 }
 
-// Crea un enemigo del tipo dado (más vida en lunas avanzadas)
-export function makeEnemy(type, x, y, moonLv = 0) {
+// Dificultad según cuántos jugadores hay en la partida: con 2 los enemigos aguantan ×1,5, con 3 ×2…
+// y pegan un 20 % más por cada jugador de más
+export const partyHp = (n = 1) => 1 + 0.5 * Math.max(0, n - 1)
+export const partyDmg = (n = 1) => 1 + 0.2 * Math.max(0, n - 1)
+
+// Crea un enemigo del tipo dado (más vida en lunas avanzadas y con más jugadores)
+export function makeEnemy(type, x, y, moonLv = 0, party = 1) {
   const T = ENEMIES[type]
-  const hp = T.hp * (1 + moonLv * 0.5)
+  const hp = T.hp * (1 + moonLv * 0.5) * partyHp(party)
   return { type, x, y, a: 0, hp, max: hp, hit: 0, cd: T.ranged ? 1.5 : 0, t: Math.random() * 10 }
 }
 
@@ -61,13 +71,15 @@ export function drawWeapon(g, id, x, y, a, k = 1) {
   g.translate(x, y)
   g.rotate(a)
   g.scale(k, k)
-  const len = { pistol: 14, rifle: 22, triple: 20, ray: 26, nova: 28 }[id]
+  const len = { pistol: 14, rifle: 22, triple: 20, ray: 26, nova: 28, storm: 30, quasar: 32 }[id]
   g.fillStyle = '#1f2937'
   rr(g, -6, -4, len + 6, 8, 3); g.fill()
   if (id === 'triple') for (const yy of [-5, 5]) { rr(g, 2, yy - 2, len - 4, 4, 2); g.fill() }
   g.fillStyle = w.color
   rr(g, len - 4, -3, 6, 6, 2); g.fill()
-  if (id === 'ray' || id === 'nova') { g.fillStyle = w.color; circle(g, 4, 0, 5); g.fill() }
+  if (id === 'ray' || id === 'nova' || id === 'storm' || id === 'quasar') { g.fillStyle = w.color; circle(g, 4, 0, 5); g.fill() }
+  if (id === 'storm' || id === 'quasar') { g.strokeStyle = w.color; g.lineWidth = 1.5; for (const yy of [-6, 6]) { g.beginPath(); g.moveTo(0, yy); g.lineTo(len - 6, yy * 0.6); g.stroke() } }
+  if (id === 'quasar') { g.fillStyle = '#fff'; circle(g, len, 0, 2.5); g.fill() }
   g.restore()
 }
 
@@ -188,6 +200,29 @@ designs.bomber = (g, r, t, hit, e) => {
   g.fillStyle = '#fff7ed'; circle(g, r * 0.9, 0, 1.5); g.fill()
 }
 
+// Devastador: bestia acorazada con cuernos; brilla en rojo mientras carga la embestida
+designs.ravager = (g, r, t, hit, e) => {
+  const charging = e?.charge === 'wind'
+  const dashing = e?.charge === 'dash'
+  g.strokeStyle = '#1c1917'; g.lineWidth = 5; g.lineCap = 'round'
+  for (let i = 0; i < 2; i++) {
+    const w = Math.sin(t * (dashing ? 30 : 8) + i * 2) * 5
+    for (const s of [-1, 1]) { g.beginPath(); g.moveTo(-r * 0.4 + i * r * 0.7, s * r * 0.6); g.lineTo(-r * 0.5 + i * r * 0.7 + w, s * r * 1.15); g.stroke() }
+  }
+  g.lineCap = 'butt'
+  if (charging) { g.fillStyle = `rgba(239,68,68,${0.25 + 0.25 * Math.sin(t * 30)})`; circle(g, 0, 0, r * 1.6); g.fill() }
+  g.fillStyle = hit ? '#fecaca' : '#57534e'
+  g.beginPath(); g.ellipse(0, 0, r * 1.2, r * 0.9, 0, 0, Math.PI * 2); g.fill()
+  g.strokeStyle = '#0c0a09'; g.lineWidth = 2.5; g.stroke()
+  g.fillStyle = hit ? '#f87171' : '#78716c'
+  for (let k = 0; k < 3; k++) { g.beginPath(); g.ellipse(-r * 0.55 + k * r * 0.45, 0, r * 0.22, r * 0.7, 0, 0, Math.PI * 2); g.fill() }
+  g.fillStyle = '#e7e5e4'
+  g.beginPath(); g.moveTo(r * 1.05, -r * 0.3); g.lineTo(r * 1.75, -r * 0.05); g.lineTo(r * 1.05, r * 0.05); g.fill()
+  g.beginPath(); g.moveTo(r * 0.9, r * 0.25); g.lineTo(r * 1.4, r * 0.45); g.lineTo(r * 0.9, r * 0.5); g.fill()
+  g.fillStyle = charging || dashing ? '#ef4444' : '#fbbf24'
+  for (const s of [-1, 1]) { circle(g, r * 0.75, s * r * 0.42, 3); g.fill() }
+}
+
 export function drawEnemy(g, e, x, y, t) {
   const T = ENEMIES[e.type]
   g.save()
@@ -243,18 +278,55 @@ export function drawCrystal(g, x, y, t) {
 }
 
 // Cofre del tesoro (abierto = ya cogido)
-export function drawChest(g, x, y, t, open) {
+// Cofre de cueva. open = ya abierto · k = animación de abrirse (0 → 1, null si no se está abriendo)
+// near = el jugador está al lado (brilla más y salta un poco, para que se vea que se puede abrir)
+export function drawChest(g, x, y, t, open, k = null, near = false) {
   g.save()
   g.translate(x, y)
+  const opening = k != null && k < 1
+  if (!open || opening) {
+    // halo dorado y haz de luz que sube: se ve desde lejos en la oscuridad
+    const p = 0.5 + 0.5 * Math.sin(t * 3)
+    const R = near ? 70 : 54
+    const glow = g.createRadialGradient(0, 0, 6, 0, 0, R)
+    glow.addColorStop(0, `rgba(250,204,21,${(near ? 0.45 : 0.28) + p * 0.15})`); glow.addColorStop(1, 'rgba(250,204,21,0)')
+    g.fillStyle = glow; g.beginPath(); g.arc(0, 0, R, 0, Math.PI * 2); g.fill()
+    const beam = g.createLinearGradient(0, 0, 0, -120)
+    beam.addColorStop(0, `rgba(254,240,138,${0.32 + p * 0.12})`); beam.addColorStop(1, 'rgba(254,240,138,0)')
+    g.fillStyle = beam; g.beginPath(); g.moveTo(-14, 0); g.lineTo(14, 0); g.lineTo(26, -120); g.lineTo(-26, -120); g.closePath(); g.fill()
+    // chispas que suben
+    for (let i = 0; i < 6; i++) {
+      const q = (t * 0.6 + i / 6) % 1
+      g.fillStyle = `rgba(254,249,195,${1 - q})`
+      g.fillRect(Math.sin(i * 2.3 + t) * 14 - 1.5, -10 - q * 70, 3, 3)
+    }
+  }
+  const bob = !open && near ? -Math.abs(Math.sin(t * 6)) * 3 : 0
+  g.translate(0, bob)
   g.fillStyle = 'rgba(0,0,0,0.3)'; rr(g, -18, -8, 40, 30, 6); g.fill()
   g.fillStyle = '#92400e'; rr(g, -20, -12, 40, 28, 5); g.fill()
-  g.fillStyle = '#b45309'; rr(g, -20, -12, 40, open ? 6 : 12, 5); g.fill()
+  // la tapa se levanta (se ve cada vez más corta, como si girase hacia atrás) y sale luz de dentro
+  const lid = open ? (opening ? Math.min(1, k * 2) : 1) : 0
+  if (lid > 0) {
+    g.fillStyle = `rgba(254,240,138,${0.9 * lid})`; rr(g, -17, -10, 34, 10, 3); g.fill()
+  }
+  g.fillStyle = '#b45309'; rr(g, -20, -12 - lid * 10, 40, 12 - lid * 6, 5); g.fill()
   g.fillStyle = '#facc15'; g.fillRect(-20, -2, 40, 3); g.fillRect(-3, -12, 6, 28)
   g.fillStyle = '#fde68a'; rr(g, -4, -3, 8, 7, 2); g.fill()
   if (!open) {
     const p = 0.5 + 0.5 * Math.sin(t * 3)
-    g.strokeStyle = `rgba(250,204,21,${0.3 + p * 0.4})`; g.lineWidth = 2
+    g.strokeStyle = `rgba(250,204,21,${(near ? 0.6 : 0.35) + p * 0.4})`; g.lineWidth = near ? 3 : 2
     rr(g, -25, -17, 50, 38, 9); g.stroke()
+  } else if (opening) {
+    // monedas que saltan del cofre
+    for (let i = 0; i < 8; i++) {
+      const a = -Math.PI / 2 + (i - 3.5) * 0.28, v = 60 + (i % 3) * 25
+      const cx = Math.cos(a) * v * k, cy = -10 + Math.sin(a) * v * k + 120 * k * k
+      g.globalAlpha = 1 - k
+      g.fillStyle = '#facc15'; circle(g, cx, cy, 4); g.fill()
+      g.strokeStyle = '#a16207'; g.lineWidth = 1; g.stroke()
+    }
+    g.globalAlpha = 1
   } else {
     g.fillStyle = '#facc15'; for (const [cx, cy] of [[-8, -10], [0, -14], [8, -10]]) { circle(g, cx, cy, 3); g.fill() }
   }

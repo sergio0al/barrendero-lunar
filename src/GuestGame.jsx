@@ -3,7 +3,10 @@ import GameCanvas from './components/GameCanvas'
 import Hud, { btn, Key, panel } from './components/Hud'
 import Minimap from './components/Minimap'
 import TouchControls from './components/TouchControls'
-import Shop from './components/Shop'
+import SkillTree from './components/SkillTree'
+import Refinery from './components/Refinery'
+import RoomIntro from './components/RoomIntro'
+import { refineKg, refineLv } from './game/structures'
 import ToolShop from './components/ToolShop'
 import Armory from './components/Armory'
 import Vehicles from './components/Vehicles'
@@ -26,7 +29,7 @@ const WAIT_TEXT = {
 // salas de la base que puede usar un invitado (con su dinero); las demás son de la partida del anfitrión
 // (todas: lo de la partida, como los robots, lo pagas tú pero se queda en la partida del anfitrión)
 const MOVE_KEYS = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'])
-const GUEST_SHOPS =new Set(['upgrades', 'tools', 'weapons', 'vehicles', 'suits', 'robots', 'super'])
+const GUEST_SHOPS = new Set(['upgrades', 'tools', 'weapons', 'vehicles', 'suits', 'robots', 'super', 'refinery'])
 
 const readSlot = (slot) => {
   if (slot == null) return null
@@ -62,7 +65,10 @@ export default function GuestGame({ code, slot, onExit }) {
     // al cerrar el diario (con el botón o con Esc), lo que había nuevo pasa a leído
     if (panelRef.current === 'diary' && panelId !== 'diary' && store.current) readRef.current = new Set(diaryFound(store.current).map((d) => d.key))
     panelRef.current = panelId
+    const e = engineRef.current
+    if (panelId !== 'roomIntro' && e?.roomIntro) e.endRoomIntro() // diálogo de la sala cerrado
   }, [panelId])
+  const [intro, setIntro] = useState(null) // sala que acabas de abrir: su encargado te la explica
   const [myId, setMyId] = useState(null)
   const [note, setNote] = useState(null)
   const readRef = useRef(null) // entradas del diario que ya has leído (en esta partida online)
@@ -123,6 +129,8 @@ export default function GuestGame({ code, slot, onExit }) {
           if (GUEST_SHOPS.has(id)) setPanel(id)
         }
       }
+      // acabas de abrir una sala: su encargado te cuenta qué hay
+      if (e.roomIntro && !paused && panelRef.current === null) { setIntro(e.roomIntro); setPanel('roomIntro') }
       // diario (mesa del Dormitorio) y terminales de la estación
       if (e.openDiary) { e.openDiary = false; if (!paused && panelRef.current === null) setPanel('diary') }
       if (e.readNote != null) { const id = e.readNote; e.readNote = null; if (!paused && panelRef.current === null) { setNote(id); setPanel('note') } }
@@ -148,6 +156,12 @@ export default function GuestGame({ code, slot, onExit }) {
         final: false,
         wait: e.wait,
         diaryRead: [...readRef.current],
+        maxHp: e.maxHp(),
+        moonTrans: !!e.moonTrans,
+        maxStamina: e.maxStamina(),
+        party: new Set([...e.mates.map((m) => m.id), e.myId]).size,
+        price: e.price(),
+        refineRate: refineKg(refineLv(s)) * e.price(),
       })
     }
     const ui = setInterval(step, 100)
@@ -199,7 +213,7 @@ export default function GuestGame({ code, slot, onExit }) {
       <GameCanvas store={store} engineRef={engineRef} create={create} />
       {touch && !paused && !panelId && snap && <TouchControls engineRef={engineRef} snap={snap} k={k} onPause={() => setPaused(true)} onAchievements={() => {}} />}
       <div className="pointer-events-none absolute inset-0" style={{ zoom: k }}>
-        {snap && !paused && !panelId && (
+        {snap && !paused && !panelId && !snap.moonTrans && (
           <>
             <Hud snap={snap} touch={touch} />
             <Minimap snap={snap} />
@@ -223,7 +237,9 @@ export default function GuestGame({ code, slot, onExit }) {
       {/* tiendas de la base, con tu dinero */}
       {panelId && snap && (
         <div className="absolute inset-0 z-20" style={{ zoom: k }}>
-          {panelId === 'upgrades' && <Shop snap={snap} onBuy={(id) => send({ t: 'buy', kind: 'upgrade', id })} onClose={close} />}
+          {panelId === 'upgrades' && <SkillTree snap={snap} guest onBuy={(id) => send({ t: 'buy', kind: 'skill', id })} onClose={close} />}
+          {panelId === 'refinery' && <Refinery snap={snap} onBuy={() => send({ t: 'buy', kind: 'refine' })} onClose={close} />}
+          {panelId === 'roomIntro' && <RoomIntro key={intro} room={intro} onClose={close} />}
           {panelId === 'tools' && <ToolShop snap={snap} onBuy={(id) => send({ t: 'buy', kind: 'upgrade', id })} onClose={close} />}
           {panelId === 'weapons' && <Armory snap={snap} onBuy={() => send({ t: 'buy', kind: 'weapon' })} onClose={close} />}
           {panelId === 'vehicles' && <Vehicles snap={snap} onBuy={() => send({ t: 'buy', kind: 'vehicle' })} onClose={close} />}

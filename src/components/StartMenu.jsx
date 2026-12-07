@@ -3,6 +3,8 @@ import { fmt } from '../game/config'
 import { SLOTS, deleteSlot, slotInfo } from '../saves'
 import { btn, Key, panel } from './Hud'
 import { Coin } from './Icons'
+import Patches from './Patches'
+import { VERSION } from '../game/patches'
 
 // ---------------------------------------------------------------- fondo animado
 const rnd = (i, k) => { const s = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return s - Math.floor(s) }
@@ -239,6 +241,7 @@ export default function StartMenu({ onPlay, onJoin, notice }) {
   const [, force] = useState(0)
   const [settings, setSettings] = useState(false)
   const [join, setJoin] = useState(false)
+  const [patches, setPatches] = useState(false)
   const infos = SLOTS.map(slotInfo)
   return (
     <div className="relative h-full overflow-hidden bg-black font-game text-white select-none">
@@ -274,14 +277,16 @@ export default function StartMenu({ onPlay, onJoin, notice }) {
         <div className="flex items-center gap-3">
           <button onClick={() => setJoin(true)} className={`${btn} px-5 py-2.5 text-sm bg-sky-500 hover:bg-sky-400 text-slate-950`}>Unirse a partida online</button>
           <button onClick={() => setSettings(true)} className={`${btn} px-5 py-2.5 text-sm bg-slate-700 hover:bg-slate-600 text-white`}>⚙ Ajustes</button>
+          <button onClick={() => setPatches(true)} className={`${btn} px-5 py-2.5 text-sm bg-slate-700 hover:bg-slate-600 text-white`}>Últimas actualizaciones</button>
           <span className="hide-touch flex items-center gap-1.5 bg-slate-950/85 border border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-300">
             En partida: <Key k="Esc" /> pausa · <Key k="L" /> logros · <Key k="E" /> entrar en cuevas
           </span>
-          <span className="ml-auto bg-slate-950/85 border border-slate-700 px-3 py-1.5 text-[11px] font-bold tracking-widest text-slate-400">v0.9 · BUILD LUNAR</span>
+          <span className="ml-auto bg-slate-950/85 border border-slate-700 px-3 py-1.5 text-[11px] font-bold tracking-widest text-slate-400">{VERSION} · BUILD LUNAR</span>
         </div>
       </div>
       {settings && <Settings onClose={() => setSettings(false)} />}
       {join && <JoinDialog onJoin={onJoin} onClose={() => setJoin(false)} />}
+      {patches && <Patches onClose={() => setPatches(false)} />}
       {notice && (
         <div className="absolute top-6 left-1/2 z-30 -translate-x-1/2 border border-amber-400/60 bg-slate-900/95 px-4 py-2 text-sm font-bold text-amber-50">{notice}</div>
       )}

@@ -36,7 +36,9 @@ export function setMapSize(size) {
 // Mini-zonas de un mapa del tamaño dado (para el menú de partidas)
 export const zonesOf = (size) => ((MAP_SIZES[size] ?? MAP_SIZES.small) * SUB) ** 2
 export const DONE_AT = 0.95 // al llegar aquí la mini-zona se limpia sola al 100 %
-export const zoneReward = (nDone) => Math.round(20 * 1.9 ** (nDone / SUB ** 2))
+// Premio por terminar una mini-zona: crece con las que llevas, pero sin dispararse (antes era
+// 20 × 1,9^(n/9): en el mapa grande las últimas daban billones y el dinero dejaba de importar)
+export const zoneReward = (nDone) => Math.round(30 * (1 + nDone / SUB ** 2) ** 1.7)
 
 // Mini-zonas (índices) que forman la zona grande número z
 export function bigZone(z) {

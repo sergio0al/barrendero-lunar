@@ -6,22 +6,30 @@ import { moon } from './moons'
 import { renderRock } from './surface'
 import { drawBase } from './station'
 import { SUPER, brushOffset, drawVehicle, vehicle } from './vehicles'
-import { ENTRY, IH, ROOMS, canWalk, drawInteriorDynamic, isExit, isLocked, lockedDoorNear, nearDesk, padAt, renderInterior, setUnlocked } from './interior'
-import { ENEMIES, MAX_HP, drawBlast, drawBullet, drawChest, drawCrystal, drawEnemy, drawOrb, drawWeapon, makeEnemy, weapon } from './aliens'
+import { ENTRY, IH, ROOMS, canWalk, drawInteriorDynamic, isExit, isLocked, lockedDoorNear, nearDesk, padAt, renderInterior, roomEntry, setUnlocked } from './interior'
+import { ENEMIES, MAX_HP, drawBlast, drawBullet, drawChest, drawCrystal, drawEnemy, drawOrb, drawWeapon, makeEnemy, partyDmg, partyHp, weapon } from './aliens'
 import { BOSSES, BOSS_DMG, CONTACT_DMG, PHASE_NAMES, drawBoss, makeBoss, phaseOf, updateBoss } from './bosses'
 import { drawPart } from './parts'
 import { PARTS } from './parts'
 import { CAVES, MOUTH_R, TILE, caveWalk, drawCaveMouth, generateCave, renderCaveTile } from './cave'
-import { BODY_R, MAX_STAMINA, SPRINT_MUL, STAMINA_DRAIN, STAMINA_REGEN, STAMINA_WAIT, TIRED_MUL, TIRED_UNTIL, drawPlayer } from './player'
+import { BODY_R, SPRINT_MUL, STAMINA_DRAIN, STAMINA_REGEN, STAMINA_WAIT, TIRED_MUL, TIRED_UNTIL, drawPlayer } from './player'
 import { suitById } from './suits'
-import { drawCrew, drawStray, makeCrew, updateCrew } from './crew'
+import { drawCrew, drawStray, makeCrew, roomHost, updateCrew } from './crew'
 import { LOST_EVERY, LOST_LEAVE, LOST_TALK, VISITORS, hasSkill, visitorById } from './visitors'
 import { FIRST_QUEST, QUEST_GAP, makeQuest, questDone } from './quests'
 import { fireMate, freeId, makeMate, mateTip, moonPlayers, playerSuit, updateMate } from './coop'
+import { fx, gunOf, lvOf } from './skills'
+import { BEACON_R, beacons, drawBeacon, drawExtract, refineKg, refineLv } from './structures'
+import { caveFlow, navStep } from './nav'
 
-// Críticos: cada impacto tiene esta probabilidad de hacer CRIT_MULT veces el daño
+// Críticos: cada impacto tiene esta probabilidad (más con «Puntería») de hacer CRIT_MULT veces el daño
 const CRIT_CHANCE = 0.15
 const CRIT_MULT = 2
+const MOON_TRANS = 6.5 // s que dura el viaje a la luna siguiente (tras el jefe final)
+const CHEST_OPEN = 0.9 // s que tarda un cofre en abrirse
+const CHEST_REACH = 62 // px desde los que se puede abrir un cofre
+const BEACON_SPEED = 0.6 // las balizas venden más despacio que la tolva de la base
+const BEACON_PRICE = 0.8 // y pagan el 80 % del precio
 const fmtDmg = (d) => String(Math.round(d * 10) / 10)
 import { setWorldSeed, boulders, drawBoulder, drawMineralTag, hitsBoulder, liveBoulders, localHit, mineralById, pushOut, setMined } from './boulders'
 import { SITE_R, doorXY, drawStation, padXY, siteXY } from './sites'
@@ -35,6 +43,7 @@ const BOSS_DEATH = 1.4 // segundos que tarda el jefe en reventar
 const COLS = ZW / CELL
 const ROWS = ZH / CELL
 const TRANS_T = 0.55 // s que dura cada mitad de la animación de entrar/salir de la base
+const EXTRACT_T = 1.3 // s que dura el haz de extracción antes de salir de una cueva
 const RETURN_T = 6 // s que tarda un robot lleno en ir a la base a vaciarse
 // puntos (en radios) donde mira un robot para saber cuánto polvo hay
 const PROBE = [[0, 0], [0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5], [0.35, 0.35], [-0.35, 0.35], [0.35, -0.35], [-0.35, -0.35]]
@@ -120,7 +129,8 @@ export class Engine {
     this.god = false // admin: no recibes daño
     this.speedMul = 1 // admin: multiplicador de velocidad
     // estamina: correr (Shift) la gasta; si se agota vas cansado hasta recuperar un poco
-    this.stamina = MAX_STAMINA
+    this.stamina = 100
+    this.runK = 0 // 0..1: lo que llevas de carrerilla (Shift acelera poco a poco)
     this.staminaWait = 0
     this.tired = false
     this.selling = false
@@ -135,6 +145,8 @@ export class Engine {
     if (this.s.px === undefined) { this.s.px = SPAWN.x; this.s.py = SPAWN.y }
     this.s.sector = zoneAt(this.s.px, this.s.py)
     if (this.s.hp === undefined) this.s.hp = MAX_HP
+    this.chestAnim = new Map() // cofre → segundos desde que se abrió (animación)
+    this.chestSeen = new Map() // cofre → ¿estaba abierto la última vez que se dibujó?
     if (!this.s.parts) this.s.parts = []
     if (!this.s.scene) this.s.scene = 'moon'
     if (!this.s.caves) this.s.caves = [] // cuevas descubiertas
@@ -298,11 +310,28 @@ export class Engine {
 
   // ---------- lógica ----------
   // p = de quién: la partida (jugador 1) o la ficha de un invitado online (mate.p), con sus propias mejoras
+  // valor del polvo: mejora «Polvo valioso» × luna × sinergia (sectores limpios) × memoria lunar (lunas completadas)
   price(p = this.s) {
     return stats.value(p.lv.value) * moon(this.s.moon).mult * (this.buffs.gold ? 2 : 1) * (hasSkill(this.s, 'value') ? 1.1 : 1)
+      * fx.synergy(p, this.s.done?.length ?? 0) * fx.prestige(p, this.s.moon)
   }
   toolRadius(p = this.s) {
-    return stats.radius(p.lv.size) * (this.buffs.giant ? 1.6 : 1)
+    return stats.radius(p.lv.size) * (this.buffs.giant ? 1.6 : 1) * fx.reach(p)
+  }
+  maxHp(p = this.s) {
+    return fx.maxHp(p)
+  }
+  maxStamina() {
+    return fx.maxStamina(this.s)
+  }
+  // Jugadores en la partida (tú y tus compañeros, locales u online): la dificultad sube con ellos
+  party() {
+    return 1 + this.mates.length
+  }
+  // Depósito, velocidad, radio y fuerza de un robot con las mejoras del Laboratorio (las de la partida)
+  bot(b) {
+    const m = ROBOTS[b.model], s = this.s
+    return { ...m, tank: m.tank * fx.bottank(s), v: m.v * fx.botspeed(s), r: m.r * fx.botpow(s), pow: m.pow * fx.botpow(s) }
   }
   capacity(p = this.s) {
     return stats.capacity(p.lv.cap) * (this.buffs.bag ? 3 : 1) * (hasSkill(this.s, 'cap') ? 1.15 : 1)
@@ -403,23 +432,28 @@ export class Engine {
     const { px, py } = this.s
     const r = this.toolRadius()
     const veh = this.vehicle()
-    const fx = Math.cos(p.a), fy = Math.sin(p.a) // delante
-    const rx = -fy, ry = fx // derecha
+    const ux = Math.cos(p.a), uy = Math.sin(p.a) // delante
+    const rx = -uy, ry = ux // derecha
     let tip
-    if (veh.w) tip = { x: px + rx * (BODY_R + r + 6) + fx * 6, y: py + ry * (BODY_R + r + 6) + fy * 6 }
+    if (veh.w) tip = { x: px + rx * (BODY_R + r + 6) + ux * 6, y: py + ry * (BODY_R + r + 6) + uy * 6 }
     else {
       const reach = BODY_R + 6 + r
       const sway = p.moving ? Math.sin(p.walk * 0.5) * Math.max(4, r * 0.7) : 0
-      tip = { x: px + fx * reach + rx * sway, y: py + fy * reach + ry * sway }
+      tip = { x: px + ux * reach + rx * sway, y: py + uy * reach + ry * sway }
     }
     const bo = brushOffset(veh)
-    const brush = veh.w ? { x: px + fx * bo, y: py + fy * bo } : null
+    const brush = veh.w ? { x: px + ux * bo, y: py + uy * bo } : null
     const pow = stats.power(this.s.lv.power)
     // el recorrido se mide con la diferencia más corta (por si acabas de dar la vuelta al mundo)
     const from = (prev, now) => ({ x: now.x - wrapD(now.x - prev.x, WORLD_W), y: now.y - wrapD(now.y - prev.y, WORLD_H) })
     let got = 0
     if (this.tip && p.moving) { const f = from(this.tip, tip); got += this.sweepLine(f.x, f.y, tip.x, tip.y, r, pow) }
-    if (brush && this.brush && p.moving) { const f = from(this.brush, brush); got += this.sweepLine(f.x, f.y, brush.x, brush.y, veh.w, pow) }
+    if (brush && this.brush && p.moving) { const f = from(this.brush, brush); got += this.sweepLine(f.x, f.y, brush.x, brush.y, veh.w * fx.motor(this.s), pow) }
+    // Aura limpiadora: un círculo alrededor del barrendero
+    const ar = fx.aura(this.s)
+    const me = { x: px, y: py }
+    if (ar > 0 && this.auraP && p.moving) { const f = from(this.auraP, me); got += this.sweepLine(f.x, f.y, px, py, BODY_R + ar, pow) }
+    this.auraP = me
     this.tip = tip
     this.brush = brush
     if (got > 0) this.s.total += got
@@ -471,6 +505,10 @@ export class Engine {
   // Estamina: devuelve el multiplicador de velocidad de este fotograma y la gasta o la recupera
   staminaMul(dt, moving) {
     const run = moving && !this.paused && this.keys.has('sprint') && !this.tired
+    // la carrerilla sube y baja poco a poco: el cambio de velocidad no da tirones
+    this.runK = run ? Math.min(1, this.runK + dt * 2.2) : Math.max(0, this.runK - dt * 3.5)
+    const ease = this.runK * this.runK * (3 - 2 * this.runK)
+    const boost = 1 + (SPRINT_MUL - 1) * ease
     if (run) {
       if (!this.god) this.stamina = Math.max(0, this.stamina - STAMINA_DRAIN * dt)
       this.staminaWait = STAMINA_WAIT
@@ -478,16 +516,18 @@ export class Engine {
         this.tired = true
         this.notices.push('¡Sin estamina! Descansa un poco antes de volver a correr')
       }
-      return SPRINT_MUL
+      return boost
     }
     this.staminaWait -= dt
-    if (this.staminaWait <= 0) this.stamina = Math.min(MAX_STAMINA, this.stamina + STAMINA_REGEN * (moving ? 0.6 : 1) * dt)
+    if (this.staminaWait <= 0) this.stamina = Math.min(this.maxStamina(), this.stamina + STAMINA_REGEN * (moving ? 0.6 : 1) * dt)
     if (this.tired && this.stamina >= TIRED_UNTIL) this.tired = false
-    return this.tired && moving ? TIRED_MUL : 1
+    return (this.tired && moving ? TIRED_MUL : 1) * (moving ? boost : 1)
   }
 
   walk(dt) {
     if (this.trans) return this.walkTrans(dt)
+    if (this.cut && this.s.scene === 'base') return this.walkCut(dt)
+    if (this.moonTrans) { this.pl.moving = false; return }
     if (this.s.scene === 'base') return this.walkInterior(dt)
     if (this.s.scene === 'cave') return this.walkCave(dt)
     if (this.final) return this.walkFinal(dt)
@@ -499,7 +539,7 @@ export class Engine {
       d = Math.atan2(Math.sin(d), Math.cos(d))
       p.a += d * Math.min(1, dt * 11) // giro suave
       const len = Math.hypot(dx, dy)
-      const v = this.vehicle().v * (this.buffs.turbo ? 1.5 : 1) * (hasSkill(this.s, 'speed') ? 1.12 : 1) * this.speedMul * this.staminaMul(dt, true) * dt
+      const v = this.vehicle().v * (this.buffs.turbo ? 1.5 : 1) * (hasSkill(this.s, 'speed') ? 1.12 : 1) * fx.stride(this.s) * this.speedMul * this.staminaMul(dt, true) * dt
       p.walk += dt * 12
       // el mundo da la vuelta: no hay bordes
       const pr = BODY_R + 2 + this.vehicle().w * 0.4
@@ -530,7 +570,7 @@ export class Engine {
     this.mineProg.delete(b.id)
     this.s.mined.push(b.id)
     setMined(this.s.mined)
-    const coins = Math.max(15, Math.round(this.capacity(p) * this.price(p) * m.reward))
+    const coins = Math.max(15, Math.round(this.capacity(p) * this.price(p) * m.reward * fx.geo(p)))
     p.coins += coins
     if (p === this.s) { this.stat('minerals'); this.stat('mineral_' + m.id) }
     this.floats.push({ x: wx, y: wy - b.r, t: 0, text: `+${coins}` })
@@ -567,7 +607,7 @@ export class Engine {
     this.startTrans('site', () => {
       this.net?.keepMoon()
       this.clearFight()
-      this.tip = this.brush = null
+      this.tip = this.brush = this.auraP = null
       s.scene = 'cave'
       s.cave = 'station'
       this.loadCave('station')
@@ -611,7 +651,7 @@ export class Engine {
       this.notices.push(why[Math.floor(Math.random() * why.length)])
       return
     }
-    const coins = Math.max(20, Math.round(this.capacity() * this.price() * (0.5 + Math.random() * 1.5)))
+    const coins = Math.max(20, Math.round(this.capacity() * this.price() * (0.5 + Math.random() * 1.5) * fx.loot(s)))
     s.coins += coins
     this.floats.push({ cave: true, x: l.x + l.w / 2, y: l.y - 10, t: 0, text: `+${fmt(coins)}` })
     this.notices.push(`Rebuscando en la taquilla: +${fmt(coins)} monedas`)
@@ -655,7 +695,7 @@ export class Engine {
   startTrans(kind, go) {
     this.trans = { kind, t: 0, phase: 'close', go }
     this.keys.clear()
-    this.tip = this.brush = null
+    this.tip = this.brush = this.auraP = null
   }
 
   walkTrans(dt) {
@@ -685,10 +725,20 @@ export class Engine {
       if (p.moving) {
         p.walk += dt * 10
         if (tr.kind === 'enter') { p.a = -Math.PI / 2; s.iy -= 120 * dt * (1 - tr.t / TRANS_T) }
-        else { p.a = Math.PI / 2; s.py = mod(s.py + 120 * dt * (1 - tr.t / TRANS_T), WORLD_H) }
+        else {
+          p.a = Math.PI / 2
+          const k = Math.min(1, tr.t / (TRANS_T * 0.8)), e = k * (2 - k)
+          s.py = mod(BASE.y + BASE.r * 0.35 + (SPAWN.y - BASE.y - BASE.r * 0.35) * e, WORLD_H)
+        }
       }
     }
-    if (tr.t < TRANS_T) return
+    // extracción: te lleva al centro de la plataforma mientras sube el haz
+    if (tr.extract && tr.phase === 'close' && this.cave) {
+      const st = this.cave.start
+      s.cx += (st.x - s.cx) * Math.min(1, dt * 6)
+      s.cy += (st.y - s.cy) * Math.min(1, dt * 6)
+    }
+    if (tr.t < this.transT(tr)) return
     if (tr.phase === 'close') {
       if (tr.go) tr.go()
       else if (tr.kind === 'enter') this.enterBase()
@@ -698,11 +748,27 @@ export class Engine {
     } else this.trans = null
   }
 
+  transT(tr) {
+    return tr.extract && tr.phase === 'close' ? EXTRACT_T : TRANS_T
+  }
+
+  // Salir de una cueva o de la estación: animación de extracción y luego a la Luna
+  extract(go) {
+    this.startTrans('site', go)
+    this.trans.extract = true
+  }
+
+  // ¿Está el barrendero pasando por debajo de la cúpula de la base?
+  underRoof() {
+    const tr = this.trans
+    return !!tr && !tr.go && this.s.scene === 'moon' && (tr.kind === 'enter' || tr.kind === 'exit')
+  }
+
   // Cortinilla en círculo centrada en el barrendero, con un cartel
   drawTrans(g) {
     const tr = this.trans
     if (!tr) return
-    const k = Math.min(1, tr.t / TRANS_T)
+    const k = Math.min(1, tr.t / this.transT(tr))
     const e = k * k * (3 - 2 * k) // suavizado
     const shut = tr.phase === 'close' ? e : 1 - e // 0 = abierto, 1 = cerrado
     const [hx, hy] = this.heroScreen || [this.W / 2, this.H / 2]
@@ -720,6 +786,82 @@ export class Engine {
       g.lineWidth = 4
       g.beginPath(); g.arc(hx, hy, r, 0, Math.PI * 2); g.stroke()
     }
+    g.restore()
+  }
+
+  // ---------- viaje a la luna siguiente (tras ganar al jefe final) ----------
+  // El blanco del estallido se abre al espacio: la luna limpia se aleja, llega la nueva y se funde con el juego
+  tickMoonTrans(dt) {
+    const M = this.moonTrans
+    if (!M) return
+    M.t += dt
+    if (M.t >= MOON_TRANS) this.moonTrans = null
+  }
+
+  drawMoonTrans(g) {
+    const M = this.moonTrans
+    if (!M) return
+    const t = M.t, W = this.W, H = this.H, T = MOON_TRANS
+    const sm = (a, b, x) => { const k = Math.max(0, Math.min(1, (x - a) / (b - a))); return k * k * (3 - 2 * k) }
+    const vis = 1 - sm(T - 1.2, T, t) // al final se funde con la Luna nueva
+    const old = moon(M.from), nw = moon(M.to)
+    g.save()
+    g.globalAlpha = vis
+    g.fillStyle = '#020617'
+    g.fillRect(0, 0, W, H)
+    // estrellas: van más deprisa a mitad del viaje
+    const sp = sm(1.2, 2.2, t) * (1 - sm(4.0, 5.0, t))
+    for (let k = 0; k < 140; k++) {
+      const h = Math.sin(k * 91.7) * 43758.5453, r = h - Math.floor(h)
+      const h2 = Math.sin(k * 37.1) * 24634.6345, r2 = h2 - Math.floor(h2)
+      const span = W * 1.3
+      const x = ((((r * span - t * (40 + 1100 * sp) * (0.3 + r2)) % span) + span) % span) - W * 0.15
+      g.fillStyle = `rgba(255,255,255,${0.3 + r2 * 0.6})`
+      g.fillRect(x, r2 * H, 1.5 + sp * 40 * r2, 1.5)
+    }
+    const R = Math.min(W, H) * 0.2
+    const a = sm(1.0, 4.4, t)
+    this.moonDisc(g, W / 2 - a * W * 0.75, H / 2, R * (1 - a * 0.6), old, 1 - a * 0.7)
+    this.moonDisc(g, W / 2 + (1 - a) * W * 0.75, H / 2, R * (0.4 + a * 0.6), nw, Math.min(1, a * 1.6))
+    g.textAlign = 'center'
+    g.textBaseline = 'middle'
+    const text = (k, big, small, color) => {
+      if (k <= 0) return
+      g.globalAlpha = vis * k
+      g.font = '700 44px "Chakra Petch", system-ui'
+      g.fillStyle = color
+      g.fillText(big, W / 2, H * 0.16 + (1 - k) * 12)
+      g.font = '600 18px "Chakra Petch", system-ui'
+      g.fillStyle = 'rgba(255,255,255,0.9)'
+      g.fillText(small, W / 2, H * 0.16 + 40 + (1 - k) * 12)
+    }
+    text(sm(0.6, 1.2, t) * (1 - sm(2.6, 3.2, t)), '¡LUNA COMPLETADA!', `${old.name} queda reluciente`, '#fde68a')
+    text(sm(3.5, 4.2, t), nw.name.toUpperCase(), `Rumbo a la luna ${M.to + 1} · el polvo vale ×${fmt(nw.mult)}`, nw.accent)
+    // el blanco del estallido del jefe, que se va abriendo
+    const wh = 1 - sm(0, 1.1, t)
+    if (wh > 0) { g.globalAlpha = wh; g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H) }
+    g.restore()
+  }
+
+  // Una luna vista desde el espacio, con el color de su suelo
+  moonDisc(g, x, y, r, P, alpha) {
+    if (r < 2 || alpha <= 0) return
+    g.save()
+    g.globalAlpha *= Math.min(1, alpha)
+    const glow = g.createRadialGradient(x, y, r * 0.9, x, y, r * 1.5)
+    glow.addColorStop(0, `rgba(${P.floorRgb.join(',')},0.35)`); glow.addColorStop(1, `rgba(${P.floorRgb.join(',')},0)`)
+    g.fillStyle = glow; g.beginPath(); g.arc(x, y, r * 1.5, 0, Math.PI * 2); g.fill()
+    g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fillStyle = P.floor; g.fill()
+    g.save(); g.clip()
+    for (let k = 0; k < 9; k++) {
+      const cx = x + Math.sin(k * 12.9) * r * 0.7, cy = y + Math.cos(k * 7.7) * r * 0.7, cr = r * (0.08 + (k % 4) * 0.05)
+      g.fillStyle = P.craterShadow; g.beginPath(); g.arc(cx + cr * 0.15, cy + cr * 0.15, cr, 0, Math.PI * 2); g.fill()
+      g.fillStyle = P.craterFloor; g.beginPath(); g.arc(cx, cy, cr * 0.85, 0, Math.PI * 2); g.fill()
+    }
+    const sh = g.createRadialGradient(x - r * 0.4, y - r * 0.4, r * 0.2, x, y, r * 1.1)
+    sh.addColorStop(0, 'rgba(255,255,255,0.15)'); sh.addColorStop(0.6, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(0,0,0,0.55)')
+    g.fillStyle = sh; g.fillRect(x - r, y - r, r * 2, r * 2)
+    g.restore()
     g.restore()
   }
 
@@ -774,6 +916,54 @@ export class Engine {
     s.rooms.push(id)
     setUnlocked(s.rooms)
     this.notices.push(`¡Has comprado ${d.name}!`)
+    this.startRoomIntro(id)
+  }
+
+  // ---------- escena al comprar una sala ----------
+  // Entras solo por la puerta, su astronauta viene hacia ti y te cuenta qué se compra ahí
+  // (el diálogo lo enseña la interfaz cuando this.roomIntro tiene la sala; al cerrarlo, endRoomIntro)
+  startRoomIntro(id) {
+    const s = this.s
+    const e = roomEntry(id, s.ix, s.iy)
+    if (!e) { this.roomIntro = id; return }
+    this.cut = { id, path: [e.before, e.door, e.inside], i: 0, t: 0 }
+    this.keys.clear()
+    const host = roomHost(this.crew, id)
+    if (host) {
+      const far = [e.inside[0] + e.dir[0] * 75, e.inside[1] + e.dir[1] * 75]
+      host.cue = canWalk(far[0], far[1]) ? far : [e.inside[0] + e.dir[0] * 45, e.inside[1] + e.dir[1] * 45]
+    }
+  }
+
+  walkCut(dt) {
+    const c = this.cut, s = this.s, p = this.pl
+    const turn = (a) => { let d = a - p.a; d = Math.atan2(Math.sin(d), Math.cos(d)); p.a += d * Math.min(1, dt * 10) }
+    if (c.i < c.path.length) {
+      const [tx, ty] = c.path[c.i]
+      const dx = tx - s.ix, dy = ty - s.iy, d = Math.hypot(dx, dy)
+      const v = 210 * dt
+      p.moving = true
+      p.walk += dt * 11
+      if (d > 1) turn(Math.atan2(dy, dx))
+      if (d <= v) { s.ix = tx; s.iy = ty; c.i++ }
+      else { s.ix += (dx / d) * v; s.iy += (dy / d) * v }
+      return
+    }
+    p.moving = false
+    c.t += dt
+    const host = roomHost(this.crew, c.id)
+    if (host) turn(Math.atan2(host.y - s.iy, host.x - s.ix))
+    const ready = !host || !host.cue || Math.hypot(host.cue[0] - host.x, host.cue[1] - host.y) < 2
+    if (!this.roomIntro && c.t > 0.35 && (ready || c.t > 3)) { this.roomIntro = c.id; this.onPoke?.() }
+  }
+
+  // La interfaz cierra el diálogo: todos vuelven a lo suyo
+  endRoomIntro() {
+    const id = this.cut?.id ?? this.roomIntro
+    const host = id && roomHost(this.crew, id)
+    if (host) host.cue = null
+    this.cut = null
+    this.roomIntro = null
   }
 
   // ---------- astronautas perdidos ----------
@@ -879,17 +1069,17 @@ export class Engine {
     this.s.iy = ENTRY.y
     this.pl.a = -Math.PI / 2
     this.clearFight()
-    this.tip = this.brush = null
+    this.tip = this.brush = this.auraP = null
     this.pad = null
   }
 
   exitBase() {
     this.s.scene = 'moon'
     this.s.px = SPAWN.x
-    this.s.py = SPAWN.y
+    this.s.py = BASE.y + BASE.r * 0.35 // sale de debajo de la cúpula y anda hasta SPAWN
     this.s.sector = zoneAt(SPAWN.x, SPAWN.y)
     this.pl.a = Math.PI / 2
-    this.tip = this.brush = null
+    this.tip = this.brush = this.auraP = null
     this.pad = null
     this.net?.takeMoon() // online: vuelves a la Luna tal como la han dejado los invitados
   }
@@ -906,7 +1096,7 @@ export class Engine {
       p.a += d * Math.min(1, dt * 11) // giro suave
       const len = Math.hypot(dx, dy)
       p.walk += dt * 12
-      const v = 280 * this.speedMul * this.staminaMul(dt, true) * dt
+      const v = 280 * fx.stride(this.s) * this.speedMul * this.staminaMul(dt, true) * dt
       const nx = s.ix + (dx / len) * v, ny = s.iy + (dy / len) * v
       // las paredes bloquean: si no cabes, intenta deslizarte en un solo eje
       if (canWalk(nx, ny)) { s.ix = nx; s.iy = ny }
@@ -917,7 +1107,36 @@ export class Engine {
     const pad = padAt(s.ix, s.iy)
     if (pad && pad !== this.pad) { this.padEntered = pad; this.onPoke?.() }
     this.pad = pad
-    if (pad === 'heal') s.hp = Math.min(MAX_HP, s.hp + 50 * dt)
+    if (pad === 'heal') s.hp = Math.min(this.maxHp(s), s.hp + 50 * dt)
+  }
+
+  // Refinería (ingresos pasivos) y balizas de venta de la Luna, para ti y para cada invitado online
+  updateStructures(dt) {
+    const s = this.s
+    const who = [[s, s.scene === 'moon' && !this.trans && !this.final ? [s.px, s.py] : null]]
+    for (const m of this.mates) if (m.remote && m.p) who.push([m.p, m.loc === 'moon' ? [m.x, m.y] : null])
+    this.beaconSelling = null
+    for (const [p, at] of who) {
+      const kg = refineKg(refineLv(p))
+      if (kg > 0) p.coins += kg * this.price(p) * dt
+      const b = at && this.beaconAt(at[0], at[1])
+      if (!b) continue
+      if (!lvOf(p, 'beacon')) {
+        if (p === s && !this.prompt) this.prompt = { text: 'Baliza de venta apagada: actívala en el Laboratorio', ok: false }
+        continue
+      }
+      if (p.bucket <= 0) continue
+      const sold = Math.min(p.bucket, stats.drain(p.lv.drain) * BEACON_SPEED * dt)
+      p.bucket -= sold
+      if (p.bucket < 1e-6) p.bucket = 0
+      p.coins += sold * this.price(p) * BEACON_PRICE
+      ;(this.beaconSelling ||= new Set()).add(b.i)
+      if (p === s) { this.selling = true; this.stat('sold', sold) }
+    }
+  }
+
+  beaconAt(x, y) {
+    return (this.beaconList ||= beacons()).find((b) => Math.hypot(wrapD(x - b.x, WORLD_W), wrapD(y - b.y, WORLD_H)) < BEACON_R)
   }
 
   // Con el menú de la base abierto, el bidón se descarga a "drain" kg/s
@@ -996,6 +1215,7 @@ export class Engine {
 
   // who = jugador al que le dan (los invitados online tienen su propia vida; el resto, la de la partida)
   hurt(dmg, who) {
+    dmg *= partyDmg(this.party()) // con más jugadores, todo pega más
     if (who?.p) return this.hurtMate(who, dmg)
     if (this.god) return // modo dios (menú de administrador)
     if ((this.s.lv.veh || 0) >= SUPER && this.s.scene === 'moon' && !this.final) return // escudo de la supernave (en la superficie; contra el jefe final no sirve)
@@ -1013,10 +1233,11 @@ export class Engine {
     const c = at ?? { x: s.px, y: s.py }
     // los escupidores y las chispas salen cuando ya tienes arma (si no, sería imposible)
     const armed = ((at?.p ?? s).lv.gun || 0) >= 1
-    const type = r < 0.07 ? 'titan' : armed && r < 0.2 ? 'spitter' : armed && r < 0.32 ? 'bomber' : r < 0.6 ? 'brute' : 'runner'
+    let type = r < 0.07 ? 'titan' : armed && r < 0.2 ? 'spitter' : armed && r < 0.32 ? 'bomber' : r < 0.6 ? 'brute' : 'runner'
+    if (s.moon >= 1 && armed && type === 'brute' && Math.random() < 0.4) type = 'ravager' // desde la segunda luna
     const a = Math.random() * Math.PI * 2, d = 650 + Math.random() * 300
     const x = mod(c.x + Math.cos(a) * d, WORLD_W), y = mod(c.y + Math.sin(a) * d, WORLD_H)
-    if (Math.hypot(wrapD(x - BASE.x, WORLD_W), wrapD(y - BASE.y, WORLD_H)) > 900) this.enemies.push(makeEnemy(type, x, y, s.moon))
+    if (Math.hypot(wrapD(x - BASE.x, WORLD_W), wrapD(y - BASE.y, WORLD_H)) > 900) this.enemies.push(makeEnemy(type, x, y, s.moon, this.party()))
   }
 
   // Invitado online herido: solo baja su vida
@@ -1095,9 +1316,9 @@ export class Engine {
       const p = m.p
       if (!p) continue
       m.regenWait = (m.regenWait ?? 0) - dt
-      if (m.regenWait <= 0) p.hp = Math.min(MAX_HP, p.hp + 4 * dt * (hasSkill(this.s, 'heal') ? 2 : 1))
+      if (m.regenWait <= 0) p.hp = Math.min(this.maxHp(p), p.hp + 4 * dt * (hasSkill(this.s, 'heal') ? 2 : 1) * fx.regen(p))
       if (p.hp <= 0) {
-        p.hp = MAX_HP
+        p.hp = this.maxHp(p)
         p.bucket = 0
         m.deaths = (m.deaths ?? 0) + 1
         this.tell(p, '¡Te han derrotado! Pierdes el polvo del bidón y vuelves a la base')
@@ -1109,7 +1330,7 @@ export class Engine {
   updateCombat(dt) {
     const s = this.s
     const sp = this.space()
-    const gun = weapon(s.lv.gun)
+    const gun = gunOf(s)
     const ghost = this.ghost
     // enemigos: van a por el jugador más cercano (cada uno tiene su vida).
     // Online, si estás en pausa el juego sigue para los demás, pero a ti no te buscan ni te pegan
@@ -1122,18 +1343,23 @@ export class Engine {
     } else if (s.scene === 'moon') {
       this.alienTimer -= dt
       if (this.alienTimer <= 0) {
-        this.alienTimer = Math.max(1.5, 5 - s.moon * 0.4) * (0.6 + Math.random() * 0.8)
+        const party = this.party()
+        this.alienTimer = (Math.max(1.5, 5 - s.moon * 0.4) * (0.6 + Math.random() * 0.8)) / (1 + 0.3 * (party - 1))
         const all = moonPlayers(this)
-        if (this.enemies.length < Math.min(14, 4 + s.moon * 2) * Math.min(2, all.length)) this.spawnMoonEnemy(all[Math.floor(Math.random() * all.length)])
+        // más jugadores en la partida → salen más a menudo y caben más a la vez
+        if (this.enemies.length < Math.min(14, 4 + s.moon * 2) * Math.min(2, all.length) * (1 + 0.35 * (party - 1))) this.spawnMoonEnemy(all[Math.floor(Math.random() * all.length)])
       }
     } else {
       this.cave.spawns.forEach((p, k) => {
         // durante la pelea con el jefe no entran enemigos de fuera (solo los que llama él)
         if (this.boss || this.caveSpawned.has(k) || !players.some((q) => Math.hypot(p.x - q.x, p.y - q.y) <= 650)) return
         this.caveSpawned.add(k)
-        this.enemies.push(makeEnemy(p.type, p.x, p.y, s.moon))
+        // desde la segunda luna, uno de cada tres brutos de las cuevas es un devastador
+        const type = s.moon >= 1 && p.type === 'brute' && k % 3 === 0 ? 'ravager' : p.type
+        this.enemies.push(makeEnemy(type, p.x, p.y, s.moon, this.party()))
       })
     }
+    const flow = s.scene === 'cave' && this.enemies.length ? caveFlow(this.cave, players, performance.now() / 1000) : null
     for (const e of this.enemies) {
       const T = ENEMIES[e.type]
       if (e.hp <= 0.001) continue
@@ -1159,6 +1385,27 @@ export class Engine {
         }
         if (d < 55) { e.fuse = 0.6; continue }
       }
+      // devastador: se para, brilla en rojo y embiste en línea recta
+      if (T.charger) {
+        e.ccd = (e.ccd ?? 1.5) - dt
+        if (e.charge === 'wind') {
+          e.cht -= dt
+          e.a = e.chA
+          if (e.cht <= 0) { e.charge = 'dash'; e.cht = 0.55 }
+          continue
+        }
+        if (e.charge === 'dash') {
+          e.cht -= dt
+          e.a = e.chA
+          const v = 560 * dt
+          const [nx, ny] = sp.fix(e.x + Math.cos(e.chA) * v, e.y + Math.sin(e.chA) * v)
+          if (sp.free(nx, ny, T.r)) { e.x = nx; e.y = ny } else e.cht = 0
+          if (d < T.r + BODY_R + 6 && e.cd <= 0) { e.cd = T.hitCd; this.hurt(T.dmg * 1.4, tgt) }
+          if (e.cht <= 0) { e.charge = null; e.ccd = 2.4 + Math.random() }
+          continue
+        }
+        if (d < 340 && d > 80 && e.ccd <= 0) { e.charge = 'wind'; e.cht = 0.7; e.chA = e.a; continue }
+      }
       // escupidor: se queda a media distancia, rodeándote, y dispara bolas de ácido
       let dir = 0
       if (T.ranged) {
@@ -1171,16 +1418,9 @@ export class Engine {
         }
       }
       if (d < 1600 && (d > T.r + BODY_R - 4 || T.ranged)) {
-        const v = T.v * dt
-        const ma = e.a + dir
-        const [nx, ny] = sp.fix(e.x + Math.cos(ma) * v, e.y + Math.sin(ma) * v)
-        if (sp.free(nx, ny, T.r)) { e.x = nx; e.y = ny }
-        else {
-          // rodea el obstáculo
-          const [ax, ay] = sp.fix(e.x + Math.cos(ma + 1.2) * v, e.y + Math.sin(ma + 1.2) * v)
-          if (sp.free(ax, ay, T.r)) { e.x = ax; e.y = ay }
-          else if (T.ranged) e.side = -e.side
-        }
+        // rodea rocas y paredes en vez de quedarse empujándolas; en las cuevas sigue el túnel
+        const moved = navStep(e, e.a + dir, T.v * dt, sp, T.r, dt, flow && dir === 0 ? flow : null)
+        if (!moved && T.ranged) e.side = -e.side
       }
       if (!T.bomb && d < T.r + BODY_R + 2 && e.cd <= 0) {
         e.cd = T.hitCd
@@ -1199,7 +1439,7 @@ export class Engine {
         shoot: (x, y, a, speed, r, dmg, color) => this.orbs.push({ x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, r, dmg: dmg * BOSS_DMG, color, life: 4 }),
         ring: (x, y, max, speed, dmg, color) => this.rings.push({ x, y, r: 10, max, speed, dmg: dmg * BOSS_DMG, color, hit: false }),
         mark: (x, y, r, delay, dmg, color) => this.marks.push({ x, y, r, t: delay, total: delay, dmg: dmg * BOSS_DMG, color }),
-        spawn: (type, x, y) => { if (this.enemies.length < 12 && caveWalk(this.cave, x, y, 12)) this.enemies.push(makeEnemy(type, x, y, s.moon)) },
+        spawn: (type, x, y) => { if (this.enemies.length < 12 && caveWalk(this.cave, x, y, 12)) this.enemies.push(makeEnemy(type, x, y, s.moon, this.party())) },
       })
       b.cd = (b.cd || 0) - dt
       for (const q of players) if (Math.hypot(b.x - q.x, b.y - q.y) < BOSSES[b.i].r + BODY_R && b.cd <= 0) { b.cd = 1; this.hurt(BOSSES[b.i].contact ?? CONTACT_DMG, q) }
@@ -1244,11 +1484,11 @@ export class Engine {
     // vida: se recupera sola si llevas un rato sin recibir daño
     if (!ghost) {
       this.regenWait -= dt
-      if (this.regenWait <= 0 && !(this.boss && BOSSES[this.boss.i].hard) && !this.final) s.hp = Math.min(MAX_HP, s.hp + 4 * dt * (hasSkill(s, 'heal') ? 2 : 1))
+      if (this.regenWait <= 0 && !(this.boss && BOSSES[this.boss.i].hard) && !this.final) s.hp = Math.min(this.maxHp(), s.hp + 4 * dt * (hasSkill(s, 'heal') ? 2 : 1) * fx.regen(s))
       this.hurtFlash = Math.max(0, this.hurtFlash - dt * 2)
     }
     if (!ghost && s.hp <= 0) {
-      s.hp = MAX_HP
+      s.hp = this.maxHp()
       s.bucket = 0
       this.stat('deaths')
       if (this.final) this.loseFinal()
@@ -1279,7 +1519,7 @@ export class Engine {
         this.fireCd = 1 / gun.rate
         for (let i = 0; i < gun.shots; i++) {
           const a = this.aimA + (gun.shots > 1 ? (i / (gun.shots - 1) - 0.5) * gun.spread * 2 : 0)
-          this.bullets.push({ x: sp.px + Math.cos(a) * 20, y: sp.py + Math.sin(a) * 20, a, life: 1.1, dmg: gun.dmg, pierce: gun.pierce, hits: new Set(), color: gun.color, speed: gun.speed })
+          this.bullets.push({ x: sp.px + Math.cos(a) * 20, y: sp.py + Math.sin(a) * 20, a, life: 1.1, dmg: gun.dmg, pierce: gun.pierce, hits: new Set(), color: gun.color, speed: gun.speed, crit: fx.crit(s) })
         }
       }
     } else if (wantFire && this.fireCd <= 0) {
@@ -1295,7 +1535,7 @@ export class Engine {
         if (e.hp <= 0 || b.hits.has(e)) continue
         const [dx, dy] = sp.d(b.x, b.y, e.x, e.y)
         if (Math.hypot(dx, dy) < ENEMIES[e.type].r + 4) {
-          const crit = Math.random() < CRIT_CHANCE
+          const crit = Math.random() < (b.crit ?? CRIT_CHANCE)
           const dmg = b.dmg * (crit ? CRIT_MULT : 1)
           e.hp -= dmg
           this.dmgFloat(e.x, e.y - ENEMIES[e.type].r, dmg, crit)
@@ -1309,7 +1549,7 @@ export class Engine {
       const boss = this.boss
       if (b.life > 0 && boss && !b.hits.has(boss) && Math.hypot(boss.x - b.x, boss.y - b.y) < BOSSES[boss.i].r + 4) {
         if (!(boss.shield > 0)) { // con el escudo de fase no le haces nada
-          const crit = Math.random() < CRIT_CHANCE
+          const crit = Math.random() < (b.crit ?? CRIT_CHANCE)
           const dmg = b.dmg * (crit ? CRIT_MULT : 1)
           boss.hp -= dmg
           this.dmgFloat(boss.x, boss.y - BOSSES[boss.i].r, dmg, crit)
@@ -1339,7 +1579,7 @@ export class Engine {
       const pl = players.find((q) => Math.hypot(wrapD(c.x - q.x, WORLD_W), wrapD(c.y - q.y, WORLD_H)) < 28)
       if (pl) {
         const p = pl.p ?? s // lo cobra quien lo coge
-        const coins = Math.max(10, Math.round(this.capacity(p) * this.price(p) * 0.4))
+        const coins = Math.max(10, Math.round(this.capacity(p) * this.price(p) * 0.4 * fx.geo(p)))
         p.coins += coins
         c.taken = true
         if (p === s) this.stat('crystals')
@@ -1429,7 +1669,7 @@ export class Engine {
     s.cx = this.cave.start.x
     s.cy = this.cave.start.y + 40
     this.pl.a = Math.PI / 2
-    this.tip = this.brush = null
+    this.tip = this.brush = this.auraP = null
   }
 
   exitCave() {
@@ -1445,7 +1685,7 @@ export class Engine {
     this.cave = null
     this.caveTiles = null
     this.clearFight()
-    this.tip = this.brush = null
+    this.tip = this.brush = this.auraP = null
     this.net?.takeMoon()
   }
 
@@ -1479,24 +1719,15 @@ export class Engine {
       p.a += d * Math.min(1, dt * 9) // giro suave
       const len = Math.hypot(dx, dy)
       // en las cuevas y la estación vas a pie, con cuidado
-      const v = 175 * this.speedMul * this.staminaMul(dt, true) * dt
+      const v = 175 * fx.stride(this.s) * this.speedMul * this.staminaMul(dt, true) * dt
       p.walk += dt * 11
       const nx = s.cx + (dx / len) * v, ny = s.cy + (dy / len) * v
       if (ok(nx, ny)) { s.cx = nx; s.cy = ny }
       else if (ok(nx, s.cy)) s.cx = nx
       else if (ok(s.cx, ny)) s.cy = ny
     }
-    // cofres con dinero
-    cv.chests.forEach((c, k) => {
-      const key = `${s.cave}-${k}`
-      if (s.caveLoot.includes(key) || Math.hypot(s.cx - c.x, s.cy - c.y) > 36) return
-      s.caveLoot.push(key)
-      const coins = Math.max(150, Math.round(this.capacity() * this.price() * 4 + 100 * (1 + s.moon)))
-      s.coins += coins
-      this.stat('chests')
-      this.floats.push({ cave: true, x: c.x, y: c.y - 24, t: 0, text: `+${coins}` })
-      this.notices.push(`¡Cofre! +${coins} monedas`)
-    })
+    // cofres con dinero: cerca de uno, «Pulsa E: abrir el cofre»
+    this.chestNear = this.chestAt(s.cx, s.cy)
     // pieza que soltó el jefe
     const drop = this.partDrop()
     if (drop && Math.hypot(s.cx - drop.x, s.cy - drop.y) < 40) {
@@ -1507,10 +1738,38 @@ export class Engine {
     }
     if (cv.kind) {
       if (this.search) this.searchLocker(dt)
-      return this.stationPrompt()
+      this.stationPrompt()
+      return this.chestPrompt()
     }
     this.bossCheck(s.cx, s.cy)
     this.prompt = Math.hypot(s.cx - cv.start.x, s.cy - cv.start.y) < 80 ? { text: 'Pulsa E para salir de la cueva', ok: true } : null
+    this.chestPrompt()
+  }
+
+  // Cofre sin abrir al alcance de (x, y) en esta cueva (su índice) o null
+  chestAt(x, y) {
+    const s = this.s, cv = this.cave
+    if (!cv) return null
+    const k = cv.chests.findIndex((c, k) => !s.caveLoot.includes(`${s.cave}-${k}`) && Math.hypot(x - c.x, y - c.y) < CHEST_REACH)
+    return k < 0 ? null : k
+  }
+
+  chestPrompt() {
+    if (this.chestNear != null && !this.prompt?.ok) this.prompt = { text: 'Pulsa E: abrir el cofre', ok: true, chest: this.chestNear }
+  }
+
+  // Abre el cofre k: cobra quien lo abre (tú o un invitado online, p = su ficha)
+  openChest(k, p = this.s) {
+    const s = this.s, c = this.cave?.chests[k]
+    const key = `${s.cave}-${k}`
+    if (!c || s.caveLoot.includes(key)) return
+    s.caveLoot.push(key)
+    const coins = Math.round(Math.max(150, this.capacity(p) * this.price(p) * 4 + 100 * (1 + s.moon)) * fx.loot(p))
+    p.coins += coins
+    this.floats.push({ cave: true, x: c.x, y: c.y - 40, t: 0, text: `+${fmt(coins)}` })
+    if (p === s) { this.stat('chests'); this.notices.push(`¡Cofre! +${fmt(coins)} monedas`) }
+    else this.tell(p, `¡Cofre! +${fmt(coins)} monedas`)
+    this.chestNear = null
   }
 
   // Alguien entra en la arena del jefe (x, y): se despierta
@@ -1520,6 +1779,9 @@ export class Engine {
     if (this.boss || (s.bosses || []).includes(bi) || Math.hypot(x - A.x, y - A.y) >= A.r - 90) return
     const a = Math.atan2(y - A.y, x - A.x) + Math.PI
     this.boss = makeBoss(bi, A.x + Math.cos(a) * A.r * 0.4, A.y + Math.sin(a) * A.r * 0.4, s.moon)
+    // los jefes normales antes no crecían con la luna (40 de vida en todas); ahora sí, y con más jugadores también
+    const k = (BOSSES[bi].hard ? 1 : 1 + s.moon * 0.6) * partyHp(this.party())
+    this.boss.hp = this.boss.max = Math.round(this.boss.hp * k)
     this.enemies = []
     this.caveNotice(`¡JEFE: ${BOSSES[bi].name}!`)
     if (!(s.seenBoss ||= []).includes(bi)) s.seenBoss.push(bi) // para el diario
@@ -1530,15 +1792,6 @@ export class Engine {
     const s = this.s, cv = this.cave, here = 'cave:' + s.cave
     for (const m of this.mates) {
       if (!m.p || m.loc !== here) continue
-      cv.chests.forEach((c, k) => {
-        const key = `${s.cave}-${k}`
-        if (s.caveLoot.includes(key) || Math.hypot(m.x - c.x, m.y - c.y) > 36) return
-        s.caveLoot.push(key)
-        const coins = Math.max(150, Math.round(this.capacity(m.p) * this.price(m.p) * 4 + 100 * (1 + s.moon)))
-        m.p.coins += coins
-        this.floats.push({ cave: true, x: c.x, y: c.y - 24, t: 0, text: `+${coins}` })
-        this.tell(m.p, `¡Cofre! +${coins} monedas`)
-      })
       const drop = this.partDrop()
       if (drop && !this.bossDeath && Math.hypot(m.x - drop.x, m.y - drop.y) < 40) {
         s.parts.push(drop.id)
@@ -1581,14 +1834,14 @@ export class Engine {
     const [lx, ly] = this.toLocal(s.px, s.py), ld = Math.hypot(lx, ly), m = R - 90
     if (ld > m) [s.px, s.py] = this.toWorld((lx / ld) * m, (ly / ld) * m)
     s.sector = zoneAt(s.px, s.py)
-    // vida según tu arma: la pelea dura parecido tengas el arma que tengas (y más en cada luna)
-    const gun = weapon(s.lv.gun)
-    const dps = gun.dmg * gun.rate * Math.min(gun.shots, 2) * (1 + CRIT_CHANCE * (CRIT_MULT - 1))
-    const hp = Math.round(Math.max(260, dps * 125) * (1 + s.moon * 0.3))
+    // Vida fija según la luna (y los jugadores): antes dependía de tu arma, así que mejorarla no servía
+    // de nada contra él. Ahora un arma mejor (y «Munición mejorada») acortan la pelea de verdad.
+    // Luna 1: ~2 min con el Lanzador nova; luna 2: con la Tormenta iónica; luna 3: con el Cañón cuásar…
+    const hp = Math.round(1300 * 1.8 ** s.moon * partyHp(this.party()))
     this.clearFight()
     this.final = makeFinal(hp)
     s.finalLock = true // los robots se apagan hasta que le ganes
-    this.tip = this.brush = null
+    this.tip = this.brush = this.auraP = null
     this.stat('finalTries')
     if ((s.stats.finalTries || 0) <= 1) this.notices.push('¡La Luna entera tiembla! Tus robots se han apagado…')
   }
@@ -1602,7 +1855,7 @@ export class Engine {
       px, py,
       shoot: (x, y, a, speed, r, dmg, color) => { const [wx, wy] = toW(x, y); this.orbs.push({ x: wx, y: wy, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, r, dmg, color, life: 4.5, fin: true }) },
       mark: (x, y, r, delay, dmg, color, meteor) => { const [wx, wy] = toW(x, y); this.marks.push({ x: wx, y: wy, r, t: delay, total: delay, dmg, color, meteor, fin: true }) },
-      spawn: (type, x, y) => { const [wx, wy] = toW(x, y); if (this.enemies.length < 14 && !hitsBoulder(wx, wy, 20)) this.enemies.push(makeEnemy(type, wx, wy, s.moon)) },
+      spawn: (type, x, y) => { const [wx, wy] = toW(x, y); if (this.enemies.length < 14 && !hitsBoulder(wx, wy, 20)) this.enemies.push(makeEnemy(type, wx, wy, s.moon, this.party())) },
       hurt: (d) => this.hurt(d),
       blast: (x, y, r, color) => { const [wx, wy] = toW(x, y); this.blasts.push({ x: wx, y: wy, r, t: 0, cave: false, color }) },
       slow: (t) => { this.slow = Math.max(this.slow, t) },
@@ -1625,7 +1878,7 @@ export class Engine {
     if (!b.pierce) b.life = 0
     const [wx, wy] = this.toWorld(F.x, F.y - FINAL.r)
     if (F.shield > 0) return this.dmgFloat(wx, wy, 0, false, 'ESCUDO')
-    const crit = Math.random() < CRIT_CHANCE
+    const crit = Math.random() < (b.crit ?? CRIT_CHANCE)
     const dmg = b.dmg * (crit ? CRIT_MULT : 1)
     F.hp -= dmg
     F.hit = 0.12
@@ -1660,10 +1913,11 @@ export class Engine {
     this.final = null
     this.clearFight()
     s.finalLock = false
-    s.hp = MAX_HP
+    s.hp = this.maxHp(s)
     s.moon++
     s.done = []
     this.newMoon()
+    this.moonTrans = { t: 0, from: s.moon - 1, to: s.moon }
     const m = moon(s.moon)
     this.notices.push(`¡Has derrotado al Núcleo Lunar! +${fmt(coins)} monedas`)
     this.notices.push(`¡Luna completada! Ahora: ${m.name} · polvo ×${fmt(m.mult)}`)
@@ -1690,7 +1944,7 @@ export class Engine {
     const F = this.final
     const s = this.s
     const p = this.pl
-    this.tip = this.brush = null
+    this.tip = this.brush = this.auraP = null
     const [dx, dy] = this.moveDir()
     p.moving = !this.paused && !!(dx || dy)
     let nx = s.px, ny = s.py
@@ -1699,7 +1953,7 @@ export class Engine {
       d = Math.atan2(Math.sin(d), Math.cos(d))
       p.a += d * Math.min(1, dt * 12)
       const len = Math.hypot(dx, dy)
-      const v = 210 * this.speedMul * this.staminaMul(dt, true) * dt // con Shift esprintas para esquivar
+      const v = 210 * fx.stride(this.s) * this.speedMul * this.staminaMul(dt, true) * dt // con Shift esprintas para esquivar
       p.walk += dt * 12
       nx += (dx / len) * v
       ny += (dy / len) * v
@@ -1737,7 +1991,7 @@ export class Engine {
     const a = Math.random() * Math.PI * 2
     for (let k = 0; k < 20; k++) {
       const [x, y] = sp.fix(sp.px + Math.cos(a + k) * 260, sp.py + Math.sin(a + k) * 260)
-      if (this.s.scene === 'moon' || caveWalk(this.cave, x, y, 20)) return this.enemies.push(makeEnemy(type, x, y, this.s.moon))
+      if (this.s.scene === 'moon' || caveWalk(this.cave, x, y, 20)) return this.enemies.push(makeEnemy(type, x, y, this.s.moon, this.party()))
     }
   }
 
@@ -1779,7 +2033,7 @@ export class Engine {
       if (kind === 'boss') { const A = this.cave.arena; s.cx = A.x; s.cy = A.y + A.r - 130 }
     }
     s.sector = zoneAt(s.px, s.py)
-    this.tip = this.brush = null
+    this.tip = this.brush = this.auraP = null
   }
 
   // ---------- eventos ----------
@@ -1817,7 +2071,7 @@ export class Engine {
       y = ZH * (0.1 + Math.random() * 0.8)
     } while ((zone === START_ZONE && Math.hypot(x - ZW / 2, y - ZH / 2) < BASE.r * 3) || localHit(zone, x, y, 50))
     this.event = { zone, x, y, kind: pickKind().id, ttl: EVENT_TTL }
-    this.eventTimer = EVENT_GAP[0] + Math.random() * (EVENT_GAP[1] - EVENT_GAP[0])
+    this.eventTimer = (EVENT_GAP[0] + Math.random() * (EVENT_GAP[1] - EVENT_GAP[0])) / fx.lucky(this.s)
     this.notices.push('¡Ha aparecido un regalo cerca! Míralo en el mapa')
   }
 
@@ -1826,7 +2080,7 @@ export class Engine {
     const k = kindById(e.kind)
     this.event = null
     if (k.id === 'chest') {
-      const coins = Math.max(50, this.capacity() * this.price() * 3)
+      const coins = Math.max(50, this.capacity() * this.price() * 3 * fx.loot(this.s))
       this.s.coins += coins
       this.floats.push({ x: zoneX(e.zone) + e.x, y: zoneY(e.zone) + e.y - 30, t: 0, text: `+${Math.floor(coins)}` })
       this.notices.push(`${k.name}: +${Math.floor(coins)} monedas`)
@@ -1898,7 +2152,7 @@ export class Engine {
     const turbo = (this.buffs.turbo ? 2 : 1) * (hasSkill(s, 'robots') ? 1.2 : 1)
     for (const rb of this.robots) {
       const b = s.bays[rb.bay]
-      const m = ROBOTS[b.model]
+      const m = this.bot(b)
       if (b.load >= m.tank) continue // lleno: espera a volver a la base
       const z = this.zones.get(rb.zone)
       rb.retarget -= dt
@@ -1945,7 +2199,7 @@ export class Engine {
     const area = ZW * ZH
     s.bays.forEach((b) => {
       if (b.model < 0 || b.zone == null || this.zones.has(b.zone)) return
-      const m = ROBOTS[b.model]
+      const m = this.bot(b)
       if (b.load >= m.tank) return
       const c = this.zoneClean[b.zone] || 0
       if (c >= DONE_AT) return
@@ -1973,7 +2227,7 @@ export class Engine {
   // Robots llenos: tardan unos segundos en ir a la base, se vacían solos y vuelven
   returnFull(dt) {
     this.s.bays.forEach((b, i) => {
-      if (b.model < 0 || b.load < ROBOTS[b.model].tank) return
+      if (b.model < 0 || b.load < this.bot(b).tank) return
       b.wait = (b.wait ?? RETURN_T) - dt
       if (b.wait <= 0) {
         const rb = this.robots.find((r) => r.bay === i)
@@ -1987,7 +2241,7 @@ export class Engine {
   clickRobot(sx, sy) {
     const wx = this.s.px + sx - this.W / 2, wy = this.s.py + sy - this.H / 2
     for (const rb of this.robots) {
-      const m = ROBOTS[this.s.bays[rb.bay].model]
+      const m = this.bot(this.s.bays[rb.bay])
       const rx = zoneX(rb.zone) + rb.x, ry = zoneY(rb.zone) + rb.y
       if (Math.hypot(wrapD(wx - rx, WORLD_W), wrapD(wy - ry, WORLD_H)) < m.r * 1.3 + 10 && this.s.bays[rb.bay].load > 0) {
         this.sellBay(rb.bay, rx, ry)
@@ -1999,6 +2253,7 @@ export class Engine {
 
   update(dt) {
     const s = this.s
+    this.tickMoonTrans(dt)
     // cámara lenta (cambios de fase del jefe final)
     if (this.slow > 0) { this.slow -= dt; dt *= 0.3 }
     // el jefe final solo existe en la superficie (p. ej. si el admin te lleva a otro sitio)
@@ -2014,7 +2269,7 @@ export class Engine {
     this.updateLost(dt)
     if (this.final) this.prompt = null // en plena pelea no se entra en ningún sitio
     else if (s.scene === 'moon') { this.checkCaves(); if (!this.prompt) this.checkSites(); if (!this.prompt) this.checkLost() }
-    else if (s.scene === 'base') this.checkLocks()
+    else if (s.scene === 'base') { if (this.cut) this.prompt = null; else this.checkLocks() }
     // la tripulación trabaja si hay alguien en la base (tú o un invitado online, que la ve igual que tú)
     if (s.scene === 'base' || this.mates.some((m) => m.loc === 'base')) updateCrew(this.crew, dt, new Set(Object.keys(this.questMarks())), s.ix, s.iy)
     this.updateQuests(dt)
@@ -2031,7 +2286,8 @@ export class Engine {
         else if (this.prompt.lost) this.followLost()
         else if (this.prompt.search != null) this.search = { i: this.prompt.search, t: 0, dur: 1.2 }
         else if (s.scene === 'moon') { const i = this.prompt.cave; this.startTrans('site', () => this.enterCave(i)) }
-        else if (s.scene === 'cave') this.startTrans('site', () => this.exitCave())
+        else if (this.prompt.chest != null) this.openChest(this.prompt.chest)
+        else if (s.scene === 'cave') this.extract(() => this.exitCave())
         this.prompt = null
         this.onPoke?.() // la interfaz abre ya lo que toque (sin esperar a su repaso de cada 100 ms)
       }
@@ -2049,6 +2305,7 @@ export class Engine {
     }
     this.returnFull(dt)
     this.sell(dt)
+    this.updateStructures(dt)
     // en pausa todo espera, salvo online con invitados: para ellos el juego sigue (ver updateCombat)
     const live = !this.paused || this.net?.guests.size > 0
     if ((s.scene === 'moon' || s.scene === 'cave') && live) this.updateCombat(dt)
@@ -2247,7 +2504,6 @@ export class Engine {
     const need = new Set()
     for (let ty = Math.floor((s.cy - this.H / 2) / TILE); ty <= Math.floor((s.cy + this.H / 2) / TILE); ty++)
       for (let tx = Math.floor((s.cx - this.W / 2) / TILE); tx <= Math.floor((s.cx + this.W / 2) / TILE); tx++) {
-        if (tx < 0 || ty < 0 || tx * TILE > cv.w || ty * TILE > cv.h) continue
         const key = tx + ',' + ty
         need.add(key)
         if (!this.caveTiles.has(key)) this.caveTiles.set(key, cv.kind ? renderStationTile(cv, TILE, tx, ty) : renderCaveTile(cv, P, tx, ty))
@@ -2257,7 +2513,13 @@ export class Engine {
     g.save()
     g.translate(ox, oy)
     if (cv.kind) drawStationLive(g, cv, t, s.notes, s.stationOn, s.caveLoot, this.search)
-    cv.chests.forEach((c, k) => drawChest(g, c.x, c.y, t, s.caveLoot.includes(`${s.cave}-${k}`)))
+    cv.chests.forEach((c, k) => {
+      const key = `${s.cave}-${k}`, open = s.caveLoot.includes(key)
+      if (open && this.chestSeen.get(key) === false) this.chestAnim.set(key, t) // se acaba de abrir (tú o un compañero)
+      this.chestSeen.set(key, open)
+      const t0 = this.chestAnim.get(key)
+      drawChest(g, c.x, c.y, t, open, open && t0 != null ? Math.min(1, (t - t0) / CHEST_OPEN) : null, !open && this.chestNear === k)
+    })
     for (const m of this.marks) {
       const k = 1 - m.t / m.total
       g.strokeStyle = m.color; g.lineWidth = 3
@@ -2329,7 +2591,24 @@ export class Engine {
     d.fillStyle = hole
     d.beginPath(); d.arc(this.W / 2, this.H / 2, L, 0, Math.PI * 2); d.fill()
     if (cv.lamps && !s.stationOn) lampHoles(d, cv, t, ox, oy, this.W, this.H)
+    const lit = (x, y, r) => {
+      const sx = x + ox, sy = y + oy
+      if (sx < -r || sy < -r || sx > this.W + r || sy > this.H + r) return
+      const h = d.createRadialGradient(sx, sy, 0, sx, sy, r)
+      h.addColorStop(0, 'rgba(0,0,0,0.9)'); h.addColorStop(1, 'rgba(0,0,0,0)')
+      d.fillStyle = h; d.beginPath(); d.arc(sx, sy, r, 0, Math.PI * 2); d.fill()
+    }
+    lit(cv.start.x, cv.start.y, 120)
+    cv.chests.forEach((c, k) => { if (!s.caveLoot.includes(`${s.cave}-${k}`)) lit(c.x, c.y, 70 + Math.sin(t * 3 + k) * 6) })
     g.drawImage(this.dark, 0, 0)
+    // punto de extracción (por encima de la oscuridad)
+    {
+      const tr = this.trans
+      const lift = tr?.extract ? (tr.phase === 'close' ? Math.min(1, tr.t / EXTRACT_T) : 1) : 0
+      g.save(); g.translate(ox, oy)
+      drawExtract(g, cv.start.x, cv.start.y, t, Math.hypot(s.cx - cv.start.x, s.cy - cv.start.y) < 80, lift)
+      g.restore()
+    }
     if (cv.lamps) lampGlow(g, cv, t, ox, oy, this.W, this.H)
     const glow = g.createRadialGradient(this.W / 2, this.H / 2, 0, this.W / 2, this.H / 2, L)
     glow.addColorStop(0, 'rgba(254,240,138,0.10)')
@@ -2542,6 +2821,31 @@ export class Engine {
     g.fillText('J' + m.id, x, y - BODY_R - 22)
   }
 
+  // Planchas del casco, fijas en el mundo, en toda la pantalla
+  drawHull(g, ox, oy) {
+    g.fillStyle = '#070b14'
+    g.fillRect(0, 0, this.W, this.H)
+    const PW = 128, PH = 84
+    for (let cy = Math.floor(-oy / PH); cy <= Math.floor((this.H - oy) / PH); cy++)
+      for (let cx = Math.floor(-ox / PW) - 1; cx <= Math.floor((this.W - ox) / PW); cx++) {
+        const sx = cx * PW + ox + (cy & 1 ? PW / 2 : 0), sy = cy * PH + oy
+        const h = Math.sin(cx * 127.1 + cy * 311.7) * 43758.5453, r = h - Math.floor(h)
+        g.fillStyle = r > 0.66 ? '#1c2636' : r > 0.33 ? '#18212f' : '#151d2a'
+        g.fillRect(sx + 2, sy + 2, PW - 4, PH - 4)
+        g.fillStyle = 'rgba(255,255,255,0.05)'; g.fillRect(sx + 2, sy + 2, PW - 4, 3)
+        g.fillStyle = 'rgba(0,0,0,0.4)'; g.fillRect(sx + 2, sy + PH - 5, PW - 4, 3)
+        g.fillStyle = '#3b475a'
+        for (const [a, b] of [[8, 8], [PW - 11, 8], [8, PH - 11], [PW - 11, PH - 11]]) g.fillRect(sx + a, sy + b, 3, 3)
+        if (r > 0.9) { // rejilla de ventilación
+          g.fillStyle = '#0b111c'
+          for (let k = 0; k < 4; k++) g.fillRect(sx + PW * 0.3, sy + PH * 0.3 + k * 9, PW * 0.4, 4)
+        } else if (r < 0.06) { // franja de aviso
+          g.fillStyle = 'rgba(250,204,21,0.25)'
+          g.fillRect(sx + 14, sy + PH / 2 - 3, PW - 28, 6)
+        }
+      }
+  }
+
   drawInteriorScene(g, t) {
     if (!this.interior) this.interior = renderInterior()
     // la cámara sigue al barrendero, pero no baja más allá del borde de abajo de la base:
@@ -2549,18 +2853,8 @@ export class Engine {
     const camY = Math.min(this.s.iy, Math.max(this.H / 2, IH - this.H / 2))
     const heroDy = this.s.iy - camY
     const ox = this.W / 2 - this.s.ix, oy = this.H / 2 - camY
-    // espacio negro con estrellas fijas en el mundo, en toda la pantalla (sin bordes)
-    g.fillStyle = '#000'
-    g.fillRect(0, 0, this.W, this.H)
-    const C = 90
-    for (let cy = Math.floor(-oy / C); cy <= Math.floor((this.H - oy) / C); cy++)
-      for (let cx = Math.floor(-ox / C); cx <= Math.floor((this.W - ox) / C); cx++) {
-        const h = Math.sin(cx * 127.1 + cy * 311.7) * 43758.5453, r = h - Math.floor(h)
-        if (r > 0.55) continue
-        const h2 = Math.sin(cx * 269.5 + cy * 183.3) * 43758.5453, r2 = h2 - Math.floor(h2)
-        g.fillStyle = `rgba(255,255,255,${0.15 + r2 * 0.4})`
-        g.fillRect(cx * C + ox + r * C, cy * C + oy + r2 * C, r2 > 0.85 ? 2.5 : 1.5, r2 > 0.85 ? 2.5 : 1.5)
-      }
+    // fuera de las salas: el casco de la base (planchas de metal remachadas), no el cielo
+    this.drawHull(g, ox, oy)
     g.drawImage(this.interior, ox, oy)
     g.save()
     g.translate(ox, oy)
@@ -2591,6 +2885,7 @@ export class Engine {
     if (sh > 0.2) g.restore()
     if (F) drawFinalScreen(g, F, this.W, this.H, performance.now() / 1000)
     this.drawTrans(g)
+    this.drawMoonTrans(g)
   }
 
   drawScene() {
@@ -2624,6 +2919,14 @@ export class Engine {
     // base
     const [bx, by] = this.toScreen(BASE.x, BASE.y)
     if (this.onScreen(bx, by, BASE.r * 3)) drawBase(g, bx, by, BASE.r, t, this.inBase)
+    // balizas de venta
+    {
+      const on = lvOf(this.s, 'beacon') > 0
+      for (const b of (this.beaconList ||= beacons())) {
+        const [sx, sy] = this.toScreen(b.x, b.y)
+        if (this.onScreen(sx, sy, 120)) drawBeacon(g, sx, sy, t, on, !!this.beaconSelling?.has(b.i))
+      }
+    }
     // estación abandonada
     {
       const [sx, sy] = this.toScreen(...siteXY('station'))
@@ -2647,7 +2950,7 @@ export class Engine {
     // robots
     for (const rb of this.robots) {
       const b = this.s.bays[rb.bay]
-      const m = ROBOTS[b.model]
+      const m = this.bot(b)
       const [sx, sy] = this.toScreen(zoneX(rb.zone) + rb.x, zoneY(rb.zone) + rb.y)
       if (this.onScreen(sx, sy, m.r * 2)) drawRobot(g, m.id, sx, sy, m.r, rb.a, t, b.load, m.tank)
     }
@@ -2665,6 +2968,13 @@ export class Engine {
     if (F) this.drawHero(g, t, false, true)
     else this.drawHero(g, t, true)
     for (const m of this.mates) if (!m.hidden) this.drawMate(g, m, t)
+    // entrando o saliendo de la base: la cúpula tapa al barrendero (pasa por debajo, no por encima)
+    if (this.underRoof() && this.onScreen(bx, by, BASE.r * 3)) {
+      g.save()
+      g.beginPath(); g.arc(bx, by, BASE.r * 1.02, 0, Math.PI * 2); g.clip()
+      drawBase(g, bx, by, BASE.r, t, this.inBase)
+      g.restore()
+    }
     // enemigos y disparos
     for (const e of this.enemies) {
       const [sx, sy] = this.toScreen(e.x, e.y)

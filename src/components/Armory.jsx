@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { fmt } from '../game/config'
+import { fmt, moonOk } from '../game/config'
 import { WEAPONS, drawWeapon } from '../game/aliens'
 import { renderFit } from './fitDraw'
 import { btn, Key, panel } from './Hud'
@@ -38,7 +38,8 @@ export default function Armory({ snap, onBuy, onClose }) {
           {WEAPONS.slice(1).map((w, k) => {
             const i = k + 1
             const isNext = i === owned + 1
-            const can = isNext && snap.coins >= w.cost
+            const gate = !moonOk(w, snap.moon)
+            const can = isNext && !gate && snap.coins >= w.cost
             return (
               <div
                 key={w.id}
@@ -55,7 +56,8 @@ export default function Armory({ snap, onBuy, onClose }) {
                 </div>
                 {i === owned && <span className="rounded-[2px] bg-red-400 px-2 py-0.5 text-xs font-bold text-slate-900">Equipada</span>}
                 {i < owned && <span className="rounded-[2px] bg-slate-700 px-2 py-0.5 text-xs font-bold">Tuya</span>}
-                {i > owned && (
+                {i > owned && gate && <span className="rounded-[2px] bg-indigo-500/30 px-2 py-0.5 text-xs font-bold text-indigo-200">Requiere Luna {w.moon + 1}</span>}
+                {i > owned && !gate && (
                   <button
                     onClick={onBuy}
                     disabled={!can}

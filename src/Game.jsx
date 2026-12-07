@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import GameCanvas from './components/GameCanvas'
 import Hud from './components/Hud'
-import Shop from './components/Shop'
+import SkillTree from './components/SkillTree'
+import Refinery from './components/Refinery'
+import RoomIntro from './components/RoomIntro'
 import ToolShop from './components/ToolShop'
 import Minimap from './components/Minimap'
 import Garage from './components/Garage'
@@ -38,6 +40,8 @@ import Pause from './components/Pause'
 import { mapKeyOf, saveKeyOf } from './saves'
 import { HostLink, MAX_GUESTS } from './game/online'
 import { netError } from './game/net'
+import { SKILLS, buySkill as buySkillIn, migrateSkills } from './game/skills'
+import { OFFLINE_RATE, REFINE_MAX_OFFLINE, buyRefine as buyRefineIn, refineKg, refineLv } from './game/structures'
 import { buildSuper as buildSuperIn, payBay as payBayIn, buySuit as buySuitIn, buyUpgrade, buyVehicle as buyVehicleIn, buyWeapon as buyWeaponIn, wearSuit as wearSuitIn } from './game/shop'
 
 const MAP_V = 4 // versión del mapa: si cambia, el mapa empieza de nuevo (se conservan dinero y mejoras)
@@ -67,6 +71,7 @@ function readSave(key) {
       if (saved.rooms === undefined) st.rooms = [...LOCKABLE] // partida de antes: ya tenía todas las salas
       if (saved.tut === undefined) st.tut = -1 // partida de antes: sin tutorial
       for (const u of UPGRADES) if (u.max !== undefined) st.lv[u.id] = Math.min(st.lv[u.id], u.max)
+      migrateSkills(st.lv) // partidas de antes del árbol de habilidades
       if (st.mapV !== MAP_V) {
         Object.assign(st, { mapV: MAP_V, sector: START_ZONE, done: [], px: SPAWN.x, py: SPAWN.y })
         for (const b of st.bays) { b.zone = null; b.wait = null }
@@ -110,6 +115,8 @@ export default function Game({ slot, onExit }) {
   const stopHost = () => { hostRef.current?.close(); hostRef.current = null; setOnline(null) }
   useEffect(() => () => { hostRef.current?.close(); hostRef.current = null }, [])
   const [talk, setTalk] = useState(null) // astronauta con el que hablas
+  const [intro, setIntro] = useState(null) // sala recién comprada cuyo encargado te habla
+  const offlineDone = useRef(false)
   const [note, setNote] = useState(null) // nota de la estación abandonada que estás leyendo
   const tutCtx = useRef({}) // datos del paso del tutorial (desde dónde empezaste a andar…)
   const [toast, setToast] = useState(null)
@@ -152,6 +159,12 @@ export default function Game({ slot, onExit }) {
       notes: [...(store.current.notes ?? [])],
       stats: { ...(store.current.stats ?? {}) },
       final: !!e?.final && store.current.scene === 'moon', // jefe final en marcha: la interfaz se esconde
+      maxHp: e?.maxHp() ?? 100,
+      moonTrans: !!e?.moonTrans,
+      maxStamina: e?.maxStamina() ?? 100,
+      party: e?.party() ?? 1,
+      price: e?.price() ?? 0,
+      refineRate: e ? refineKg(refineLv(store.current)) * e.price() : 0,
     })
   }
 
@@ -159,6 +172,7 @@ export default function Game({ slot, onExit }) {
   useEffect(() => {
     shopRef.current = shop
     if (engineRef.current) engineRef.current.paused = shop !== null || store.current.tut === 0
+    if (shop !== 'roomIntro' && engineRef.current?.roomIntro) engineRef.current.endRoomIntro() // diálogo cerrado
   }, [shop])
 
   useEffect(() => {
@@ -176,6 +190,15 @@ export default function Game({ slot, onExit }) {
         e.guide = now?.guide?.(s) ?? null
         e.paused = shopRef.current !== null || s.tut === 0 || turnRef.current // con el móvil en vertical, el juego espera
       }
+      // Refinería: lo que ha ganado mientras no jugabas (a medio ritmo, como mucho 8 h)
+      if (e && !offlineDone.current) {
+        offlineDone.current = true
+        const secs = Math.min(REFINE_MAX_OFFLINE, (Date.now() - (s.savedAt ?? Date.now())) / 1000)
+        const got = refineKg(refineLv(s)) * e.price() * secs * OFFLINE_RATE
+        if (secs > 60 && got >= 1) { s.coins += got; say(`La Refinería ha trabajado mientras no estabas: +${fmt(got)} monedas`) }
+      }
+      // acabas de comprar una sala: su encargado te cuenta qué hay
+      if (e?.roomIntro && shopRef.current === null) { setIntro(e.roomIntro); setShop('roomIntro') }
       // has pulsado E junto a un astronauta con bocadillo
       if (e?.talkTo) {
         const name = e.talkTo
@@ -241,6 +264,7 @@ export default function Game({ slot, onExit }) {
         e.diaryNew = diaryUnread(s).length
         if (e.openDiary) {
           e.openDiary = false
+          s.diaryOpened = true // tutorial: ya sabes dónde está el libro de guía
           if (shopRef.current === null) setShop('diary')
         }
       }
@@ -312,6 +336,8 @@ export default function Game({ slot, onExit }) {
   // compras (la lógica está en game/shop.js: la usan también los invitados online)
   const shopDo = (msg) => { if (msg) say(msg); if (msg !== null) refresh() }
   const buy = (id) => shopDo(buyUpgrade(store.current, id))
+  const buySkill = (id) => shopDo(buySkillIn(store.current, id))
+  const buyRefine = () => shopDo(buyRefineIn(store.current))
   const buyVehicle = () => shopDo(buyVehicleIn(store.current))
   const buyWeapon = () => shopDo(buyWeaponIn(store.current))
 
@@ -394,14 +420,17 @@ export default function Game({ slot, onExit }) {
     const s = store.current
     const e = engineRef.current
     if (!e) return
-    const maxUp = () => { for (const u of UPGRADES) if (u.max !== undefined) s.lv[u.id] = u.max; else s.lv[u.id] = Math.max(s.lv[u.id], 20) }
+    const maxUp = () => {
+      for (const u of UPGRADES) if (u.max !== undefined) s.lv[u.id] = u.max; else s.lv[u.id] = Math.max(s.lv[u.id], 20)
+      for (const k of SKILLS) s.lv[k.id] = k.max ?? Math.max(s.lv[k.id] || 0, 20)
+    }
     switch (name) {
       case 'coins': s.coins += v; break
       case 'zeroCoins': s.coins = 0; break
       case 'bucket': s.bucket = v === 'fill' ? e.capacity() : 0; break
       case 'god': e.god = !e.god; setFlags((f) => ({ ...f, god: e.god })); break
       case 'speed': { const n = { 1: 3, 3: 6, 6: 1 }[e.speedMul] ?? 1; e.speedMul = n; setFlags((f) => ({ ...f, speed: n })); break }
-      case 'heal': s.hp = 100; break
+      case 'heal': s.hp = e.maxHp(); break
       case 'hurt': s.hp = Math.max(1, s.hp - 25); break
       case 'tool': s.lv.size = v; break
       case 'veh': s.lv.veh = v; s.superShip = v === SUPER || s.superShip; break
@@ -434,7 +463,7 @@ export default function Game({ slot, onExit }) {
       )}
       {/* interfaz del juego, encogida en pantallas pequeñas */}
       <div className="pointer-events-none absolute inset-0" style={{ zoom: k }}>
-        {shop === null && (
+        {shop === null && !snap.moonTrans && (
           <>
             <Hud snap={snap} touch={touch} />
             {snap.scene === 'moon' && !snap.final && <Minimap snap={snap} />}
@@ -460,7 +489,9 @@ export default function Game({ slot, onExit }) {
       {/* ventanas (tiendas, diario, pausa…), también encogidas */}
       {shop !== null && (
         <div className="absolute inset-0 z-20" style={{ zoom: k }}>
-          {shop === 'upgrades' && <Shop snap={snap} onBuy={buy} onClose={close} onReset={reset} />}
+          {shop === 'upgrades' && <SkillTree snap={snap} onBuy={buySkill} onClose={close} onReset={reset} />}
+          {shop === 'refinery' && <Refinery snap={snap} onBuy={buyRefine} onClose={close} />}
+          {shop === 'roomIntro' && <RoomIntro key={intro} room={intro} onClose={close} />}
           {shop === 'robots' && <Garage snap={snap} onPay={payBay} onClose={close} />}
           {shop === 'vehicles' && <Vehicles snap={snap} onBuy={buyVehicle} onClose={close} />}
           {shop === 'tools' && <ToolShop snap={snap} onBuy={buy} onClose={close} />}

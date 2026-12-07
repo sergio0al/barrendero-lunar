@@ -1,6 +1,8 @@
 // Compras de las tiendas de la base. Cambian `s` (la partida, o la ficha de un invitado online)
 // y devuelven el aviso que hay que enseñar ('' si no hay), o null si no se puede comprar.
-import { UPGRADES, cost } from './config'
+import { TOOLS, UPGRADES, cost, moonOk } from './config'
+import { buySkill } from './skills'
+import { buyRefine } from './structures'
 import { BUYABLE, SUPER } from './vehicles'
 import { ROBOTS, robotCost } from './robots'
 import { PARTS } from './parts'
@@ -8,9 +10,11 @@ import { ROOM_COST, setUnlocked } from './interior'
 import { WEAPONS } from './aliens'
 import { SUITS } from './suits'
 
-export function buyUpgrade(s, id) {
+// moon = luna de la partida: las herramientas, armas y robots más altos piden haber llegado a ella
+export function buyUpgrade(s, id, moon = s.moon ?? 0) {
   const u = UPGRADES.find((x) => x.id === id)
   if (!u) return null
+  if (id === 'size' && !moonOk(TOOLS[(s.lv.size || 0) + 1], moon)) return null
   const c = cost(u, s.lv[id])
   if (s.coins < c || (u.max !== undefined && s.lv[id] >= u.max)) return null
   s.coins -= c
@@ -26,9 +30,9 @@ export function buyVehicle(s) {
   return `¡Ahora vas en ${BUYABLE[next].name}!`
 }
 
-export function buyWeapon(s) {
+export function buyWeapon(s, _id, moon = s.moon ?? 0) {
   const next = (s.lv.gun || 0) + 1
-  if (next >= WEAPONS.length || s.coins < WEAPONS[next].cost) return null
+  if (next >= WEAPONS.length || s.coins < WEAPONS[next].cost || !moonOk(WEAPONS[next], moon)) return null
   s.coins -= WEAPONS[next].cost
   s.lv.gun = next
   return `¡Equipada: ${WEAPONS[next].name}!`
@@ -55,7 +59,7 @@ export function wearSuit(s, id) {
 export function payBay(world, i, p = world) {
   const bay = world.bays[i]
   const next = bay ? bay.model + 1 : ROBOTS.length
-  if (next >= ROBOTS.length) return null
+  if (next >= ROBOTS.length || !moonOk(ROBOTS[next], world.moon)) return null
   const price = robotCost(i, next)
   const amount = Math.min(Math.floor(p.coins), price - bay.paid)
   if (amount <= 0) return null
@@ -86,4 +90,4 @@ export function buyRoom(world, id, p = world) {
 }
 
 // Lo que un invitado online puede comprar en la base (con su dinero)
-export const GUEST_BUYS = { upgrade: buyUpgrade, vehicle: buyVehicle, weapon: buyWeapon, suit: buySuit, wear: wearSuit }
+export const GUEST_BUYS = { upgrade: buyUpgrade, vehicle: buyVehicle, weapon: buyWeapon, suit: buySuit, wear: wearSuit, skill: buySkill, refine: buyRefine }

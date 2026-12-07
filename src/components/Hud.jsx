@@ -1,8 +1,7 @@
 import { fmt, goal } from '../game/config'
 import { moon } from '../game/moons'
 import { kindById } from '../game/events'
-import { MAX_HP, weapon } from '../game/aliens'
-import { MAX_STAMINA } from '../game/player'
+import { partyDmg, partyHp, weapon } from '../game/aliens'
 import { PARTS } from '../game/parts'
 import { ACHIEVEMENTS } from '../game/achievements'
 import { vehicle } from '../game/vehicles'
@@ -51,8 +50,11 @@ export default function Hud({ snap, touch = false }) {
   const m = moon(snap.moon)
   const prevTarget = snap.goal > 0 ? goal(snap.goal - 1).target : 0
   const gProg = Math.max(0, Math.min(1, (snap.total - prevTarget) / (g.target - prevTarget)))
+  const MAX_HP = snap.maxHp ?? 100
+  const MAX_STAMINA = snap.maxStamina ?? 100
   const hp = snap.hp ?? MAX_HP
   const st = snap.stamina ?? MAX_STAMINA
+  const party = snap.party ?? 1
   const station = snap.scene === 'cave' && snap.cave === 'station'
   const where = station ? 'ESTACIÓN' : snap.scene === 'cave' ? 'CUEVA' : snap.scene === 'base' ? 'BASE' : `SECTOR ${String(snap.sector).padStart(3, '0')}`
 
@@ -102,6 +104,8 @@ export default function Hud({ snap, touch = false }) {
             <Segments value={st} max={MAX_STAMINA} color={snap.tired ? '#facc15' : '#22d3ee'} low={snap.tired} />
           </div>
           <div className="mt-3 flex flex-col gap-1 border-t border-white/5 pt-2">
+            {snap.refineRate > 0 && <Row label="Refinería">+{fmt(snap.refineRate)}/s</Row>}
+            {party > 1 && <Row label="Dificultad">×{partyHp(party).toFixed(1)} vida · ×{partyDmg(party).toFixed(1)} daño ({party} jugadores)</Row>}
             <Row label="Arma">{weapon(snap.lv.gun).name}</Row>
             <Row label="Vehículo">{vehicle(snap.lv.veh || 0).name}</Row>
             <Row label="Piezas nave">{snap.superShip ? 'Montada ✓' : `${snap.parts?.length ?? 0} / ${PARTS.length}`}</Row>

@@ -1,4 +1,4 @@
-import { TOOLS, fmt } from '../game/config'
+import { TOOLS, fmt, moonOk } from '../game/config'
 import { btn, Key, panel } from './Hud'
 import { Close, Coin } from './Icons'
 import ToolPreview from './ToolPreview'
@@ -42,7 +42,8 @@ export default function ToolShop({ snap, onBuy, onClose }) {
               {TOOLS.map((t, i) => {
                 const have = i <= owned
                 const isNext = i === owned + 1
-                const can = isNext && snap.coins >= t.cost
+                const gate = !moonOk(t, snap.moon)
+                const can = isNext && !gate && snap.coins >= t.cost
                 return (
                   <div key={t.id} className="flex-1 flex flex-col items-center px-1 pt-3 pb-4">
                     {/* etiqueta con número */}
@@ -80,7 +81,8 @@ export default function ToolShop({ snap, onBuy, onClose }) {
                       {i < owned && (
                         <span className="rounded-[2px] bg-slate-700 px-2 py-0.5 text-xs font-bold text-white">Tuya</span>
                       )}
-                      {isNext && (
+                      {isNext && gate && <span className="rounded-[2px] bg-indigo-500/30 px-2 py-0.5 text-xs font-bold text-indigo-900">Requiere Luna {t.moon + 1}</span>}
+                      {isNext && !gate && (
                         <button
                           onClick={() => onBuy('size')}
                           disabled={!can}

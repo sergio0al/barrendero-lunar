@@ -11,10 +11,12 @@ export const ROBOTS = [
   { id: 'monster', name: 'Coche monstruo', r: 82, v: 145, tank: 14000, pow: 0.6, cost: 19000000 },
   { id: 'ufo', name: 'Platillo volante', r: 95, v: 270, tank: 34000, pow: 0.7, cost: 95000000 },
   { id: 'mothership', name: 'Nave nodriza OVNI', r: 110, v: 320, tank: 85000, pow: 0.8, cost: 480000000 },
+  // de la segunda luna en adelante (moon = luna mínima para comprarlo)
+  { id: 'swarm', name: 'Enjambre estelar', r: 130, v: 380, tank: 240000, pow: 0.9, cost: 3e9, moon: 1 },
 ]
 
 // Modelos que vuelan: sombra más separada y suave
-const FLYING = new Set(['drone', 'ufo', 'mothership'])
+const FLYING = new Set(['drone', 'ufo', 'mothership', 'swarm'])
 
 export const BAYS = 4
 export const bayMult = (i) => [1, 1.6, 2.5, 4][i] // las bahías siguientes cuestan más
@@ -363,6 +365,15 @@ const designs = {
 }
 
 // Dibuja un robot. a = rumbo; load/cap para la barrita de depósito (opcional).
+// Enjambre estelar: la nave nodriza en tonos cian con tres drones que la rodean
+designs.swarm = (g, r, t) => {
+  g.save(); g.filter = 'hue-rotate(150deg) saturate(1.4)'; designs.mothership(g, r * 0.8, t); g.restore()
+  for (let k = 0; k < 3; k++) {
+    const a = t * 1.6 + (k * Math.PI * 2) / 3
+    g.save(); g.translate(Math.cos(a) * r * 0.95, Math.sin(a) * r * 0.95); designs.drone(g, r * 0.22, t); g.restore()
+  }
+}
+
 export function drawRobot(g, id, x, y, r, a, t, load = 0, cap = 0) {
   const full = cap > 0 && load >= cap
   // sombra (los que vuelan: sombra más separada y suave)

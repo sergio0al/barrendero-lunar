@@ -38,6 +38,9 @@ const DESIGN = [
     pts: cham(260, 1180, 740, 440, 70) },
   { id: 'robots', name: 'Hangar de robots', sub: 'Robots', color: '#14b8a6', off: [-150, -16], px: 2360, py: 1340, sign: [1880, 1232],
     pts: [[1700, 1180], [2380, 1180], [2460, 1280], [2460, 1620], [1700, 1620]] },
+  // nueva: debajo de la Armería, en el ala este
+  { id: 'refinery', name: 'Refinería', sub: 'Ingresos pasivos', color: '#84cc16', off: [0, 0], px: 2420, py: 930, sign: [2395, 1010],
+    pts: [[2270, 650], [2520, 650], [2580, 770], [2580, 960], [2520, 1070], [2270, 1070], [2210, 960], [2210, 770]] },
 ]
 const shift = ([x, y], [dx, dy]) => [x + dx, y + dy]
 export const ROOMS = DESIGN.map((r) => {
@@ -63,6 +66,7 @@ const HALLS = [
   { x: 1880, y: 950, w: 90, h: 254 }, // hangar secreto ↔ hangar de robots
   { x: 1110, y: 1230, w: 150, h: 90 }, // garaje ↔ esclusa
   { x: 1440, y: 1230, w: 150, h: 90 }, // esclusa ↔ hangar de robots
+  { x: 2270, y: 530, w: 90, h: 150 }, // armería ↔ refinería
 ]
 // Una puerta automática por pasillo, a medio camino entre las dos salas: [x, y, 'h' | 'v', sala, sala]
 // ('h' = la puerta cruza un pasillo vertical; 'v' = cruza uno horizontal). Se abren al acercarte,
@@ -82,10 +86,11 @@ const DOORS = [
   [1925, 1077, 'h', 'super', 'robots'],
   [1185, 1275, 'v', 'vehicles', 'airlock'],
   [1515, 1275, 'v', 'airlock', 'robots'],
+  [2315, 603, 'h', 'weapons', 'refinery'],
 ]
 
 // Salas que hay que comprar (precio en monedas). Tolva, Dormitorio y esclusa son gratis.
-export const ROOM_COST = { upgrades: 40, tools: 80, vehicles: 250, weapons: 400, suits: 800, robots: 1500, super: 5000 }
+export const ROOM_COST = { upgrades: 40, tools: 80, vehicles: 250, weapons: 400, suits: 800, robots: 1500, super: 5000, refinery: 20000 }
 export const LOCKABLE = Object.keys(ROOM_COST)
 const unlocked = new Set(LOCKABLE)
 // Salas compradas de la partida (el motor la mantiene al día)
@@ -112,6 +117,31 @@ export function lockedDoorNear(x, y, maxD = 120) {
     best = { id, name: r.name, cost: ROOM_COST[id] }
   }
   return best
+}
+// Al comprar una sala, el barrendero entra solo: puerta por la que se entra a la sala id desde (x, y),
+// la dirección hacia dentro y un punto ya dentro de la sala. null si no hay ninguna cerca.
+export function roomEntry(id, x, y) {
+  let best = null, bd = Infinity
+  for (const d of DOORS) {
+    const [dx, dy, , a, b] = d
+    if (a !== id && b !== id) continue
+    const dist = Math.hypot(x - dx, y - dy)
+    if (dist < bd) { bd = dist; best = d }
+  }
+  if (!best) return null
+  const [dx, dy, o] = best
+  const r = ROOMS.find((q) => q.id === id)
+  const dir = o === 'h' ? [0, Math.sign(r.py - dy) || 1] : [Math.sign(r.px - dx) || 1, 0]
+  const hall = HALLS.find((h) => dx >= h.x && dx <= h.x + h.w && dy >= h.y && dy <= h.y + h.h)
+  const half = hall ? (o === 'h' ? hall.h : hall.w) / 2 : 75
+  // un poco dentro de la sala (si ahí no se puede estar, más cerca de la puerta)
+  let inside = null
+  for (let k = 90; k >= 30; k -= 10) {
+    const p = [dx + dir[0] * (half + k), dy + dir[1] * (half + k)]
+    if (canWalk(p[0], p[1]) && inPoly(r.pts, p[0], p[1])) { inside = p; break }
+  }
+  inside ??= [dx + dir[0] * (half + 20), dy + dir[1] * (half + 20)]
+  return { door: [dx, dy], dir, before: [dx - dir[0] * (half + 10), dy - dir[1] * (half + 10)], inside }
 }
 const DOOR_W = 90 // ancho del pasillo
 const DOOR_NEAR = 150 // a esta distancia se abre
@@ -228,6 +258,14 @@ function roomFloor(g, r) {
     g.strokeStyle = '#a8a29e'; g.lineWidth = 2
     for (let i = 0; i < w; i += 125) line(g, x + i, y, x + i, y + h)
     for (let j = 0; j < h; j += 125) line(g, x, y + j, x + w, y + j)
+  } else if (r.id === 'refinery') { // chapa amarilla con tuberías
+    g.fillStyle = '#ecfccb'; g.fillRect(x, y, w, h)
+    g.strokeStyle = '#d9f99d'; g.lineWidth = 2
+    for (let i = 0; i < w; i += 40) line(g, x + i, y, x + i, y + h)
+    for (let j = 0; j < h; j += 40) line(g, x, y + j, x + w, y + j)
+    g.strokeStyle = '#a3e635'; g.lineWidth = 10; g.lineCap = 'round'
+    line(g, x + 40, y + 60, x + w - 40, y + 60); line(g, x + w - 60, y + 60, x + w - 60, y + h - 50)
+    g.lineCap = 'butt'
   } else { // rejilla turquesa
     g.fillStyle = '#ccfbf1'; g.fillRect(x, y, w, h)
     g.strokeStyle = '#99f6e4'; g.lineWidth = 2
@@ -439,6 +477,7 @@ function glyph(g, id, c) {
   else if (id === 'super') { P([...Array.from({ length: 10 }, (_, k) => { const a = -Math.PI / 2 + (k * Math.PI) / 5, r = k % 2 ? 7 : 16; return [Math.cos(a) * r, Math.sin(a) * r] })]); g.closePath(); g.fill() }
   else if (id === 'vehicles') { P(Array.from({ length: 6 }, (_, k) => [Math.cos(k * 1.047) * 13, Math.sin(k * 1.047) * 13])); g.closePath(); g.stroke(); g.fillRect(-4, -4, 8, 8) }
   else if (id === 'robots') { g.strokeRect(-11, -8, 22, 18); P([[0, -8], [0, -15]]); g.stroke(); g.fillRect(-6, -2, 4, 4); g.fillRect(2, -2, 4, 4) }
+  else if (id === 'refinery') { P([[3, -15], [-8, 2], [1, 2], [-3, 15], [9, -3], [0, -3]]); g.closePath(); g.fill() }
   g.lineCap = 'butt'
 }
 

@@ -2,27 +2,32 @@
 export const CELL = 2 // tamaño (px) de cada celda de polvo: pequeño = bordes nítidos
 export const UNIT = 0.001 * CELL * CELL // kg que da una celda llena (igual por px² que antes)
 
-// Herramientas: lo que lleva el barrendero en las manos. Son finas a propósito:
-// para limpiar mucho hacen falta robots y vehículos.
+// Herramientas: lo que lleva el barrendero en las manos. Cada una es bastante más grande que la
+// anterior (antes crecían 2-4 px por un precio ×5: no se notaban). moon = luna en la que se puede
+// comprar (0 = la primera): las dos últimas son para las lunas siguientes.
 export const TOOLS = [
-  { id: 'swab', name: 'Bastoncillo', r: 8 },
-  { id: 'cloth', name: 'Paño', r: 10, cost: 30 },
-  { id: 'sponge', name: 'Esponja', r: 12, cost: 150 },
-  { id: 'brush', name: 'Cepillo', r: 14, cost: 700 },
-  { id: 'broom', name: 'Escoba', r: 16, cost: 3500 },
-  { id: 'mop', name: 'Fregona', r: 19, cost: 18000 },
-  { id: 'wide', name: 'Mopa ancha', r: 22, cost: 90000 },
-  { id: 'machine', name: 'Barredora lunar', r: 26, cost: 500000 },
-  { id: 'broom2', name: 'Escoba doble', r: 30, cost: 2800000 },
-  { id: 'magic', name: 'Escoba mágica', r: 34, cost: 16000000 },
-  { id: 'cosmic', name: 'Escoba cósmica', r: 38, cost: 90000000 },
+  { id: 'swab', name: 'Bastoncillo', r: 9 },
+  { id: 'cloth', name: 'Paño', r: 12, cost: 30 },
+  { id: 'sponge', name: 'Esponja', r: 15, cost: 150 },
+  { id: 'brush', name: 'Cepillo', r: 18, cost: 700 },
+  { id: 'broom', name: 'Escoba', r: 22, cost: 3500 },
+  { id: 'mop', name: 'Fregona', r: 26, cost: 18000 },
+  { id: 'wide', name: 'Mopa ancha', r: 31, cost: 90000 },
+  { id: 'machine', name: 'Barredora lunar', r: 36, cost: 500000 },
+  { id: 'broom2', name: 'Escoba doble', r: 42, cost: 2800000 },
+  { id: 'magic', name: 'Escoba mágica', r: 48, cost: 16000000 },
+  { id: 'cosmic', name: 'Escoba cósmica', r: 55, cost: 90000000 },
+  { id: 'nebula', name: 'Aspiradora nebular', r: 63, cost: 7e8, moon: 1 },
+  { id: 'galactic', name: 'Escoba galáctica', r: 72, cost: 6e9, moon: 2 },
 ]
 export const tool = (l) => TOOLS[Math.min(l, TOOLS.length - 1)]
+// ¿Se puede comprar ya en esta luna? (item con moon = luna mínima)
+export const moonOk = (item, moonLv = 0) => (item?.moon ?? 0) <= (moonLv || 0)
 
 export const stats = {
   radius: (l) => tool(l).r,
-  power: (l) => Math.min(1, 0.35 * 1.22 ** l),
-  capacity: (l) => Math.floor(60 * 1.45 ** l),
+  power: (l) => Math.min(1, 0.45 * 1.2 ** l),
+  capacity: (l) => Math.floor(80 * 1.45 ** l),
   value: (l) => 1.4 ** l,
   drain: (l) => 6 * 1.45 ** l, // kg/s que se vacían en el punto de venta
   autoEvery: (l) => (l > 0 ? Math.max(1.5, 16 - 1.6 * l) : 0), // segundos
@@ -41,7 +46,7 @@ export const UPGRADES = [
     name: 'Cerdas duras',
     base: 25,
     mult: 1.6,
-    max: 6,
+    max: 5,
     desc: (l) =>
       `Limpia ${Math.round(stats.power(l) * 100)}% → ${Math.round(stats.power(l + 1) * 100)}% por pasada`,
   },

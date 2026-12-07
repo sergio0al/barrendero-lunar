@@ -9,7 +9,8 @@ import { Engine, FIGHT, SPAWN } from './engine'
 import { CAVES, MOUTH_R, caveWalk } from './cave'
 import { doorXY } from './sites'
 import { ENTRY, ROOMS, ROOM_COST, lockedDoorNear, nearDesk, padAt, setUnlocked } from './interior'
-import { makeCrew } from './crew'
+import { cueStep, makeCrew } from './crew'
+import { fx, migrateSkills } from './skills'
 import { visitorById } from './visitors'
 import { hostRoom, joinRoom } from './net'
 import { fireMate, freeId, makeMate, nearestAim, playerSuit } from './coop'
@@ -34,7 +35,7 @@ export function walletOf(s) {
   const base = newState()
   const w = {}
   for (const k of WALLET) w[k] = s?.[k] ?? base[k]
-  w.lv = { ...base.lv, ...(s?.lv ?? {}) }
+  w.lv = migrateSkills({ ...base.lv, ...(s?.lv ?? {}) })
   w.hp ??= 100
   w.goal ??= 0
   return plain(w)
@@ -99,9 +100,10 @@ export class HostLink {
     const e = this.eng, p = g.mate.p
     g.seen = performance.now()
     if (d.t === 'in') g.mate.input = d
+    else if (d.t === 'chest') this.chest(g, d.k)
     else if (d.t === 'bye') { this.leave(conn); setTimeout(() => conn.close(), 100) } // se ha ido (cierra o recarga la página)
     else if (d.t === 'heal') {
-      p.hp = 100 // placa de curar de la base
+      p.hp = e.maxHp(p) // placa de curar de la base
     } else if (d.t === 'buy') {
       // lo de la partida (robots, salas, piezas de la nave) lo paga él, pero se queda en la partida
       const world = {
@@ -118,10 +120,27 @@ export class HostLink {
         },
       }[d.kind]
       const fn = GUEST_BUYS[d.kind]
-      const msg = world ? world() : fn ? fn(p, d.id) : null
+      const msg = world ? world() : fn ? fn(p, d.id, e.s.moon) : null
       if (msg) e.tell(p, msg)
       g.mate.suit = this.suitOf(g.mate) // por si se ha cambiado de traje
     }
+  }
+
+  // El invitado abre un cofre (con E) en la cueva en la que está: cobra él
+  chest(g, k) {
+    const e = this.eng, m = g.mate, s = e.s
+    if (!m.loc?.startsWith('cave:')) return
+    const open = () => {
+      const c = e.cave?.chests[k]
+      if (c && Math.hypot(m.x - c.x, m.y - c.y) < 90) e.openChest(k, m.p)
+    }
+    if (e.loc() === m.loc) return open()
+    // en una cueva en la que no estás tú: se abre en la copia de esa cueva
+    const inst = this.caves.get(m.loc)
+    if (!inst) return
+    const scene = s.scene, cave = s.cave, cv = e.cave, fl = e.floats
+    s.scene = 'cave'; s.cave = inst.id; e.cave = inst.cave; e.floats = inst.floats
+    try { open() } finally { inst.floats = e.floats; s.scene = scene; s.cave = cave; e.cave = cv; e.floats = fl }
   }
 
   // token: el mismo navegador aunque recargue la página. Si vuelve antes de que se note que se fue,
@@ -533,7 +552,10 @@ export class GuestEngine extends Engine {
       // astronautas rescatados que trabajan en la base (si el anfitrión rescata a otro, aparece)
       const crewKey = s.rescued.join(',')
       if (crewKey !== (this.crewKey ??= crewKey)) { this.crewKey = crewKey; this.crew = makeCrew(s.rescued.map(visitorById).filter(Boolean)) }
-      if (s.moon !== this.moon) { this.moon = s.moon; this.zones.clear(); this.packed = {} } // luna nueva
+      if (s.moon !== this.moon) { // luna nueva: también ves el viaje
+        if (s.moon > this.moon) this.moonTrans = { t: 0, from: this.moon, to: s.moon }
+        this.moon = s.moon; this.zones.clear(); this.packed = {}
+      }
       this.zoneClean = d.zoneClean
     }
     // tu ficha (la lleva el anfitrión)
@@ -626,7 +648,10 @@ export class GuestEngine extends Engine {
   // ---- bucle del invitado ----
   update(dt) {
     const s = this.s
+    this.tickMoonTrans(dt)
     if (this.trans) this.walkTrans(dt) // entrando o saliendo de la base (llama a enterBase / exitBase)
+    else if (this.cut && s.scene === 'base') { this.walkCut(dt); this.crewStep(dt) } // acabas de abrir una sala
+    else if (this.moonTrans) this.pl.moving = false
     else if (s.scene === 'base') this.walkBase(dt)
     else if (this.wait) this.pl.moving = false
     else if (s.scene === 'cave') this.guestCave(dt)
@@ -637,13 +662,15 @@ export class GuestEngine extends Engine {
       const pr = this.prompt
       if (pr.cave != null) this.startTrans('site', () => this.enterCave(pr.cave))
       else if (pr.site) this.startTrans('site', () => { this.enterCave('station'); s.cy = this.cave.start.y; this.pl.a = -Math.PI / 2 })
-      else if (pr.exit) this.startTrans('site', () => this.exitCave())
+      else if (pr.exit) this.extract(() => this.exitCave())
+      else if (pr.chest != null) this.link.send({ t: 'chest', k: pr.chest }) // lo abre el anfitrión (y te paga a ti)
       else if (pr.unlock) {
         this.link.send({ t: 'buy', kind: 'room', id: pr.unlock })
         // se abre ya en tu pantalla (el anfitrión lo confirma en un momento)
         ;(this.pendRooms ??= new Map()).set(pr.unlock, performance.now())
         s.coins -= ROOM_COST[pr.unlock]
         this.applyRooms((s.rooms ?? []).filter((id) => id !== pr.unlock))
+        this.startRoomIntro(pr.unlock)
       }
       else if (pr.diary) this.openDiary = true
       else if (pr.note != null) this.readNote = pr.note
@@ -697,9 +724,16 @@ export class GuestEngine extends Engine {
   // placa de curar se piden al anfitrión, que es quien lleva tu ficha
   walkBase(dt) {
     this.walkInterior(dt)
-    // los astronautas de la base: los mueve el anfitrión; aquí van suaves hacia donde dice
+    this.crewStep(dt)
+    this.guestBase(dt)
+  }
+
+  // Los astronautas de la base: los mueve el anfitrión; aquí van suaves hacia donde dice
+  // (menos el que viene a contarte su sala tras abrirla: ese lo mueves tú)
+  crewStep(dt) {
     const f = Math.min(1, dt * 12)
     for (const c of this.crew) {
+      if (c.cue) { cueStep(c, dt, this.s.ix, this.s.iy); continue }
       if (c.tx == null) continue
       const d = Math.hypot(c.tx - c.x, c.ty - c.y)
       if (d > 200) { c.x = c.tx; c.y = c.ty } else { c.x += (c.tx - c.x) * f; c.y += (c.ty - c.y) * f }
@@ -708,6 +742,9 @@ export class GuestEngine extends Engine {
       c.a += da * Math.min(1, dt * 10)
       if (c.job === 'walk') c.walk += dt * 10
     }
+  }
+
+  guestBase(dt) {
     // puertas cerradas (las abres para todos, con tu dinero) y el diario de la mesa
     const s = this.s
     const door = lockedDoorNear(s.ix, s.iy)
@@ -718,7 +755,7 @@ export class GuestEngine extends Engine {
     this.selling = pad === 'tolva' && this.s.bucket > 0
     this.sellFloat -= dt
     if ((this.sellAcc > 0 && !this.selling) || (this.sellAcc > 0 && this.sellFloat <= 0)) this.flushSell()
-    if (pad === 'heal' && this.s.hp < 100) { this.healT = (this.healT ?? 0) - dt; if (this.healT <= 0) { this.healT = 0.5; this.link.send({ t: 'heal' }) } }
+    if (pad === 'heal' && this.s.hp < this.maxHp()) { this.healT = (this.healT ?? 0) - dt; if (this.healT <= 0) { this.healT = 0.5; this.link.send({ t: 'heal' }) } }
     this.lastPad = pad
   }
 
@@ -743,7 +780,7 @@ export class GuestEngine extends Engine {
       d = Math.atan2(Math.sin(d), Math.cos(d))
       p.a += d * Math.min(1, dt * 11)
       const len = Math.hypot(dx, dy)
-      const v = this.vehicle().v * (this.buffs.turbo ? 1.5 : 1) * (hasSkill(s, 'speed') ? 1.12 : 1) * this.staminaMul(dt, true) * dt
+      const v = this.vehicle().v * (this.buffs.turbo ? 1.5 : 1) * (hasSkill(s, 'speed') ? 1.12 : 1) * fx.stride(s) * this.staminaMul(dt, true) * dt
       p.walk += dt * 12
       const pr = BODY_R + 2 + this.vehicle().w * 0.4
       let [nx, ny, rock] = pushOut(s.px + (dx / len) * v, s.py + (dy / len) * v, pr)
@@ -786,7 +823,7 @@ export class GuestEngine extends Engine {
       d = Math.atan2(Math.sin(d), Math.cos(d))
       p.a += d * Math.min(1, dt * 9)
       const len = Math.hypot(dx, dy)
-      const v = 175 * this.speedMul * this.staminaMul(dt, true) * dt
+      const v = 175 * fx.stride(s) * this.speedMul * this.staminaMul(dt, true) * dt
       p.walk += dt * 11
       const nx = s.cx + (dx / len) * v, ny = s.cy + (dy / len) * v
       if (ok(nx, ny)) { s.cx = nx; s.cy = ny }
@@ -795,6 +832,8 @@ export class GuestEngine extends Engine {
     }
     const near = Math.hypot(s.cx - cv.start.x, s.cy - cv.start.y) < (cv.kind ? 70 : 80)
     this.prompt = near ? { text: cv.kind ? 'Pulsa E para salir de la estación' : 'Pulsa E para salir de la cueva', ok: true, exit: true } : null
+    this.chestNear = this.chestAt(s.cx, s.cy)
+    this.chestPrompt()
     // terminales de la estación: se pueden leer
     if (!this.prompt && cv.kind) for (const tm of cv.terminals) if (Math.hypot(s.cx - tm.x, s.cy - tm.y) < 62) this.prompt = { text: 'Pulsa E: leer el terminal', ok: true, note: tm.note }
   }

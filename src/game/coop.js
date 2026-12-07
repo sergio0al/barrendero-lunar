@@ -5,7 +5,7 @@
 import { stats } from './config'
 import { WORLD_H, WORLD_W, mod, wrapD } from './map'
 import { pushOut } from './boulders'
-import { weapon } from './aliens'
+import { fx, gunOf } from './skills'
 import { BODY_R } from './player'
 import { hasSkill } from './visitors'
 
@@ -54,7 +54,7 @@ export function updateMate(eng, m, dt) {
     d = Math.atan2(Math.sin(d), Math.cos(d))
     m.a += d * Math.min(1, dt * 11)
     const len = Math.hypot(dx, dy)
-    const v = eng.vehicle().v * (eng.buffs.turbo ? 1.5 : 1) * (hasSkill(s, 'speed') ? 1.12 : 1) * eng.speedMul * dt
+    const v = eng.vehicle().v * (eng.buffs.turbo ? 1.5 : 1) * (hasSkill(s, 'speed') ? 1.12 : 1) * fx.stride(s) * eng.speedMul * dt
     m.walk += dt * 12
     const [nx, ny, rock] = pushOut(m.x + (dx / len) * v, m.y + (dy / len) * v, BODY_R + 2)
     if (rock && rock.b.mineral !== 'stone') eng.mine(rock, dt)
@@ -166,13 +166,13 @@ export function nearestAim(eng, p) {
 // Dispara hacia m.aimA con su arma (la de la partida si es local); las monedas de lo que derribe son para él
 export function fireMate(eng, m, dt, want) {
   const p = m.p ?? eng.s
-  const gun = weapon(p.lv.gun)
+  const gun = gunOf(p)
   m.fireCd -= dt
   if (gun.dmg <= 0 || (!m.remote && eng.paused) || !want || m.fireCd > 0) return // el invitado tiene su propia pausa
   m.fireCd = 1 / gun.rate
   for (let i = 0; i < gun.shots; i++) {
     const a = m.aimA + (gun.shots > 1 ? (i / (gun.shots - 1) - 0.5) * gun.spread * 2 : 0)
-    eng.bullets.push({ x: m.x + Math.cos(a) * 20, y: m.y + Math.sin(a) * 20, a, life: 1.1, dmg: gun.dmg, pierce: gun.pierce, hits: new Set(), color: gun.color, speed: gun.speed, owner: p })
+    eng.bullets.push({ x: m.x + Math.cos(a) * 20, y: m.y + Math.sin(a) * 20, a, life: 1.1, dmg: gun.dmg, pierce: gun.pierce, hits: new Set(), color: gun.color, speed: gun.speed, owner: p, crit: fx.crit(p) })
   }
 }
 

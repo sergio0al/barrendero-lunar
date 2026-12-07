@@ -31,6 +31,8 @@ export const CREW = [
     look: { main: '#f9a8d4', shade: '#be185d', stripe: '#fdf2f8', helmet: '#fce7f3', visor: ['#fbcfe8', '#9d174d'], cap: '#ec4899' } },
   { name: 'Hal', room: 'super', jobs: ['tablet', 'repair'], hat: 'antenna',
     look: { main: '#c4b5fd', shade: '#5b21b6', stripe: '#fde047', helmet: '#ede9fe', visor: ['#c4b5fd', '#312e81'] } },
+  { name: 'Vera', room: 'refinery', jobs: ['repair', 'tablet', 'carry'], hat: 'goggles',
+    look: { main: '#d9f99d', shade: '#4d7c0f', stripe: '#1f2937', helmet: '#f7fee7', visor: ['#bef264', '#365314'] } },
 ]
 
 const JOB_NAME = { sweep: 'Barriendo', carry: 'Llevando cajas', repair: 'Reparando', tablet: 'Revisando datos', idle: 'Descansando', walk: 'De camino' }
@@ -59,9 +61,13 @@ function pickTarget(m) {
 }
 
 // hold = nombres de los que esperan a que hables con ellos (se quedan quietos y te miran)
+// El astronauta que te recibe al comprar una sala (el primero de esa sala)
+export const roomHost = (crew, id) => crew.find((m) => m.room === id && CREW.some((c) => c.name === m.name))
+
 export function updateCrew(crew, dt, hold, px, py) {
   for (const m of crew) {
     if (isLocked(m.room)) continue
+    if (m.cue && cueStep(m, dt, px, py)) continue
     if (hold.has(m.name)) {
       if (m.job === 'walk') { m.job = 'idle'; m.to = null }
       m.t = 1
@@ -96,6 +102,29 @@ export function updateCrew(crew, dt, hold, px, py) {
       m.job = 'walk'
     }
   }
+}
+
+// Va hacia m.cue y, al llegar, se queda quieto mirando al jugador. Devuelve true (ya está movido)
+export function cueStep(m, dt, px, py) {
+  const dx = m.cue[0] - m.x, dy = m.cue[1] - m.y, d = Math.hypot(dx, dy)
+  const v = SPEED * 1.8 * dt
+  let face = Math.atan2(py - m.y, px - m.x)
+  if (d > v) {
+    m.x += (dx / d) * v
+    m.y += (dy / d) * v
+    m.walk += dt * 12
+    m.job = 'walk'
+    face = Math.atan2(dy, dx)
+  } else {
+    m.x = m.cue[0]; m.y = m.cue[1]
+    m.job = 'idle'
+  }
+  let ta = face - m.a
+  ta = Math.atan2(Math.sin(ta), Math.cos(ta))
+  m.a += ta * Math.min(1, dt * 8)
+  m.to = null
+  m.t = 2
+  return true
 }
 
 // Adorno del casco, en coordenadas del astronauta (mirando hacia +x)

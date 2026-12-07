@@ -1,7 +1,8 @@
 // Tutorial del principio: pasos con una explicación, una flecha que te dice adónde ir
 // y una condición para pasar al siguiente. s.tut = paso actual (-1 = terminado o saltado).
 import { BASE, ZONES } from './map'
-import { IH, ROOMS } from './interior'
+import { DESK, IH, ROOMS } from './interior'
+import { SKILLS } from './skills'
 
 const pad = (id) => {
   const r = ROOMS.find((q) => q.id === id)
@@ -9,7 +10,7 @@ const pad = (id) => {
 }
 const SWEEP_KG = 30
 const WALK_PX = 250 // lo que hay que andar en el primer paso
-const upgradesBought = (s) => ['cap', 'value', 'power', 'drain', 'auto'].reduce((a, k) => a + (s.lv[k] || 0), 0)
+const upgradesBought = (s) => SKILLS.reduce((a, k) => a + (s.lv[k.id] || 0), 0)
 
 export const STEPS = [
   {
@@ -73,12 +74,20 @@ export const STEPS = [
   {
     id: 'upgrade',
     title: 'Mejora tu equipo',
-    text: 'Pisa la placa del Laboratorio y compra una mejora: un bidón más grande, mejor precio por kg, barrer más fuerte…',
+    text: 'Pisa la placa del Laboratorio: las mejoras forman un árbol de habilidades. Activa el nodo del centro (Laboratorio) y se abrirán las ramas: bidón más grande, polvo más valioso, barrer más fuerte…',
     guide: () => pad('upgrades'),
     done: (s, e, ctx) => {
       ctx.lv ??= upgradesBought(s)
       return upgradesBought(s) > ctx.lv
     },
+    next: 'Más tarde',
+  },
+  {
+    id: 'guide',
+    title: 'Tu libro de guía',
+    text: 'En la mesa del Dormitorio está tu diario, el libro de guía del juego. Acércate y pulsa E: apunta todo lo que descubres (criaturas, minerales, jefes, cuevas, tripulación…) y te explica cómo funciona cada cosa. Cuando tenga algo nuevo, la mesa parpadea.',
+    guide: () => ({ scene: 'base', x: DESK.x, y: DESK.y }),
+    done: (s) => !!s.diaryOpened,
     next: 'Más tarde',
   },
   {

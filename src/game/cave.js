@@ -299,11 +299,14 @@ export function renderCaveTile(cv, P, tx, ty) {
     rock: shade(base, 0.3), rockLit: shade(base, 0.34), rockDark: shade(base, 0.25), edge: shade(base, 0.13),
     ground: shade(base, 0.6), groundLit: shade(base, 0.66), groundDark: shade(base, 0.5), crack: shade(base, 0.38),
   }
+  // Las rayas en diagonal se colocan con coordenadas del mundo, no del trozo: así siguen de un trozo
+  // al de al lado sin que se vea el corte. start(c, paso) = primer k para la familia x + c·y = cte
+  const start = (c, step) => -(((x0 + c * y0) % step) + step) % step - step * Math.ceil(TILE / step)
   // roca maciza: fondo con estratos en diagonal y facetas
   g.fillStyle = col.rock
   g.fillRect(x0, y0, TILE, TILE)
   g.strokeStyle = col.rockDark; g.lineWidth = 2
-  for (let k = -TILE; k < TILE * 2; k += 70) { g.beginPath(); g.moveTo(x0 + k, y0); g.lineTo(x0 + k - TILE * 0.6, y0 + TILE); g.stroke() }
+  for (let k = start(0.6, 70); k < TILE * 2; k += 70) { g.beginPath(); g.moveTo(x0 + k, y0); g.lineTo(x0 + k - TILE * 0.6, y0 + TILE); g.stroke() }
   for (const [x, y, r, rot, v] of cv.deco.facets) if (near(x, y, r)) {
     const pts = chunk(x, y, r, 5, v, rot)
     g.fillStyle = v < 0.5 ? col.rockLit : col.rockDark; poly(g, pts); g.fill()
@@ -324,10 +327,12 @@ export function renderCaveTile(cv, P, tx, ty) {
   shape(f, 0, col.ground)
   f.globalCompositeOperation = 'source-atop'
   f.fillStyle = col.groundLit
-  for (let k = -TILE; k < TILE * 2; k += 150) { poly(f, [[x0 + k, y0], [x0 + k + 60, y0], [x0 + k - TILE * 0.4 + 60, y0 + TILE], [x0 + k - TILE * 0.4, y0 + TILE]]); f.fill() }
+  for (let k = start(0.4, 150); k < TILE * 2; k += 150) { poly(f, [[x0 + k, y0], [x0 + k + 60, y0], [x0 + k - TILE * 0.4 + 60, y0 + TILE], [x0 + k - TILE * 0.4, y0 + TILE]]); f.fill() }
   f.strokeStyle = col.groundDark; f.lineWidth = 1.5 // juntas de las losas
-  for (let k = -TILE; k < TILE * 2; k += 75) { f.beginPath(); f.moveTo(x0 + k, y0); f.lineTo(x0 + k - TILE * 0.4, y0 + TILE); f.stroke() }
-  for (let k = 0; k < TILE; k += 90) { f.beginPath(); f.moveTo(x0, y0 + k); f.lineTo(x0 + TILE, y0 + k + 20); f.stroke() }
+  for (let k = start(0.4, 75); k < TILE * 2; k += 75) { f.beginPath(); f.moveTo(x0 + k, y0); f.lineTo(x0 + k - TILE * 0.4, y0 + TILE); f.stroke() }
+  // juntas casi horizontales: pendiente fija en el mundo (y = x·0,02 + cte), alineadas entre trozos
+  const hz = 0.02, k0 = -((((y0 - hz * x0) % 90) + 90) % 90)
+  for (let k = k0; k < TILE + 90; k += 90) { f.beginPath(); f.moveTo(x0, y0 + k); f.lineTo(x0 + TILE, y0 + k + hz * TILE); f.stroke() }
   g.drawImage(fl, x0, y0)
   // arena: marcas rituales octogonales y arañazos
   const A = cv.arena
