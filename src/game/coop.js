@@ -100,7 +100,9 @@ function updateRemote(eng, m, dt) {
   m.x = inp.x; m.y = inp.y; m.moving = inp.moving; m.aimA = inp.aimA
   if (m.moving) {
     // empujando contra una roca con mineral: la pica (la roca está justo delante)
-    const [, , rock] = pushOut(m.x + Math.cos(m.a) * 4, m.y + Math.sin(m.a) * 4, BODY_R + 2)
+    // (con el mismo radio con el que choca él, que depende de su vehículo, y un poco más: se para justo en el borde)
+    const pr = BODY_R + 2 + eng.vehicle(m.p).w * 0.4
+    const [, , rock] = pushOut(m.x + Math.cos(m.a) * 6, m.y + Math.sin(m.a) * 6, pr + 3)
     if (rock && rock.b.mineral !== 'stone') eng.mine(rock, dt, m.p ?? eng.s)
   }
   sweepMate(eng, m)

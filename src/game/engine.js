@@ -565,6 +565,7 @@ export class Engine {
   enterSite() {
     const s = this.s
     this.startTrans('site', () => {
+      this.net?.keepMoon()
       this.clearFight()
       this.tip = this.brush = null
       s.scene = 'cave'
@@ -871,6 +872,7 @@ export class Engine {
 
   // ---------- dentro de la base ----------
   enterBase() {
+    this.net?.keepMoon() // online: fuera sigue todo para los invitados
     if (this.s.lost?.follow) this.rescueLost()
     this.s.scene = 'base'
     this.s.ix = ENTRY.x
@@ -889,6 +891,7 @@ export class Engine {
     this.pl.a = Math.PI / 2
     this.tip = this.brush = null
     this.pad = null
+    this.net?.takeMoon() // online: vuelves a la Luna tal como la han dejado los invitados
   }
 
   // Dentro de la base vas a pie; al pisar una plataforma se abre su sala
@@ -1110,7 +1113,7 @@ export class Engine {
     const ghost = this.ghost
     // enemigos: van a por el jugador más cercano (cada uno tiene su vida).
     // Online, si estás en pausa el juego sigue para los demás, pero a ti no te buscan ni te pegan
-    const away = this.paused || document.hidden
+    const away = this.paused || document.hidden || ghost // ghost: tú no estás aquí
     const players = (s.scene === 'moon' ? moonPlayers(this) : this.cavePlayers()).filter((q) => !(away && q.host))
     if (!players.length) return // no hay nadie jugando aquí
     // aparecen enemigos: en la Luna al azar, en la cueva los que hay colocados al acercarte
@@ -1418,6 +1421,7 @@ export class Engine {
 
   enterCave(i) {
     const s = this.s
+    this.net?.keepMoon()
     s.scene = 'cave'
     s.cave = i
     this.loadCave(i)
@@ -1442,6 +1446,7 @@ export class Engine {
     this.caveTiles = null
     this.clearFight()
     this.tip = this.brush = null
+    this.net?.takeMoon()
   }
 
   // Pieza que espera en el suelo (jefe derrotado pero pieza sin recoger)

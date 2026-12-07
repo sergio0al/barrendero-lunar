@@ -12,11 +12,11 @@ import { ENTRY, ROOMS, ROOM_COST, lockedDoorNear, nearDesk, padAt, setUnlocked }
 import { makeCrew } from './crew'
 import { visitorById } from './visitors'
 import { hostRoom, joinRoom } from './net'
-import { freeId, makeMate, nearestAim, playerSuit } from './coop'
+import { fireMate, freeId, makeMate, nearestAim, playerSuit } from './coop'
 import { CELL, fmt, goal, newState, stats } from './config'
 import { GUEST_BUYS, buildSuper, buyRoom, payBay } from './shop'
 import { BASE, WORLD_H, WORLD_W, ZH, ZONES, ZW, decode, encode, mod, wrapD, zoneAt, zoneDist } from './map'
-import { pushOut, setMined } from './boulders'
+import { mineralById, pushOut, setMined } from './boulders'
 import { BODY_R } from './player'
 import { hasSkill } from './visitors'
 
@@ -45,8 +45,10 @@ const off = (p, tip) => (tip ? [wrapD(tip.x - p.x, WORLD_W), wrapD(tip.y - p.y, 
 // Cómo se ve un jugador: dónde está, hacia dónde mira, su equipo, su traje y dónde lleva la herramienta
 const pose = (id, p, extra) => ({ id, x: p.x, y: p.y, a: p.a, walk: p.walk, moving: p.moving, aimA: p.aimA, ...extra })
 const look = (lv) => ({ size: lv.size, gun: lv.gun || 0, veh: lv.veh || 0 })
-const NOFIGHT = { enemies: [], bullets: [], orbs: [], blasts: [], floats: [], boss: null, rings: [], marks: [], bossDeath: null, dropAt: null }
+const NOFIGHT = { crystals: [], enemies: [], bullets: [], orbs: [], blasts: [], floats: [], boss: null, rings: [], marks: [], bossDeath: null, dropAt: null }
 // de 'cave:3' / 'cave:station' a la cueva (3 / 'station')
+// lo que hay en la Luna mientras se juega en ella (sin ti: ver keepMoon / tickMoon)
+const MOON = ['enemies', 'bullets', 'orbs', 'rings', 'marks', 'blasts', 'floats', 'crystals']
 const caveId = (loc) => { const v = loc.slice(5); return v === 'station' ? v : Number(v) }
 
 // Junta rectángulos que se solapan (o casi) para mandar menos trozos
@@ -75,6 +77,7 @@ export class HostLink {
     this.stateT = 0
     this.seq = 0
     this.moon = eng.s.moon
+    this.moonInst = null // la Luna cuando tú estás dentro de algún sitio y fuera quedan invitados
     this.away = new Map() // token → { mate, t }: los que se acaban de ir (si vuelven en 2 min, recuperan su ficha)
     this.caves = new Map() // 'cave:<id>' → cueva con invitados en la que no estás tú (FIGHT)
     eng.net = this
@@ -209,6 +212,7 @@ export class HostLink {
   tickCaves(dt) {
     const e = this.eng, s = e.s
     if (e.final) return
+    this.tickMoon(dt)
     const mine = s.scene === 'cave' ? 'cave:' + s.cave : null
     const want = new Set()
     for (const m of e.mates) if (m.p && m.input && m.loc?.startsWith('cave:') && m.loc !== mine) want.add(m.loc)
@@ -245,11 +249,62 @@ export class HostLink {
     }
   }
 
+  // ---- la Luna sigue para los invitados aunque tú estés en la base o en una cueva ----
+  keepMoon() {
+    const e = this.eng
+    if (e.s.scene !== 'moon' || e.final || !e.mates.some((m) => m.p && m.loc === 'moon')) return
+    const inst = { alienTimer: e.alienTimer, crystalTimer: e.crystalTimer }
+    for (const k of MOON) inst[k] = e[k]
+    inst.blasts = e.blasts.filter((b) => !b.cave)
+    inst.floats = e.floats.filter((f) => !f.cave && !f.base)
+    for (const k of MOON) e[k] = []
+    this.moonInst = inst
+  }
+
+  takeMoon() {
+    const e = this.eng, inst = this.moonInst
+    this.moonInst = null
+    if (!inst) return
+    for (const k of MOON) e[k] = inst[k]
+    e.alienTimer = inst.alienTimer
+    e.crystalTimer = inst.crystalTimer
+  }
+
+  tickMoon(dt) {
+    const e = this.eng, s = e.s
+    const out = e.mates.filter((m) => m.p && m.input && m.loc === 'moon')
+    if (s.scene === 'moon' || !out.length) { if (s.scene !== 'moon') this.moonInst = null; return }
+    const inst = (this.moonInst ??= { enemies: [], bullets: [], orbs: [], rings: [], marks: [], blasts: [], floats: [], crystals: [], alienTimer: 3, crystalTimer: 3 })
+    const saved = { alienTimer: e.alienTimer, crystalTimer: e.crystalTimer, scene: s.scene }
+    for (const k of MOON) { saved[k] = e[k]; e[k] = inst[k] }
+    e.alienTimer = inst.alienTimer
+    e.crystalTimer = inst.crystalTimer
+    s.scene = 'moon'
+    e.ghost = true
+    try {
+      for (const m of out) fireMate(e, m, dt, m.input.fire)
+      e.updateCombat(dt)
+      for (const b of e.blasts) b.t += dt * 2.5
+      e.blasts = e.blasts.filter((b) => b.t < 1)
+      for (const f of e.floats) f.t += dt
+      e.floats = e.floats.filter((f) => f.t < (f.life ?? 1.4))
+    } finally {
+      for (const k of MOON) { inst[k] = e[k]; e[k] = saved[k] }
+      inst.alienTimer = e.alienTimer
+      inst.crystalTimer = e.crystalTimer
+      e.alienTimer = saved.alienTimer
+      e.crystalTimer = saved.crystalTimer
+      s.scene = saved.scene
+      e.ghost = false
+    }
+  }
+
   // Lo que se ve de una pelea (la de la Luna o la de una cueva), para mandarlo
   fightOf(f, cave) {
     for (const en of f.enemies) en.nid ??= ++this.seq
-    const here = (o) => !!o.cave === cave
+    const here = (o) => !!o.cave === cave && !o.base
     return {
+      crystals: cave ? [] : (f.crystals ?? []).map((c) => ({ x: c.x, y: c.y })),
       enemies: plain(f.enemies),
       bullets: f.bullets.map((b) => [b.x, b.y, b.a, b.speed, b.color, b.life]),
       orbs: f.orbs.map((o) => ({ x: o.x, y: o.y, vx: o.vx, vy: o.vy, r: o.r, color: o.color, fin: !!o.fin, life: o.life })),
@@ -338,7 +393,7 @@ export class HostLink {
     const fightFor = (loc) => {
       if (!fights.has(loc)) {
         let f = null
-        if (loc === 'moon' && hostLoc === 'moon') f = this.fightOf(e, false)
+        if (loc === 'moon') { const src = hostLoc === 'moon' ? e : this.moonInst; if (src) f = this.fightOf(src, false) }
         else if (loc?.startsWith('cave:')) { const src = hostLoc === loc ? e : this.caves.get(loc); if (src) f = this.fightOf(src, true) }
         fights.set(loc, f)
       }
@@ -357,10 +412,10 @@ export class HostLink {
       wait: this.waitReason(),
       hp: s.hp, bucket: s.bucket, coins: s.coins, total: s.total,
       buffs: { ...e.buffs },
-      crystals: e.crystals.map((c) => ({ x: c.x, y: c.y })),
       robots: e.robots.map((rb) => ({ bay: rb.bay, zone: rb.zone, x: rb.x, y: rb.y, a: rb.a })),
       event: e.event ? { ...e.event } : null,
       rooms: s.rooms,
+      mined: s.mined.slice(-12), // rocas rotas hace poco (se quitan ya, sin esperar a la copia entera)
       lost: s.lost ? { id: s.lost.id, x: s.lost.x, y: s.lost.y, a: s.lost.a, walk: s.lost.walk, moving: s.lost.moving } : null,
     }
     for (const g of this.guests.values()) {
@@ -541,7 +596,8 @@ export class GuestEngine extends Engine {
       Object.assign(c, { tx: x, ty: y, ta: a, job })
     })
     this.applyRooms(d.rooms)
-    this.crystals = d.crystals
+    if (d.mined?.some((id) => !s.mined.includes(id))) { s.mined = [...s.mined, ...d.mined.filter((id) => !s.mined.includes(id))]; setMined(s.mined) }
+    this.crystals = f.crystals
     this.robots = d.robots
     this.event = d.event
     // polvo
@@ -632,6 +688,7 @@ export class GuestEngine extends Engine {
     this.shake = Math.max(0, this.shake - dt * 3)
     for (const p of this.particles) p.t += dt / p.d
     this.particles = this.particles.filter((p) => p.t < 1)
+    this.updateShards(dt)
     for (const f of this.floats) f.t += dt
     this.floats = this.floats.filter((f) => f.t < (f.life ?? 1.4))
   }
@@ -689,7 +746,9 @@ export class GuestEngine extends Engine {
       const v = this.vehicle().v * (this.buffs.turbo ? 1.5 : 1) * (hasSkill(s, 'speed') ? 1.12 : 1) * this.staminaMul(dt, true) * dt
       p.walk += dt * 12
       const pr = BODY_R + 2 + this.vehicle().w * 0.4
-      let [nx, ny] = pushOut(s.px + (dx / len) * v, s.py + (dy / len) * v, pr)
+      let [nx, ny, rock] = pushOut(s.px + (dx / len) * v, s.py + (dy / len) * v, pr)
+      // picando una roca con mineral: saltan trocitos (la pica el anfitrión, que es quien te paga)
+      if (rock && rock.b.mineral !== 'stone' && Math.random() < dt * 12) this.shards.push(this.shard(rock.wx, rock.wy, rock.b.r * 0.6, mineralById(rock.b.mineral).color, 0.5))
       ;[nx, ny] = this.pushSites(nx, ny, pr)
       s.px = mod(nx, WORLD_W)
       s.py = mod(ny, WORLD_H)
