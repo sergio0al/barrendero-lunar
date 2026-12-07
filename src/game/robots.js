@@ -1,3 +1,4 @@
+import { tintCtx } from './tint'
 // Modelos de robot. Cada bahía del garaje tiene un robot que se mejora al siguiente modelo.
 // r = radio de limpieza (px), v = velocidad (px/s), tank = depósito propio (kg), pow = fuerza
 export const ROBOTS = [
@@ -367,7 +368,7 @@ const designs = {
 // Dibuja un robot. a = rumbo; load/cap para la barrita de depósito (opcional).
 // Enjambre estelar: la nave nodriza en tonos cian con tres drones que la rodean
 designs.swarm = (g, r, t) => {
-  g.save(); g.filter = 'hue-rotate(150deg) saturate(1.4)'; designs.mothership(g, r * 0.8, t); g.restore()
+  g.save(); designs.mothership(tintCtx(g, 'hue-rotate(150deg) saturate(1.4)'), r * 0.8, t); g.restore() // teñida sin ctx.filter (lento)
   for (let k = 0; k < 3; k++) {
     const a = t * 1.6 + (k * Math.PI * 2) / 3
     g.save(); g.translate(Math.cos(a) * r * 0.95, Math.sin(a) * r * 0.95); designs.drone(g, r * 0.22, t); g.restore()

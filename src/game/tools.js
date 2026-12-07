@@ -1,3 +1,4 @@
+import { tintCtx } from './tint'
 // Dibujo de cada herramienta (vista desde arriba). La cabeza está en (0,0) y,
 // si tiene mango, este sale hacia abajo a la derecha, como si lo sujetaras.
 export const HANDLE = 0.8 // ángulo del mango (rad)
@@ -368,13 +369,13 @@ const tools = {
   },
 
   // herramientas de las lunas siguientes: la cósmica con otros colores
-  nebula(g, r, t = 0) { tinted(g, 'hue-rotate(120deg) saturate(1.3)', () => tools.cosmic(g, r, t)) },
-  galactic(g, r, t = 0) { tinted(g, 'hue-rotate(210deg) saturate(1.6) brightness(1.15)', () => tools.cosmic(g, r, t)) },
+  nebula(g, r, t = 0) { tinted(g, 'hue-rotate(120deg) saturate(1.3)', (q) => tools.cosmic(q, r, t)) },
+  galactic(g, r, t = 0) { tinted(g, 'hue-rotate(210deg) saturate(1.6) brightness(1.15)', (q) => tools.cosmic(q, r, t)) },
   // lunas siguientes: la cósmica con otros colores y un halo que crece con cada una
-  plasma(g, r, t = 0) { halo(g, r, t, '#fb923c'); tinted(g, 'hue-rotate(300deg) saturate(1.8) brightness(1.1)', () => tools.cosmic(g, r, t)) },
-  vortex(g, r, t = 0) { halo(g, r, t, '#2dd4bf', 2); tinted(g, 'hue-rotate(60deg) saturate(1.7) brightness(1.15)', () => tools.cosmic(g, r, t)) },
-  quantum(g, r, t = 0) { halo(g, r, t, '#a78bfa', 3); tinted(g, 'hue-rotate(160deg) saturate(2) brightness(1.2)', () => tools.cosmic(g, r, t)) },
-  bigbang(g, r, t = 0) { halo(g, r, t, '#fde047', 4); tinted(g, 'saturate(2.2) brightness(1.35) contrast(1.1)', () => tools.cosmic(g, r, t)) },
+  plasma(g, r, t = 0) { halo(g, r, t, '#fb923c'); tinted(g, 'hue-rotate(300deg) saturate(1.8) brightness(1.1)', (q) => tools.cosmic(q, r, t)) },
+  vortex(g, r, t = 0) { halo(g, r, t, '#2dd4bf', 2); tinted(g, 'hue-rotate(60deg) saturate(1.7) brightness(1.15)', (q) => tools.cosmic(q, r, t)) },
+  quantum(g, r, t = 0) { halo(g, r, t, '#a78bfa', 3); tinted(g, 'hue-rotate(160deg) saturate(2) brightness(1.2)', (q) => tools.cosmic(q, r, t)) },
+  bigbang(g, r, t = 0) { halo(g, r, t, '#fde047', 4); tinted(g, 'saturate(2.2) brightness(1.35) contrast(1.1)', (q) => tools.cosmic(q, r, t)) },
 }
 
 // Halo de energía que gira alrededor de las herramientas de las últimas lunas (n = cuántos anillos)
@@ -388,10 +389,10 @@ function halo(g, r, t, color, n = 1) {
   g.restore()
 }
 
+// Dibuja con los colores teñidos (sin ctx.filter, que es muy lento: ver tint.js)
 function tinted(g, filter, fn) {
   g.save()
-  g.filter = filter
-  fn()
+  fn(tintCtx(g, filter))
   g.restore()
 }
 

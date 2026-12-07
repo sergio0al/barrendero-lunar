@@ -398,7 +398,12 @@ export class Engine {
     let got = 0
     for (let cy = r0; cy <= r1; cy++) {
       const dy = (cy + 0.5) * CELL - y
-      for (let cx = c0; cx <= c1; cx++) {
+      const h2 = r2 - dy * dy
+      if (h2 < 0) continue
+      // solo las celdas de esta fila que caen dentro del círculo (antes se miraba el cuadrado entero)
+      const h = Math.sqrt(h2)
+      const a0 = Math.max(c0, Math.ceil((x - h) / CELL - 0.5)), a1 = Math.min(c1, Math.floor((x + h) / CELL - 0.5))
+      for (let cx = a0; cx <= a1; cx++) {
         const dx = (cx + 0.5) * CELL - x
         const d2 = dx * dx + dy * dy
         if (d2 > r2) continue
@@ -433,10 +438,21 @@ export class Engine {
         const i = mod(cy, ZONES / MAP_W) * MAP_W + mod(cx, MAP_W)
         const z = this.zone(i)
         const g = this.sweepDust(z.dust, x - cx * ZW, y - cy * ZH, r, pow, room - got)
-        if (g > 0) { z.dirty = true; z.cleanDirty = true; this.markDust(i, x - cx * ZW, y - cy * ZH, r) }
+        if (g > 0) { this.dirtyRect(z, x - cx * ZW, y - cy * ZH, r); z.cleanDirty = true; this.markDust(i, x - cx * ZW, y - cy * ZH, r) }
         got += g
       }
     return got
+  }
+
+  // Apunta el trozo de la textura de polvo de la mini-zona que hay que repintar (en vez de repintarla entera)
+  dirtyRect(z, x, y, r) {
+    if (z.dirty) return // ya se va a repintar entera
+    const c0 = Math.max(0, Math.floor((x - r) / CELL)), c1 = Math.min(COLS - 1, Math.floor((x + r) / CELL))
+    const r0 = Math.max(0, Math.floor((y - r) / CELL)), r1 = Math.min(ROWS - 1, Math.floor((y + r) / CELL))
+    if (c1 < c0 || r1 < r0) return
+    const d = z.dr
+    if (!d) z.dr = [c0, r0, c1, r1]
+    else { if (c0 < d[0]) d[0] = c0; if (r0 < d[1]) d[1] = r0; if (c1 > d[2]) d[2] = c1; if (r1 > d[3]) d[3] = r1 }
   }
 
   // Online (anfitrión): apunta qué trozo del polvo de la mini-zona i ha cambiado, para mandárselo a los invitados
@@ -2388,8 +2404,8 @@ export class Engine {
       if (score > bestScore) { bestScore = score; best = [x, y] }
     }
     if (best) [rb.tx, rb.ty] = best
-    else rb.tx = rb.ty = null
     rb.retarget = 4 + Math.random() * 2
+    if (!best) { rb.tx = rb.ty = null; rb.retarget = 0.6 } // nada a la vista: vuelve a mirar en un rato
   }
 
   updateRobots(dt) {
@@ -2402,7 +2418,8 @@ export class Engine {
       const z = this.zones.get(rb.zone)
       rb.retarget -= dt
       const arrived = rb.tx !== null && Math.hypot(rb.tx - rb.x, rb.ty - rb.y) < m.r * 0.3
-      if (rb.tx === null || arrived || rb.retarget <= 0 || this.dustAround(z.dust, rb.tx, rb.ty, m.r * 0.4) < 0.02) this.pickTarget(rb, m, z.dust)
+      // sin objetivo: no se busca otro en cada fotograma (con la zona casi limpia eran 60 pruebas por robot y fotograma)
+      if ((rb.tx === null ? rb.retarget <= 0 : arrived || rb.retarget <= 0 || this.dustAround(z.dust, rb.tx, rb.ty, m.r * 0.4) < 0.02)) this.pickTarget(rb, m, z.dust)
       if (rb.tx !== null) {
         let d = Math.atan2(rb.ty - rb.y, rb.tx - rb.x) - rb.a
         d = Math.atan2(Math.sin(d), Math.cos(d))
@@ -2431,7 +2448,7 @@ export class Engine {
       if (rb.x < pad || rb.x > ZW - pad) { rb.a = Math.PI - rb.a; rb.x = Math.max(pad, Math.min(ZW - pad, rb.x)) }
       if (rb.y < pad || rb.y > ZH - pad) { rb.a = -rb.a; rb.y = Math.max(pad, Math.min(ZH - pad, rb.y)) }
       const got = this.sweepDust(z.dust, rb.x, rb.y, m.r, Math.min(1, m.pow * turbo), m.tank - b.load)
-      if (got > 0) { z.dirty = true; z.cleanDirty = true; this.markDust(rb.zone, rb.x, rb.y, m.r) }
+      if (got > 0) { this.dirtyRect(z, rb.x, rb.y, m.r); z.cleanDirty = true; this.markDust(rb.zone, rb.x, rb.y, m.r) }
       b.load += got
       s.total += got
     }
@@ -2621,15 +2638,25 @@ export class Engine {
       z.img = z.small.getContext('2d').createImageData(COLS, ROWS)
       z.dirty = true
     }
-    if (z.dirty) {
-      const d = z.img.data
+    if (z.dirty || z.dr) {
+      const d = z.img.data, dust = z.dust
       const [cr, cg, cb] = P.dust
-      for (let i = 0, k = 0; i < z.dust.length; i++, k += 4) {
-        d[k] = cr; d[k + 1] = cg; d[k + 2] = cb
-        d[k + 3] = Math.min(1, z.dust[i]) * 255
+      z.sctx ??= z.small.getContext('2d')
+      if (z.dirty || z.dustRgb !== P.dust) { // entera (zona nueva, limpiada de golpe, copia del anfitrión…)
+        for (let i = 0, k = 0; i < dust.length; i++, k += 4) {
+          d[k] = cr; d[k + 1] = cg; d[k + 2] = cb
+          d[k + 3] = Math.min(1, dust[i]) * 255
+        }
+        z.sctx.putImageData(z.img, 0, 0)
+        z.dustRgb = P.dust
+      } else { // solo el trozo que han barrido (el color ya está puesto: basta con la transparencia)
+        const [c0, r0, c1, r1] = z.dr
+        for (let cy = r0; cy <= r1; cy++)
+          for (let i = cy * COLS + c0, k = i * 4 + 3, e = cy * COLS + c1; i <= e; i++, k += 4) d[k] = Math.min(1, dust[i]) * 255
+        z.sctx.putImageData(z.img, 0, 0, c0, r0, c1 - c0 + 1, r1 - r0 + 1)
       }
-      z.small.getContext('2d').putImageData(z.img, 0, 0)
       z.dirty = false
+      z.dr = null
     }
     g.drawImage(z.floor, t.sx, t.sy)
     g.imageSmoothingEnabled = true
