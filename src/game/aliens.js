@@ -4,14 +4,14 @@
 // Armas (ranura de arma). dmg = daño por bala, rate = disparos/s, shots = balas por disparo, spread = apertura (rad)
 export const WEAPONS = [
   { id: 'none', name: 'Sin arma', dmg: 0, rate: 0, shots: 0, spread: 0, speed: 0, cost: 0 },
-  { id: 'pistol', name: 'Pistola láser', dmg: 1, rate: 1.2, shots: 1, spread: 0, speed: 700, cost: 200, color: '#f87171' },
-  { id: 'rifle', name: 'Rifle de plasma', dmg: 1.5, rate: 1.5, shots: 1, spread: 0, speed: 850, cost: 2500, color: '#38bdf8' },
-  { id: 'triple', name: 'Blaster triple', dmg: 1.5, rate: 1.3, shots: 3, spread: 0.2, speed: 800, cost: 25000, color: '#a3e635' },
-  { id: 'ray', name: 'Cañón de rayos', dmg: 3, rate: 1.6, shots: 1, spread: 0, speed: 1050, cost: 300000, pierce: true, color: '#e879f9' },
-  { id: 'nova', name: 'Lanzador nova', dmg: 4, rate: 1.8, shots: 3, spread: 0.3, speed: 950, cost: 4000000, pierce: true, color: '#facc15' },
+  { id: 'pistol', name: 'Pistola láser', dmg: 1, rate: 1.2, shots: 1, spread: 0, speed: 700, cost: 250, color: '#f87171' },
+  { id: 'rifle', name: 'Rifle de plasma', dmg: 1.5, rate: 1.5, shots: 1, spread: 0, speed: 850, cost: 3500, color: '#38bdf8' },
+  { id: 'triple', name: 'Blaster triple', dmg: 1.5, rate: 1.3, shots: 3, spread: 0.2, speed: 800, cost: 45000, color: '#a3e635' },
+  { id: 'ray', name: 'Cañón de rayos', dmg: 3, rate: 1.6, shots: 1, spread: 0, speed: 1050, cost: 600000, pierce: true, color: '#e879f9' },
+  { id: 'nova', name: 'Lanzador nova', dmg: 4, rate: 1.8, shots: 3, spread: 0.3, speed: 950, cost: 9000000, pierce: true, color: '#facc15' },
   // de las lunas siguientes (moon = luna desde la que se venden): los enemigos allí aguantan más
-  { id: 'storm', name: 'Tormenta iónica', dmg: 7, rate: 2.2, shots: 3, spread: 0.25, speed: 1100, cost: 6e7, pierce: true, color: '#22d3ee', moon: 1 },
-  { id: 'quasar', name: 'Cañón cuásar', dmg: 12, rate: 2.5, shots: 5, spread: 0.35, speed: 1200, cost: 9e8, pierce: true, color: '#f472b6', moon: 2 },
+  { id: 'storm', name: 'Tormenta iónica', dmg: 7, rate: 2.2, shots: 3, spread: 0.25, speed: 1100, cost: 3e9, pierce: true, color: '#22d3ee', moon: 1 },
+  { id: 'quasar', name: 'Cañón cuásar', dmg: 12, rate: 2.5, shots: 5, spread: 0.35, speed: 1200, cost: 2e11, pierce: true, color: '#f472b6', moon: 2 },
 ]
 export const weapon = (l) => WEAPONS[Math.min(l || 0, WEAPONS.length - 1)]
 

@@ -90,7 +90,7 @@ const DOORS = [
 ]
 
 // Salas que hay que comprar (precio en monedas). Tolva, Dormitorio y esclusa son gratis.
-export const ROOM_COST = { upgrades: 40, tools: 80, vehicles: 250, weapons: 400, suits: 800, robots: 1500, super: 5000, refinery: 20000 }
+export const ROOM_COST = { upgrades: 40, tools: 100, vehicles: 400, weapons: 700, suits: 1500, robots: 3000, super: 12000, refinery: 50000 }
 export const LOCKABLE = Object.keys(ROOM_COST)
 const unlocked = new Set(LOCKABLE)
 // Salas compradas de la partida (el motor la mantiene al día)

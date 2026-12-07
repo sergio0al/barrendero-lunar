@@ -12,7 +12,7 @@ export const PATCHES = [
       'La dificultad sube con el número de jugadores (2 más difícil que 1, 3 más que 2)',
       'Al comprar una sala entras solo y su encargado te explica qué se compra allí',
       'El tutorial enseña el diario (libro de guía) del Dormitorio',
-      'Entrar en la base: pasas por debajo de la cúpula. Dentro, fuera de las salas se ve el casco metálico',
+      'Entrar en la base: pasas por debajo de la cúpula',
       'Punto de extracción de cuevas más visible, con animación al salir',
       'Cofres más vistosos: se abren con E y con animación',
       'Tras el jefe final, viaje animado a la luna siguiente',
@@ -20,6 +20,8 @@ export const PATCHES = [
       'Los monstruos rodean las rocas al perseguirte (también en las cuevas)',
       'Las cuevas ya no muestran el corte entre la roca y la nada',
       'Progresión reequilibrada: recompensas por zona que ya no se disparan, jefes que crecen con la luna y mejoras que se multiplican',
+      'Precios más altos y curva más empinada, con hitos: cada 10 niveles de Polvo valioso el polvo vale el doble',
+      'Entre las salas de la base se ve la pared de la nave (paneles, vigas y tuberías)',
     ],
   },
   {

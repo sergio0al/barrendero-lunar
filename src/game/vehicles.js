@@ -4,13 +4,13 @@
 // light = radio de la luz (px): solo las naves con luz pueden entrar en las cuevas
 export const VEHICLES = [
   { id: 'foot', name: 'A pie', v: 150, w: 0, len: 0, cost: 0 },
-  { id: 'scooter', name: 'Patinete lunar', v: 220, w: 5, len: 16, cost: 150 },
-  { id: 'bike', name: 'Bici de cráteres', v: 290, w: 9, len: 20, cost: 1200 },
-  { id: 'moto', name: 'Moto lunar', v: 370, w: 14, len: 24, cost: 9000 },
-  { id: 'quad', name: 'Quad barredor', v: 460, w: 20, len: 28, cost: 60000 },
-  { id: 'buggy', name: 'Buggy lunar', v: 560, w: 28, len: 34, cost: 400000 },
-  { id: 'hover', name: 'Aerodeslizador', v: 680, w: 38, len: 38, cost: 3000000, light: 340 },
-  { id: 'jet', name: 'Nave personal', v: 820, w: 50, len: 44, cost: 25000000, light: 420 },
+  { id: 'scooter', name: 'Patinete lunar', v: 220, w: 5, len: 16, cost: 200 },
+  { id: 'bike', name: 'Bici de cráteres', v: 290, w: 9, len: 20, cost: 2000 },
+  { id: 'moto', name: 'Moto lunar', v: 370, w: 14, len: 24, cost: 18000 },
+  { id: 'quad', name: 'Quad barredor', v: 460, w: 20, len: 28, cost: 160000 },
+  { id: 'buggy', name: 'Buggy lunar', v: 560, w: 28, len: 34, cost: 1400000 },
+  { id: 'hover', name: 'Aerodeslizador', v: 680, w: 38, len: 38, cost: 12000000, light: 340 },
+  { id: 'jet', name: 'Nave personal', v: 820, w: 50, len: 44, cost: 100000000, light: 420 },
   // no se compra: se construye con las 8 piezas perdidas en el hangar secreto de la base
   { id: 'super', name: 'Supernave estelar', v: 1200, w: 75, len: 52, cost: 0, special: true, light: 520 },
 ]

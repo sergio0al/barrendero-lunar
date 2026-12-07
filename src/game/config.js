@@ -7,18 +7,18 @@ export const UNIT = 0.001 * CELL * CELL // kg que da una celda llena (igual por 
 // comprar (0 = la primera): las dos últimas son para las lunas siguientes.
 export const TOOLS = [
   { id: 'swab', name: 'Bastoncillo', r: 9 },
-  { id: 'cloth', name: 'Paño', r: 12, cost: 30 },
-  { id: 'sponge', name: 'Esponja', r: 15, cost: 150 },
-  { id: 'brush', name: 'Cepillo', r: 18, cost: 700 },
-  { id: 'broom', name: 'Escoba', r: 22, cost: 3500 },
-  { id: 'mop', name: 'Fregona', r: 26, cost: 18000 },
-  { id: 'wide', name: 'Mopa ancha', r: 31, cost: 90000 },
-  { id: 'machine', name: 'Barredora lunar', r: 36, cost: 500000 },
-  { id: 'broom2', name: 'Escoba doble', r: 42, cost: 2800000 },
-  { id: 'magic', name: 'Escoba mágica', r: 48, cost: 16000000 },
-  { id: 'cosmic', name: 'Escoba cósmica', r: 55, cost: 90000000 },
-  { id: 'nebula', name: 'Aspiradora nebular', r: 63, cost: 7e8, moon: 1 },
-  { id: 'galactic', name: 'Escoba galáctica', r: 72, cost: 6e9, moon: 2 },
+  { id: 'cloth', name: 'Paño', r: 12, cost: 40 },
+  { id: 'sponge', name: 'Esponja', r: 15, cost: 250 },
+  { id: 'brush', name: 'Cepillo', r: 18, cost: 1500 },
+  { id: 'broom', name: 'Escoba', r: 22, cost: 9000 },
+  { id: 'mop', name: 'Fregona', r: 26, cost: 55000 },
+  { id: 'wide', name: 'Mopa ancha', r: 31, cost: 350000 },
+  { id: 'machine', name: 'Barredora lunar', r: 36, cost: 2200000 },
+  { id: 'broom2', name: 'Escoba doble', r: 42, cost: 14000000 },
+  { id: 'magic', name: 'Escoba mágica', r: 48, cost: 90000000 },
+  { id: 'cosmic', name: 'Escoba cósmica', r: 55, cost: 600000000 },
+  { id: 'nebula', name: 'Aspiradora nebular', r: 63, cost: 6e10, moon: 1 },
+  { id: 'galactic', name: 'Escoba galáctica', r: 72, cost: 4e12, moon: 2 },
 ]
 export const tool = (l) => TOOLS[Math.min(l, TOOLS.length - 1)]
 // ¿Se puede comprar ya en esta luna? (item con moon = luna mínima)
@@ -28,7 +28,8 @@ export const stats = {
   radius: (l) => tool(l).r,
   power: (l) => Math.min(1, 0.45 * 1.2 ** l),
   capacity: (l) => Math.floor(80 * 1.45 ** l),
-  value: (l) => 1.4 ** l,
+  // cada 10 niveles, hito: el polvo vale el doble (la «bola de nieve» se nota a saltos)
+  value: (l) => 1.3 ** l * 2 ** Math.floor(l / 10),
   drain: (l) => 6 * 1.45 ** l, // kg/s que se vacían en el punto de venta
   autoEvery: (l) => (l > 0 ? Math.max(1.5, 16 - 1.6 * l) : 0), // segundos
 }
@@ -44,8 +45,8 @@ export const UPGRADES = [
   {
     id: 'power',
     name: 'Cerdas duras',
-    base: 25,
-    mult: 1.6,
+    base: 30,
+    mult: 1.9,
     max: 5,
     desc: (l) =>
       `Limpia ${Math.round(stats.power(l) * 100)}% → ${Math.round(stats.power(l + 1) * 100)}% por pasada`,
@@ -53,30 +54,30 @@ export const UPGRADES = [
   {
     id: 'cap',
     name: 'Bidón más grande',
-    base: 20,
-    mult: 1.5,
+    base: 25,
+    mult: 1.55,
     desc: (l) => `Capacidad ${fmt(stats.capacity(l))} → ${fmt(stats.capacity(l + 1))}`,
   },
   {
     id: 'value',
     name: 'Polvo valioso',
-    base: 50,
-    mult: 1.75,
+    base: 60,
+    mult: 1.9,
     desc: (l) => `×${stats.value(l).toFixed(2)} → ×${stats.value(l + 1).toFixed(2)} monedas`,
   },
   {
     id: 'drain',
     name: 'Vaciado rápido',
-    base: 20,
-    mult: 1.55,
+    base: 25,
+    mult: 1.6,
     max: 25,
     desc: (l) => `Vende ${fmt(stats.drain(l))} → ${fmt(stats.drain(l + 1))} kg/s en la plataforma`,
   },
   {
     id: 'auto',
     name: 'Recogida de robots',
-    base: 500,
-    mult: 1.9,
+    base: 800,
+    mult: 2,
     max: 9,
     desc: (l) =>
       l === 0

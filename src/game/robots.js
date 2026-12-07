@@ -1,18 +1,18 @@
 // Modelos de robot. Cada bahía del garaje tiene un robot que se mejora al siguiente modelo.
 // r = radio de limpieza (px), v = velocidad (px/s), tank = depósito propio (kg), pow = fuerza
 export const ROBOTS = [
-  { id: 'bot', name: 'Robotito', r: 16, v: 55, tank: 40, pow: 0.15, cost: 300 },
-  { id: 'disc', name: 'Aspiradora disco', r: 22, v: 70, tank: 90, pow: 0.2, cost: 1500 },
-  { id: 'sweeper', name: 'Barredora de arrastre', r: 30, v: 80, tank: 200, pow: 0.26, cost: 7000 },
-  { id: 'scrubber', name: 'Fregadora con tanque', r: 38, v: 92, tank: 450, pow: 0.32, cost: 32000 },
-  { id: 'truck', name: 'Camión barredor', r: 48, v: 105, tank: 1000, pow: 0.38, cost: 150000 },
-  { id: 'drone', name: 'Dron aspirador lunar', r: 60, v: 125, tank: 2400, pow: 0.45, cost: 750000 },
-  { id: 'rover', name: 'Todoterreno lunar', r: 70, v: 135, tank: 5800, pow: 0.52, cost: 3800000 },
-  { id: 'monster', name: 'Coche monstruo', r: 82, v: 145, tank: 14000, pow: 0.6, cost: 19000000 },
-  { id: 'ufo', name: 'Platillo volante', r: 95, v: 270, tank: 34000, pow: 0.7, cost: 95000000 },
-  { id: 'mothership', name: 'Nave nodriza OVNI', r: 110, v: 320, tank: 85000, pow: 0.8, cost: 480000000 },
+  { id: 'bot', name: 'Robotito', r: 16, v: 55, tank: 40, pow: 0.15, cost: 400 },
+  { id: 'disc', name: 'Aspiradora disco', r: 22, v: 70, tank: 90, pow: 0.2, cost: 2500 },
+  { id: 'sweeper', name: 'Barredora de arrastre', r: 30, v: 80, tank: 200, pow: 0.26, cost: 14000 },
+  { id: 'scrubber', name: 'Fregadora con tanque', r: 38, v: 92, tank: 450, pow: 0.32, cost: 75000 },
+  { id: 'truck', name: 'Camión barredor', r: 48, v: 105, tank: 1000, pow: 0.38, cost: 400000 },
+  { id: 'drone', name: 'Dron aspirador lunar', r: 60, v: 125, tank: 2400, pow: 0.45, cost: 2200000 },
+  { id: 'rover', name: 'Todoterreno lunar', r: 70, v: 135, tank: 5800, pow: 0.52, cost: 12000000 },
+  { id: 'monster', name: 'Coche monstruo', r: 82, v: 145, tank: 14000, pow: 0.6, cost: 70000000 },
+  { id: 'ufo', name: 'Platillo volante', r: 95, v: 270, tank: 34000, pow: 0.7, cost: 400000000 },
+  { id: 'mothership', name: 'Nave nodriza OVNI', r: 110, v: 320, tank: 85000, pow: 0.8, cost: 2500000000 },
   // de la segunda luna en adelante (moon = luna mínima para comprarlo)
-  { id: 'swarm', name: 'Enjambre estelar', r: 130, v: 380, tank: 240000, pow: 0.9, cost: 3e9, moon: 1 },
+  { id: 'swarm', name: 'Enjambre estelar', r: 130, v: 380, tank: 240000, pow: 0.9, cost: 3e11, moon: 1 },
 ]
 
 // Modelos que vuelan: sombra más separada y suave

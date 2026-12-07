@@ -11,14 +11,17 @@ import { hitsBoulder } from './boulders'
 export const REFINE_MAX_OFFLINE = 8 * 3600 // como mucho se cobran 8 h de ausencia
 export const OFFLINE_RATE = 0.5 // sin jugar, la refinería va a medio ritmo
 // kg de polvo «equivalente» que refina por segundo (se paga al precio del polvo de ese jugador)
-export const refineKg = (l) => (l > 0 ? 0.6 * 1.5 ** (l - 1) : 0)
-export const refineCost = (l) => Math.floor(4000 * 1.75 ** l)
+// crece algo menos que su precio: así la Refinería, multiplicada por el valor del polvo, no se
+// dispara sola (antes 1,5 de producción por 1,75 de precio y sin tope: la partida se desbordaba)
+export const REFINE_MAX = 30
+export const refineKg = (l) => (l > 0 ? 0.6 * 1.3 ** (l - 1) : 0)
+export const refineCost = (l) => Math.floor(6000 * 2 ** l)
 export const refineLv = (p) => lvOf(p, 'refine')
 
 export function buyRefine(p) {
   const l = refineLv(p)
   const c = refineCost(l)
-  if (p.coins < c) return null
+  if (l >= REFINE_MAX || p.coins < c) return null
   p.coins -= c
   p.lv.refine = l + 1
   return l === 0 ? '¡La Refinería ya trabaja para ti!' : ''

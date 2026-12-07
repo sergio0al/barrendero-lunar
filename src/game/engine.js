@@ -6,7 +6,7 @@ import { moon } from './moons'
 import { renderRock } from './surface'
 import { drawBase } from './station'
 import { SUPER, brushOffset, drawVehicle, vehicle } from './vehicles'
-import { ENTRY, IH, ROOMS, canWalk, drawInteriorDynamic, isExit, isLocked, lockedDoorNear, nearDesk, padAt, renderInterior, roomEntry, setUnlocked } from './interior'
+import { ENTRY, IH, IW, ROOMS, canWalk, drawInteriorDynamic, isExit, isLocked, lockedDoorNear, nearDesk, padAt, renderInterior, roomEntry, setUnlocked } from './interior'
 import { ENEMIES, MAX_HP, drawBlast, drawBullet, drawChest, drawCrystal, drawEnemy, drawOrb, drawWeapon, makeEnemy, partyDmg, partyHp, weapon } from './aliens'
 import { BOSSES, BOSS_DMG, CONTACT_DMG, PHASE_NAMES, drawBoss, makeBoss, phaseOf, updateBoss } from './bosses'
 import { drawPart } from './parts'
@@ -2821,29 +2821,95 @@ export class Engine {
     g.fillText('J' + m.id, x, y - BODY_R - 22)
   }
 
-  // Planchas del casco, fijas en el mundo, en toda la pantalla
-  drawHull(g, ox, oy) {
-    g.fillStyle = '#070b14'
-    g.fillRect(0, 0, this.W, this.H)
-    const PW = 128, PH = 84
-    for (let cy = Math.floor(-oy / PH); cy <= Math.floor((this.H - oy) / PH); cy++)
-      for (let cx = Math.floor(-ox / PW) - 1; cx <= Math.floor((this.W - ox) / PW); cx++) {
-        const sx = cx * PW + ox + (cy & 1 ? PW / 2 : 0), sy = cy * PH + oy
-        const h = Math.sin(cx * 127.1 + cy * 311.7) * 43758.5453, r = h - Math.floor(h)
-        g.fillStyle = r > 0.66 ? '#1c2636' : r > 0.33 ? '#18212f' : '#151d2a'
-        g.fillRect(sx + 2, sy + 2, PW - 4, PH - 4)
-        g.fillStyle = 'rgba(255,255,255,0.05)'; g.fillRect(sx + 2, sy + 2, PW - 4, 3)
-        g.fillStyle = 'rgba(0,0,0,0.4)'; g.fillRect(sx + 2, sy + PH - 5, PW - 4, 3)
-        g.fillStyle = '#3b475a'
-        for (const [a, b] of [[8, 8], [PW - 11, 8], [8, PH - 11], [PW - 11, PH - 11]]) g.fillRect(sx + a, sy + b, 3, 3)
-        if (r > 0.9) { // rejilla de ventilación
-          g.fillStyle = '#0b111c'
-          for (let k = 0; k < 4; k++) g.fillRect(sx + PW * 0.3, sy + PH * 0.3 + k * 9, PW * 0.4, 4)
-        } else if (r < 0.06) { // franja de aviso
-          g.fillStyle = 'rgba(250,204,21,0.25)'
-          g.fillRect(sx + 14, sy + PH / 2 - 3, PW - 28, 6)
+  // Pared de la nave entre las salas: paneles gruesos en relieve, vigas, tuberías y luces,
+  // fijos en el mundo. Las salas proyectan sombra encima (ver interiorShadow): parecen huecos en la pared.
+  drawHull(g, ox, oy, t = 0) {
+    const W = this.W, H = this.H
+    const hash = (x, y, k = 0) => { const h = Math.sin(x * 127.1 + y * 311.7 + k * 74.7) * 43758.5453; return h - Math.floor(h) }
+    g.fillStyle = '#05080f'
+    g.fillRect(0, 0, W, H)
+    const PW = 176, PH = 120 // panel
+    const BW = 3, BH = 3 // cada BW×BH paneles, una viga
+    const c0 = Math.floor(-ox / PW) - 1, c1 = Math.floor((W - ox) / PW) + 1
+    const r0 = Math.floor(-oy / PH) - 1, r1 = Math.floor((H - oy) / PH) + 1
+    for (let cy = r0; cy <= r1; cy++)
+      for (let cx = c0; cx <= c1; cx++) {
+        const x = cx * PW + ox, y = cy * PH + oy, r = hash(cx, cy)
+        // panel en relieve: cara, bisel claro arriba-izquierda y oscuro abajo-derecha
+        g.fillStyle = r > 0.7 ? '#1b2333' : r > 0.35 ? '#182030' : '#151c2b'
+        g.fillRect(x + 4, y + 4, PW - 8, PH - 8)
+        g.fillStyle = 'rgba(148,163,184,0.10)'
+        g.fillRect(x + 4, y + 4, PW - 8, 4); g.fillRect(x + 4, y + 4, 4, PH - 8)
+        g.fillStyle = 'rgba(0,0,0,0.45)'
+        g.fillRect(x + 4, y + PH - 8, PW - 8, 4); g.fillRect(x + PW - 8, y + 4, 4, PH - 8)
+        // placa interior hundida
+        g.fillStyle = 'rgba(0,0,0,0.22)'
+        g.fillRect(x + 22, y + 20, PW - 44, PH - 40)
+        g.fillStyle = 'rgba(148,163,184,0.06)'
+        g.fillRect(x + 22, y + PH - 22, PW - 44, 2)
+        // remaches
+        g.fillStyle = '#3a4659'
+        for (const [a, b] of [[11, 11], [PW - 14, 11], [11, PH - 14], [PW - 14, PH - 14]]) g.fillRect(x + a, y + b, 3, 3)
+        // detalles: rejilla, número de sección o luz de aviso
+        if (r > 0.86) {
+          g.fillStyle = '#0a0f19'
+          for (let k = 0; k < 5; k++) g.fillRect(x + PW * 0.32, y + PH * 0.3 + k * 9, PW * 0.36, 4)
+        } else if (r < 0.08) {
+          const on = Math.sin(t * 2 + cx * 3 + cy) > 0.2
+          g.fillStyle = on ? '#f59e0b' : '#3b2a0a'
+          g.fillRect(x + PW / 2 - 4, y + PH / 2 - 4, 8, 8)
+          if (on) { g.fillStyle = 'rgba(245,158,11,0.15)'; g.beginPath(); g.arc(x + PW / 2, y + PH / 2, 18, 0, Math.PI * 2); g.fill() }
+        } else if (r < 0.16) {
+          g.font = '700 11px "Chakra Petch", system-ui'; g.textAlign = 'left'; g.textBaseline = 'top'
+          g.fillStyle = 'rgba(148,163,184,0.22)'
+          g.fillText(`SEC-${String(Math.abs(cx * 7 + cy * 13) % 90 + 10)}`, x + 26, y + 24)
         }
       }
+    // vigas estructurales (verticales y horizontales) con tornillos
+    g.fillStyle = '#232c3c'
+    for (let cx = Math.floor(c0 / BW) * BW; cx <= c1; cx += BW) {
+      const x = cx * PW + ox
+      g.fillStyle = '#222b3a'; g.fillRect(x - 9, 0, 18, H)
+      g.fillStyle = 'rgba(148,163,184,0.14)'; g.fillRect(x - 9, 0, 3, H)
+      g.fillStyle = 'rgba(0,0,0,0.5)'; g.fillRect(x + 6, 0, 3, H)
+    }
+    for (let cy = Math.floor(r0 / BH) * BH; cy <= r1; cy += BH) {
+      const y = cy * PH + oy
+      g.fillStyle = '#222b3a'; g.fillRect(0, y - 9, W, 18)
+      g.fillStyle = 'rgba(148,163,184,0.14)'; g.fillRect(0, y - 9, W, 3)
+      g.fillStyle = 'rgba(0,0,0,0.5)'; g.fillRect(0, y + 6, W, 3)
+      g.fillStyle = '#475569'
+      for (let cx = c0; cx <= c1; cx++) { const x = cx * PW + ox; g.fillRect(x + PW / 2 - 2, y - 2, 4, 4) }
+    }
+    // tuberías: un par en algunas filas de vigas
+    for (let cy = Math.floor(r0 / BH) * BH; cy <= r1; cy += BH) {
+      if (hash(0, cy, 9) < 0.5) continue
+      for (const [dy, col] of [[24, '#334155'], [38, '#3f3a2a']]) {
+        const y = cy * PH + oy + dy
+        const pg = g.createLinearGradient(0, y - 5, 0, y + 5)
+        pg.addColorStop(0, col); pg.addColorStop(0.35, 'rgba(203,213,225,0.35)'); pg.addColorStop(1, '#0b1018')
+        g.fillStyle = pg; g.fillRect(0, y - 5, W, 10)
+        g.fillStyle = '#1e293b'
+        for (let cx = c0; cx <= c1; cx++) g.fillRect(cx * PW + ox + 40, y - 7, 6, 14) // abrazaderas
+      }
+    }
+  }
+
+  // Sombra de las salas sobre la pared (se calcula una vez): las salas parecen excavadas en ella
+  interiorShadow() {
+    if (this.interiorSh) return this.interiorSh
+    const P = 40
+    const c = document.createElement('canvas')
+    c.width = IW + P * 2; c.height = IH + P * 2
+    const x = c.getContext('2d')
+    x.filter = 'blur(16px)'
+    x.drawImage(this.interior, P, P)
+    x.filter = 'none'
+    x.globalCompositeOperation = 'source-in'
+    x.fillStyle = 'rgba(0,0,0,0.85)'
+    x.fillRect(0, 0, c.width, c.height)
+    this.interiorSh = { c, P }
+    return this.interiorSh
   }
 
   drawInteriorScene(g, t) {
@@ -2854,7 +2920,9 @@ export class Engine {
     const heroDy = this.s.iy - camY
     const ox = this.W / 2 - this.s.ix, oy = this.H / 2 - camY
     // fuera de las salas: el casco de la base (planchas de metal remachadas), no el cielo
-    this.drawHull(g, ox, oy)
+    this.drawHull(g, ox, oy, t)
+    const sh = this.interiorShadow()
+    g.drawImage(sh.c, ox - sh.P + 6, oy - sh.P + 12)
     g.drawImage(this.interior, ox, oy)
     g.save()
     g.translate(ox, oy)
