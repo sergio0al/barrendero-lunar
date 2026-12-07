@@ -314,7 +314,7 @@ function hallWalls(g, h) {
 }
 // Puerta corredera de nave: dos hojas que se esconden dentro de las paredes del pasillo.
 // open = 0 (cerrada) … 1 (abierta)
-function slidingDoor(g, x, y, o, open) {
+export function slidingDoor(g, x, y, o, open) {
   const H = DOOR_W / 2
   g.save(); g.translate(x, y); if (o === 'v') g.rotate(Math.PI / 2)
   // sombra en el suelo cuando está cerrada

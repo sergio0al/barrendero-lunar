@@ -9,7 +9,7 @@ const st = (k) => (s) => s.stats?.[k] || 0
 export const QUESTS = {
   sweep: {
     value: (s) => s.total,
-    amount: (s, e) => Math.max(20, Math.round((e.capacity() * (1.5 + Math.random())) / 10) * 10),
+    amount: (s, e) => Math.max(20, Math.round((e.capacity(s) * (1.5 + Math.random())) / 10) * 10),
     unit: 'kg',
     short: (n) => `Barre ${n} kg de polvo`,
     ask: (n) => `¡Hola! Necesito polvo lunar para unos experimentos. ¿Puedes barrer ${n} kg por ahí fuera?`,
@@ -17,7 +17,7 @@ export const QUESTS = {
   },
   sell: {
     value: st('sold'),
-    amount: (s, e) => Math.max(20, Math.round((e.capacity() * (2 + Math.random())) / 10) * 10),
+    amount: (s, e) => Math.max(20, Math.round((e.capacity(s) * (2 + Math.random())) / 10) * 10),
     unit: 'kg',
     short: (n) => `Descarga ${n} kg en la Tolva`,
     ask: (n) => `La Tolva está medio vacía y tenemos que cumplir la cuota de la estación. ¿Descargas ${n} kg de polvo?`,
@@ -53,16 +53,17 @@ export const QUESTS = {
 export const QUEST_GAP = [60, 110] // segundos entre una misión y la siguiente
 export const FIRST_QUEST = 30
 
-// Nueva misión para el astronauta `npc`
+// Nueva misión para el astronauta `npc`. s = la ficha del jugador (la tuya o la de un invitado online:
+// sus mejoras, su bidón y su orden de trabajo)
 export function makeQuest(s, e, npc) {
   const types = Object.keys(QUESTS).filter((k) => !QUESTS[k].need || QUESTS[k].need(s))
   const type = types[Math.floor(Math.random() * types.length)]
   const Q = QUESTS[type]
   const target = Q.amount(s, e)
   // recompensa: como mínimo lo que vale un bidón lleno (o la orden de trabajo ×2), y en las de kg, más de lo que se pide
-  const bucket = e.capacity() * e.price()
+  const bucket = e.capacity(s) * e.price(s)
   let reward = Math.max(goal(s.goal).reward * 2, bucket) * Q.k
-  if (Q.unit === 'kg') reward = Math.max(reward, target * e.price() * 0.6 * Q.k)
+  if (Q.unit === 'kg') reward = Math.max(reward, target * e.price(s) * 0.6 * Q.k)
   reward = Math.max(50, Math.round(reward / 5) * 5)
   return { npc, type, target, reward }
 }

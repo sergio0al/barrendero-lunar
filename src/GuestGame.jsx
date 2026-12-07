@@ -15,6 +15,8 @@ import Garage from './components/Garage'
 import SuperShip from './components/SuperShip'
 import Diary from './components/Diary'
 import StationNote from './components/StationNote'
+import QuestDialog from './components/QuestDialog'
+import Settings from './components/Settings'
 import { useTouch, useUiScale } from './ui'
 import { moonMapSize, setMapSize } from './game/map'
 import { GuestEngine, WALLET, guestState, joinGame, walletOf } from './game/online'
@@ -71,6 +73,8 @@ export default function GuestGame({ code, slot, onExit }) {
   const [intro, setIntro] = useState(null) // sala que acabas de abrir: su encargado te la explica
   const [myId, setMyId] = useState(null)
   const [note, setNote] = useState(null)
+  const [showSettings, setShowSettings] = useState(false) // ajustes (desde la pausa)
+  const [talk, setTalk] = useState(null) // astronauta con el que hablas (tus misiones)
   const [machine, setMachine] = useState(0) // máquina de la Refinería que estás usando
   const readRef = useRef(null) // entradas del diario que ya has leído (en esta partida online)
   const [toast, setToast] = useState(null)
@@ -135,6 +139,7 @@ export default function GuestGame({ code, slot, onExit }) {
       // diario (mesa del Dormitorio) y terminales de la estación
       if (e.openDiary) { e.openDiary = false; if (!paused && panelRef.current === null) setPanel('diary') }
       if (e.openMachine != null) { const mk = e.openMachine; e.openMachine = null; if (!paused && panelRef.current === null) { setMachine(mk); setPanel('refinery') } }
+      if (e.talkTo) { const name = e.talkTo; e.talkTo = null; if (!paused && panelRef.current === null) { setTalk(name); setPanel('quest') } }
       if (e.readNote != null) { const id = e.readNote; e.readNote = null; if (!paused && panelRef.current === null) { setNote(id); setPanel('note') } }
       if (e.notices.length) toastQ.current.push(...e.notices.splice(0))
       if (!toastQ.current.length) setToast(null)
@@ -249,10 +254,18 @@ export default function GuestGame({ code, slot, onExit }) {
           {panelId === 'super' && <SuperShip snap={snap} onBuild={() => send({ t: 'buy', kind: 'super' })} onClose={close} />}
           {panelId === 'diary' && <Diary state={snap} onClose={close} />}
           {panelId === 'note' && <StationNote snap={snap} note={note} onClose={close} />}
+          {panelId === 'quest' && (
+            <QuestDialog snap={snap} npc={talk} onClose={close}
+              onAccept={() => { send({ t: 'quest', act: 'accept' }); close() }}
+              onDecline={() => { send({ t: 'quest', act: 'decline' }); close() }}
+              onClaim={() => { send({ t: 'quest', act: 'claim' }); close() }}
+              onAbandon={() => { send({ t: 'quest', act: 'abandon' }); close() }} />
+          )}
           {panelId === 'suits' && <Wardrobe snap={snap} onBuy={(id) => send({ t: 'buy', kind: 'suit', id })} onWear={(id) => send({ t: 'buy', kind: 'wear', id })} onClose={close} />}
         </div>
       )}
-      {paused && (
+      {paused && showSettings && <div className="absolute inset-0 z-40" style={{ zoom: k }}><Settings onClose={() => setShowSettings(false)} /></div>}
+      {paused && !showSettings && (
         <div className="absolute inset-0 z-30 grid place-items-center bg-slate-950/70 backdrop-blur-sm font-game text-white" style={{ zoom: k }} onMouseDown={() => setPaused(false)}>
           <div className={`${panel} w-[min(360px,92%)]`} onMouseDown={(e) => e.stopPropagation()}>
             <div className="ui-hazard h-2" />
@@ -263,6 +276,7 @@ export default function GuestGame({ code, slot, onExit }) {
                 {slot == null ? 'Juegas sin partida: al salir no se guarda nada.' : `El juego sigue para los demás. Tu dinero y tus mejoras se guardan en tu partida ${slot}.`}
               </p>
               <button onClick={() => setPaused(false)} className={`${btn} py-2.5 text-base bg-[var(--color-hazard)] text-slate-950 hover:brightness-110`}>Continuar</button>
+              <button onClick={() => setShowSettings(true)} className={`${btn} py-2.5 text-base bg-slate-700 hover:bg-slate-600 text-white`}>⚙ Ajustes</button>
               <button onClick={leave} className={`${btn} py-2.5 text-base bg-slate-700 hover:bg-slate-600 text-white`}>Salir de la partida</button>
               <p className="mt-1 flex items-center gap-2 text-xs text-slate-400"><Key k="Esc" /> volver al juego</p>
             </div>

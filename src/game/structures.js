@@ -167,7 +167,7 @@ export function drawExtract(g, x, y, t, near, lift = 0) {
 }
 
 // Salida de cuevas y estación, como una cueva normal: un agujero en el techo por el que entra la luz
-// de la Luna, con una escalera de cuerda colgando y motas de polvo flotando en el haz.
+// de la Luna, con motas de polvo flotando en el haz.
 // near = estás debajo · lift (0..1) = saliendo: la luz se hace más intensa
 export function drawCaveExit(g, x, y, t, near, lift = 0) {
   g.save()
@@ -202,15 +202,5 @@ export function drawCaveExit(g, x, y, t, near, lift = 0) {
   // piedras caídas del borde del agujero
   g.fillStyle = 'rgba(71,85,105,0.85)'
   for (const [sx, sy, sr] of [[-34, 18, 5], [30, 24, 4], [-12, 34, 3], [40, -6, 3.5], [-40, -10, 3]]) { g.beginPath(); g.arc(sx, sy, sr, 0, Math.PI * 2); g.fill() }
-  // escalera de cuerda que cuelga del techo (se balancea un poco)
-  const sw = Math.sin(t * 1.2) * 3
-  g.strokeStyle = '#a16207'; g.lineWidth = 2.5; g.lineCap = 'round'
-  g.beginPath(); g.moveTo(-8, -R * 2.6); g.lineTo(-8 + sw, 6); g.moveTo(8, -R * 2.6); g.lineTo(8 + sw, 6); g.stroke()
-  g.strokeStyle = '#ca8a04'; g.lineWidth = 3
-  for (let yy = -R * 2.5; yy < 6; yy += 13) {
-    const k = (yy + R * 2.6) / (R * 2.6 + 6)
-    g.beginPath(); g.moveTo(-8 + sw * k, yy); g.lineTo(8 + sw * k, yy); g.stroke()
-  }
-  g.lineCap = 'butt'
   g.restore()
 }

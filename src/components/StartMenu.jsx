@@ -5,6 +5,8 @@ import { btn, Key, panel } from './Hud'
 import { Coin } from './Icons'
 import Patches from './Patches'
 import { VERSION } from '../game/patches'
+import Settings from './Settings'
+import { setMood } from '../game/audio'
 
 // ---------------------------------------------------------------- fondo animado
 const rnd = (i, k) => { const s = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return s - Math.floor(s) }
@@ -113,37 +115,6 @@ function SlotCard({ slot, info, onPlay, onDelete }) {
   )
 }
 
-// ---------------------------------------------------------------- ajustes (sin efecto todavía)
-function Toggle({ on, onChange }) {
-  return (
-    <button onClick={() => onChange(!on)} className={`relative h-6 w-12 border ${on ? 'bg-emerald-500/30 border-emerald-400' : 'bg-slate-800 border-slate-600'}`}>
-      <span className={`absolute top-0.5 size-4.5 transition-all ${on ? 'left-[26px] bg-emerald-400' : 'left-0.5 bg-slate-400'}`} />
-    </button>
-  )
-}
-function Segmented({ value, options, onChange }) {
-  return (
-    <div className="flex border border-slate-600">
-      {options.map((o) => (
-        <button key={o} onClick={() => onChange(o)} className={`px-3 py-1 text-xs font-bold ${value === o ? 'bg-[var(--color-hazard)] text-slate-950' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}>
-          {o}
-        </button>
-      ))}
-    </div>
-  )
-}
-const Row = ({ label, children }) => (
-  <div className="flex items-center justify-between gap-4 py-2 border-b border-white/5">
-    <span className="text-sm font-bold text-slate-200">{label}</span>
-    {children}
-  </div>
-)
-const Slider = ({ value, onChange }) => (
-  <span className="flex items-center gap-2">
-    <input type="range" min="0" max="100" value={value} onChange={(e) => onChange(Number(e.target.value))} className="w-40 accent-orange-500" />
-    <span className="w-8 text-right text-xs font-bold tabular-nums text-slate-400">{value}</span>
-  </span>
-)
 // Unirse a la partida online de otro con su código de sala
 // (con qué partida tuya entras: tu dinero y tus mejoras van contigo, y lo que ganes se guarda en ella)
 function JoinDialog({ onJoin, onClose }) {
@@ -198,44 +169,6 @@ function JoinDialog({ onJoin, onClose }) {
   )
 }
 
-function Settings({ onClose }) {
-  const [v, setV] = useState({ music: 70, sfx: 80, shake: true, fps: false, full: false, quality: 'Alta', lang: 'Español', diff: 'Normal' })
-  const set = (k) => (x) => setV((o) => ({ ...o, [k]: x }))
-  return (
-    <div className="absolute inset-0 z-20 grid place-items-center bg-slate-950/60 backdrop-blur-sm" onMouseDown={onClose}>
-      <div className={`${panel} w-[min(520px,94%)]`} onMouseDown={(e) => e.stopPropagation()}>
-        <div className="ui-hazard h-2" />
-        <div className="px-6 pt-4 pb-5">
-          <div className="flex items-center justify-between">
-            <h2 className="text-2xl font-bold tracking-wide">AJUSTES</h2>
-            <span className="text-[10px] font-bold tracking-widest text-amber-400/80 border border-amber-400/40 px-2 py-0.5">EN DESARROLLO</span>
-          </div>
-          <div className="mt-3">
-            <span className="ui-label">Sonido</span>
-            <Row label="Música"><Slider value={v.music} onChange={set('music')} /></Row>
-            <Row label="Efectos"><Slider value={v.sfx} onChange={set('sfx')} /></Row>
-            <span className="ui-label mt-4 block">Imagen</span>
-            <Row label="Calidad gráfica"><Segmented value={v.quality} options={['Baja', 'Media', 'Alta']} onChange={set('quality')} /></Row>
-            <Row label="Pantalla completa"><Toggle on={v.full} onChange={set('full')} /></Row>
-            <Row label="Temblor de pantalla"><Toggle on={v.shake} onChange={set('shake')} /></Row>
-            <Row label="Mostrar FPS"><Toggle on={v.fps} onChange={set('fps')} /></Row>
-            <span className="ui-label mt-4 block">Juego</span>
-            <Row label="Dificultad"><Segmented value={v.diff} options={['Fácil', 'Normal', 'Difícil']} onChange={set('diff')} /></Row>
-            <Row label="Idioma">
-              <select value={v.lang} onChange={(e) => set('lang')(e.target.value)} className="bg-slate-800 border border-slate-600 px-2 py-1 text-xs font-bold text-white">
-                {['Español', 'English', 'Català', 'Português'].map((l) => <option key={l}>{l}</option>)}
-              </select>
-            </Row>
-          </div>
-          <div className="mt-5 flex justify-end">
-            <button onClick={onClose} className={`${btn} px-6 py-2 text-sm bg-[var(--color-hazard)] text-slate-950 hover:brightness-110`}>Aceptar</button>
-          </div>
-        </div>
-      </div>
-    </div>
-  )
-}
-
 // ---------------------------------------------------------------- menú de inicio
 export default function StartMenu({ onPlay, onJoin, notice }) {
   const [, force] = useState(0)
@@ -243,6 +176,7 @@ export default function StartMenu({ onPlay, onJoin, notice }) {
   const [join, setJoin] = useState(false)
   const [patches, setPatches] = useState(false)
   const infos = SLOTS.map(slotInfo)
+  useEffect(() => setMood('menu'), []) // música tranquila en el menú
   return (
     <div className="relative h-full overflow-hidden bg-black font-game text-white select-none">
       <Backdrop />

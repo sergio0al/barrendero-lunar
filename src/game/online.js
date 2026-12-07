@@ -11,8 +11,9 @@ import { doorXY } from './sites'
 import { ENTRY, ROOMS, ROOM_COST, lockedDoorNear, machineNear, nearDesk, padAt, setUnlocked } from './interior'
 import { MACHINES } from './structures'
 import { cueStep, makeCrew } from './crew'
-import { fx, migrateSkills } from './skills'
-import { visitorById } from './visitors'
+import { fx, gunOf, migrateSkills } from './skills'
+import { sfx } from './audio'
+import { LOST_TALK, hasSkill, visitorById } from './visitors'
 import { hostRoom, joinRoom } from './net'
 import { fireMate, freeId, makeMate, nearestAim, playerSuit } from './coop'
 import { LAVA_TALK, finalView } from './finalboss'
@@ -21,7 +22,6 @@ import { GUEST_BUYS, buildSuper, buyRoom, payBay } from './shop'
 import { BIG, WORLD_H, WORLD_W, ZH, ZONES, ZW, decode, encode, mod, wrapD, zoneAt, zoneDist, setMapSize, sizeOf } from './map'
 import { mineralById, pushOut, setMined, setWorldSeed } from './boulders'
 import { BODY_R } from './player'
-import { hasSkill } from './visitors'
 
 const COLS = ZW / CELL
 const ROWS = ZH / CELL
@@ -104,6 +104,8 @@ export class HostLink {
     if (d.t === 'in') g.mate.input = d
     else if (d.t === 'chest') this.chest(g, d.k)
     else if (d.t === 'final') this.wakeFinal(g)
+    else if (d.t === 'quest') { const msg = e.questAct(p, d.act); if (msg) e.tell(p, msg) } // sus misiones (son suyas)
+    else if (d.t === 'lost') e.followLost(g.mate) // le pide al astronauta perdido que le siga
     else if (d.t === 'bye') { this.leave(conn); setTimeout(() => conn.close(), 100) } // se ha ido (cierra o recarga la página)
     else if (d.t === 'heal') {
       p.hp = e.maxHp(p) // placa de curar de la base
@@ -413,6 +415,7 @@ export class HostLink {
     const now = performance.now()
     for (const g of [...this.guests.values()]) if (now - g.seen > 15000) { this.leave(g.conn); try { g.conn.close() } catch { /* ya cerrada */ } }
     this.sellGuests(dt)
+    for (const g of this.guests.values()) if (g.mate.input) e.updateQuests(dt, g.mate.p) // cada uno, sus encargos
     // luna nueva: todo el polvo ha vuelto, se manda otra vez entero
     if (s.moon !== this.moon) { // (y el mapa puede haber crecido: las cuevas y la Luna aparte se rehacen)
       this.moon = s.moon
@@ -466,7 +469,7 @@ export class HostLink {
       mined: s.mined.slice(-12), // rocas rotas hace poco (se quitan ya, sin esperar a la copia entera)
       final: this.finalOf(),
       lavaRock: s.lavaRock ?? null,
-      lost: s.lost ? { id: s.lost.id, x: s.lost.x, y: s.lost.y, a: s.lost.a, walk: s.lost.walk, moving: s.lost.moving } : null,
+      lost: s.lost ? { id: s.lost.id, x: s.lost.x, y: s.lost.y, a: s.lost.a, walk: s.lost.walk, moving: s.lost.moving, follow: !!s.lost.follow, by: s.lost.by ?? null } : null,
     }
     for (const g of this.guests.values()) {
       const m = g.mate
@@ -495,7 +498,7 @@ export class HostLink {
         dust: rects.filter((r) => g.sent.has(r.i) && !fresh.has(r.i)),
         clears: clears.filter((i) => g.sent.has(i) && !fresh.has(i)),
         zones,
-        you: { ...plain({ bucket: p.bucket, coins: p.coins, hp: p.hp, total: p.total, lv: p.lv, goal: p.goal, suit: p.suit, suits: p.suits, superShip: p.superShip }), deaths: m.deaths ?? 0, down: !!m.down, notes: (p.notes ?? []).splice(0) },
+        you: { ...plain({ bucket: p.bucket, coins: p.coins, hp: p.hp, total: p.total, lv: p.lv, goal: p.goal, suit: p.suit, suits: p.suits, superShip: p.superShip }), quest: p.quest ? plain(p.quest) : null, questOffer: p.questOffer ? plain(p.questOffer) : null, stats: plain(p.stats ?? {}), deaths: m.deaths ?? 0, down: !!m.down, notes: (p.notes ?? []).splice(0) },
         mySuit: m.suit,
       }
       if (full) { msg.s = this.state(); msg.zoneClean = [...e.zoneClean] }
@@ -542,8 +545,11 @@ function guestToken() {
 // El estado inicial del invitado: la partida del anfitrión, con él en la Luna al lado del anfitrión
 // (con tu ficha: tu dinero, tus mejoras…)
 export function guestState(w, wallet) {
-  return { ...w.s, ...walletOf(wallet), px: mod(w.at[0] + 60, WORLD_W), py: mod(w.at[1] + 40, WORLD_H), scene: 'moon', tut: -1, tips: [] }
+  return { ...w.s, ...walletOf(wallet), ...MINE_Q, px: mod(w.at[0] + 60, WORLD_W), py: mod(w.at[1] + 40, WORLD_H), scene: 'moon', tut: -1, tips: [] }
 }
+
+// Las misiones y los contadores del invitado son suyos (los lleva el anfitrión en su ficha y llegan en «you»)
+const MINE_Q = { quest: null, questOffer: null, stats: {} }
 
 // Sigue suavemente a una posición recibida (en un mundo que da la vuelta)
 function chase(o, dt, k = 14) {
@@ -576,7 +582,7 @@ export class GuestEngine extends Engine {
     if (d.s) {
       const lost = s.lost // el astronauta perdido se mueve suave (no da saltos con cada copia)
       const own = {}
-      for (const k of [...OWN, ...WALLET]) own[k] = s[k]
+      for (const k of [...OWN, ...WALLET, ...Object.keys(MINE_Q)]) own[k] = s[k]
       Object.assign(s, d.s, own)
       if (s.lost && lost?.id === s.lost.id) Object.assign(s.lost, { x: lost.x, y: lost.y })
       setMined(s.mined)
@@ -602,6 +608,9 @@ export class GuestEngine extends Engine {
     if (you.hp < s.hp - 0.5) { this.hurtFlash = 1; this.shake = 1 }
     if (this.selling && you.coins > s.coins) this.sellAcc = (this.sellAcc || 0) + (you.coins - s.coins) // lo que vas cobrando en la tolva
     Object.assign(s, { bucket: you.bucket, coins: you.coins, hp: you.hp, total: you.total, lv: you.lv, goal: you.goal, suit: you.suit, suits: you.suits, superShip: you.superShip })
+    s.quest = you.quest ?? null
+    s.questOffer = you.questOffer ?? null
+    s.stats = you.stats ?? {}
     this.mySuit = d.mySuit
     for (const n of you.notes) this.notices.push(n)
     // te han derrotado: reapareces dentro de la base, igual que el anfitrión
@@ -670,6 +679,7 @@ export class GuestEngine extends Engine {
     this.bullets = f.bullets.map(([x, y, a, speed, color, life]) => ({ x, y, a, speed, color, life }))
     this.orbs = f.orbs
     this.blasts = f.blasts
+    for (const x of f.floats) if (x.dmg && x.t < SNAP_EVERY * 1.5) sfx(x.crit && !x.text?.startsWith('ESCUDO') ? 'crit' : 'hit') // suenan los golpes nuevos
     this.floats = [...f.floats, ...this.floats.filter((x) => x.base)] // los de la base son tuyos (tolva)
     this.rings = f.rings
     this.marks = f.marks
@@ -677,7 +687,8 @@ export class GuestEngine extends Engine {
     this.dropAt = f.dropAt
     const old = this.boss
     this.boss = f.boss ? Object.assign(f.boss, { tx: f.boss.x, ty: f.boss.y }, old ? { x: old.x, y: old.y } : {}) : null
-    if (d.lost && s.lost?.id === d.lost.id) Object.assign(s.lost, { tx: d.lost.x, ty: d.lost.y, a: d.lost.a, walk: d.lost.walk, moving: d.lost.moving })
+    if (d.lost && s.lost?.id === d.lost.id) Object.assign(s.lost, { tx: d.lost.x, ty: d.lost.y, a: d.lost.a, walk: d.lost.walk, moving: d.lost.moving, follow: d.lost.follow, by: d.lost.by })
+    else if (d.lost && !s.lost) s.lost = { ...d.lost }
     else if (!d.lost) s.lost = null
     // tripulación de la base: donde la tiene el anfitrión (se mueve suave en walkBase)
     if (d.crew?.length === this.crew.length) d.crew.forEach(([x, y, a, job], i) => {
@@ -754,6 +765,8 @@ export class GuestEngine extends Engine {
       else if (pr.exit) this.extract(() => this.exitCave())
       else if (pr.chest != null) this.link.send({ t: 'chest', k: pr.chest }) // lo abre el anfitrión (y te paga a ti)
       else if (pr.lava) this.link.send({ t: 'final' }) // sale el Núcleo Lunar (lo lleva el anfitrión)
+      else if (pr.lost) { this.link.send({ t: 'lost' }); if (s.lost) { s.lost.follow = true; s.lost.by = this.myId } } // te sigue (lo mueve el anfitrión)
+      else if (pr.talk) this.talkTo = pr.talk // tus misiones: las abre GuestGame
       else if (pr.unlock) {
         this.link.send({ t: 'buy', kind: 'room', id: pr.unlock })
         // se abre ya en tu pantalla (el anfitrión lo confirma en un momento)
@@ -777,6 +790,9 @@ export class GuestEngine extends Engine {
     if (this.sendT <= 0) {
       this.sendT = INPUT_EVERY
       const fire = !this.paused && !this.wait && !this.down && (this.firing || this.keys.has('fire'))
+      const gun = gunOf(s)
+      this.shotT = (this.shotT ?? 0) - INPUT_EVERY
+      if (fire && gun.shots && this.shotT <= 0 && (this.loc() === 'moon' || this.loc().startsWith('cave:'))) { this.shotT = 1 / gun.rate; sfx('shoot', s.lv.gun) }
       const pt = (q) => (q ? { x: q.x, y: q.y } : null)
       const loc = this.loc(), inCave = loc.startsWith('cave:')
       const [x, y] = loc === 'base' ? [s.ix, s.iy] : inCave ? [s.cx, s.cy] : [s.px, s.py]
@@ -843,6 +859,12 @@ export class GuestEngine extends Engine {
     if (door) this.prompt = s.coins >= door.cost ? { text: `Pulsa E: abrir ${door.name} para todos por ${fmt(door.cost)}`, ok: true, unlock: door.id } : { text: `Te faltan ${fmt(Math.ceil(door.cost - s.coins))} monedas`, ok: false }
     else if (mk >= 0) { const M = MACHINES[mk], l = s.lv?.[M.id] || 0; this.prompt = { text: `Pulsa E: ${M.name} (${l ? 'nivel ' + l : 'apagado'})`, ok: true, machine: mk } }
     else this.prompt = nearDesk(s.ix, s.iy) ? { text: this.diaryNew ? `Pulsa E: leer tu diario (${this.diaryNew} nuevo${this.diaryNew > 1 ? 's' : ''})` : 'Pulsa E: leer tu diario', ok: true, diary: true } : null
+    // astronauta con un encargo tuyo (!) o esperando a que cobres (?)
+    if (!this.prompt) {
+      const marks = this.questMarks()
+      const c = this.crew.find((q) => marks[q.name] && Math.hypot(q.x - s.ix, q.y - s.iy) < 75)
+      if (c) this.prompt = { text: `Pulsa E para hablar con ${c.name}`, ok: true, talk: c.name }
+    }
     const pad = padAt(this.s.ix, this.s.iy)
     // tolva: el anfitrión te va vaciando el bidón mientras estés encima; aquí solo salen los "+N"
     this.selling = pad === 'tolva' && this.s.bucket > 0
@@ -946,6 +968,11 @@ export class GuestEngine extends Engine {
   // Bocas de cueva (las que ya se han descubierto en esta Luna) y puerta de la estación
   moonPrompt() {
     const s = this.s
+    // astronauta perdido que nadie lleva: le puedes pedir que te siga
+    if (s.lost && !s.lost.follow && this.dist(s.lost.x, s.lost.y) < LOST_TALK) {
+      const v = visitorById(s.lost.id)
+      if (v) return { text: `Pulsa E: ayudar a ${v.name} (${v.role})`, ok: true, lost: true }
+    }
     const L = s.lavaRock
     if (L && !(this.rockFall && !this.rockFall.hit) && this.dist(L.x, L.y) < LAVA_TALK) return { text: 'Pulsa E: despertar al Núcleo Lunar (lucharéis todos)', ok: true, lava: true }
     for (const [i, c] of CAVES.entries()) {
@@ -978,8 +1005,10 @@ export class GuestEngine extends Engine {
       else if (ok(nx, s.cy)) s.cx = nx
       else if (ok(s.cx, ny)) s.cy = ny
     }
-    const near = Math.hypot(s.cx - cv.start.x, s.cy - cv.start.y) < (cv.kind ? 70 : 80)
-    this.prompt = near ? { text: cv.kind ? 'Pulsa E para salir de la estación' : 'Pulsa E para salir de la cueva', ok: true, exit: true } : null
+    // estación: puerta como la de la base (andas hacia ella y sales); cueva: «Pulsa E» en el hueco de luz
+    if (cv.kind && p.moving && dy > 0 && !this.trans && s.cy > cv.door.y - 34 && Math.abs(s.cx - cv.door.x) < 60) { this.startTrans('site', () => this.exitCave()); return }
+    const near = !cv.kind && Math.hypot(s.cx - cv.start.x, s.cy - cv.start.y) < 80
+    this.prompt = near ? { text: 'Pulsa E para salir de la cueva', ok: true, exit: true } : null
     this.chestNear = this.chestAt(s.cx, s.cy)
     this.chestPrompt()
     // terminales de la estación: se pueden leer
@@ -1000,11 +1029,6 @@ export class GuestEngine extends Engine {
   // Online siempre: aunque tu ventana quede detrás, sigues en la partida
   keepAlive() {
     return true
-  }
-
-  // Los encargos de los astronautas son de la partida del anfitrión: al invitado no le salen
-  questMarks() {
-    return {}
   }
 
   // En la partida de otro no se cobran robots con el ratón: solo se dispara

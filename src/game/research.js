@@ -1,3 +1,4 @@
+import { slidingDoor } from './interior'
 // Estación de investigación abandonada: un plano en cuadrícula con paredes rectas. Salas grandes
 // con habitaciones dentro y columnas sueltas, y muchas salitas alrededor (armarios, aseos,
 // celdas, despachos). A oscuras hasta que reactivas la sala de control, con algunas lámparas
@@ -430,4 +431,37 @@ export function lampGlow(g, cv, t, ox, oy, Wd, Hd) {
     gr.addColorStop(0, `rgba(251,146,60,${0.42 * a})`); gr.addColorStop(0.35, `rgba(251,146,60,${0.16 * a})`); gr.addColorStop(1, 'rgba(251,146,60,0)')
     g.fillStyle = gr; g.beginPath(); g.arc(x, y, R, 0, Math.PI * 2); g.fill()
   }
+}
+
+// Puerta de salida de la estación: automática, como las de la base (se abre al acercarte y, si
+// sigues andando hacia ella, sales). Delante, flechas en el suelo y dos luces verdes.
+let doorK = 0, doorT = null
+export function drawStationDoor(g, x, y, t, near) {
+  const dt = doorT === null ? 0 : Math.min(0.1, Math.max(0, t - doorT))
+  doorT = t
+  doorK = near ? Math.min(1, doorK + dt * 6) : Math.max(0, doorK - dt * 3)
+  const e = doorK * doorK * (3 - 2 * doorK)
+  g.save()
+  // flechas que bajan hacia la puerta
+  for (let k = 0; k < 3; k++) {
+    const yy = y - 92 + k * 22
+    const a = 0.25 + 0.55 * Math.max(0, Math.sin(t * 4 - k * 0.9))
+    g.strokeStyle = `rgba(74,222,128,${a})`; g.lineWidth = 5; g.lineCap = 'round'; g.lineJoin = 'round'
+    g.beginPath(); g.moveTo(x - 16, yy - 7); g.lineTo(x, yy + 5); g.lineTo(x + 16, yy - 7); g.stroke()
+  }
+  g.lineCap = 'butt'; g.lineJoin = 'miter'
+  // marco y luces
+  g.fillStyle = '#334155'; g.fillRect(x - 60, y - 18, 10, 36); g.fillRect(x + 50, y - 18, 10, 36)
+  const on = 0.6 + 0.4 * Math.sin(t * 3)
+  for (const sx of [-55, 55]) {
+    g.fillStyle = `rgba(74,222,128,${on})`; g.shadowColor = '#4ade80'; g.shadowBlur = 10
+    g.beginPath(); g.arc(x + sx, y - 24, 4, 0, Math.PI * 2); g.fill()
+  }
+  g.shadowBlur = 0
+  slidingDoor(g, x, y, 'h', e)
+  // cartel
+  g.font = '700 13px "Chakra Petch", system-ui'; g.textAlign = 'center'; g.textBaseline = 'alphabetic'
+  g.fillStyle = 'rgba(15,23,42,0.85)'; g.fillRect(x - 34, y - 128, 68, 20)
+  g.fillStyle = '#86efac'; g.fillText('SALIDA', x, y - 113)
+  g.restore()
 }

@@ -1,8 +1,11 @@
 import { btn, Key, panel } from './Hud'
-import { toggleFullscreen } from '../ui'
+import { useState } from 'react'
+import Settings from './Settings'
 
 // Menú de pausa (Esc): seguir jugando o guardar y volver al menú de inicio
 export default function Pause({ slot, onResume, onExit, coop, onCoop, online, maxGuests, onHost, onStopHost }) {
+  const [settings, setSettings] = useState(false)
+  if (settings) return <Settings onClose={() => setSettings(false)} />
   return (
     <div className="absolute inset-0 z-30 grid place-items-center bg-slate-950/70 backdrop-blur-sm font-game text-white" onMouseDown={onResume}>
       <div className={`${panel} w-[min(360px,92%)]`} onMouseDown={(e) => e.stopPropagation()}>
@@ -13,11 +16,9 @@ export default function Pause({ slot, onResume, onExit, coop, onCoop, online, ma
           <button onClick={onResume} className={`${btn} py-2.5 text-base bg-[var(--color-hazard)] text-slate-950 hover:brightness-110`}>
             Continuar
           </button>
-          {document.fullscreenEnabled && (
-            <button onClick={toggleFullscreen} className={`${btn} py-2.5 text-base bg-slate-700 hover:bg-slate-600 text-white`}>
-              {document.fullscreenElement ? 'Salir de pantalla completa' : 'Pantalla completa'}
-            </button>
-          )}
+          <button onClick={() => setSettings(true)} className={`${btn} py-2.5 text-base bg-slate-700 hover:bg-slate-600 text-white`}>
+            ⚙ Ajustes
+          </button>
           <button onClick={onCoop} className={`${btn} py-2.5 text-base ${coop ? 'bg-sky-600 hover:bg-sky-500' : 'bg-slate-700 hover:bg-slate-600'} text-white`}>
             {coop ? 'Quitar jugador 2' : 'Añadir jugador 2 (mismo teclado)'}
           </button>

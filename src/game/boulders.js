@@ -122,6 +122,11 @@ function nearby(x, y) {
   return out
 }
 
+// Ids de las rocas (sin picar) que tocan el círculo (x, y, r) del mundo (r hasta una mini-zona)
+export function bouldersNear(x, y, r) {
+  return nearby(x, y).filter((o) => Math.hypot(x - o.wx, y - o.wy) < r + o.b.r).map((o) => o.b.id)
+}
+
 // Radio "sólido" de la roca (un poco menor que el dibujo, para que no se note el choque antes de tocarla)
 const solid = (b) => b.r * 0.88
 
