@@ -15,6 +15,7 @@
 //   mark(x, y, r, delay, dmg, color, meteor)
 //   spawn(type, x, y) · hurt(dmg) · blast(x, y, r, color) · slow(segundos)
 import { BODY_R } from './player'
+import { tintCtx } from './tint'
 
 export const FINAL = { name: 'NÚCLEO LUNAR', r: 74, R: 660 }
 export const FINAL_PHASES = ['FASE I · DESPERTAR', 'FASE II · FURIA', 'FASE III · CATACLISMO']
@@ -555,6 +556,7 @@ export function drawMark(g, sx, sy, m, t) {
 
 // El jefe, sus rocas, sus láseres, los rayos y las partículas
 export function drawFinalBoss(g, F, toS, t) {
+  if (F.filter) g = tintCtx(g, F.filter) // el de cada luna, con su color
   const col = COL[F.phase], glow = GLOW[F.phase]
   const [sx, sy] = toS(F.x, F.y)
   g.save()
@@ -801,7 +803,7 @@ export function drawFinalScreen(g, F, W, H, t) {
     g.textAlign = 'left'
     g.font = '700 17px "Chakra Petch", system-ui'
     g.fillStyle = '#fff'
-    g.fillText('☾ ' + FINAL.name + (F.party > 1 ? `  ·  ${F.party} JUGADORES` : ''), x, y + 21)
+    g.fillText('☾ ' + (F.name ?? FINAL.name) + (F.party > 1 ? `  ·  ${F.party} JUGADORES` : ''), x, y + 21)
     g.textAlign = 'right'
     g.font = '700 13px "Chakra Petch", system-ui'
     g.fillStyle = col

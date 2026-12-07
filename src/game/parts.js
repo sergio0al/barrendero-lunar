@@ -7,6 +7,15 @@ export const PARTS = [
   { id: 'core', name: 'Núcleo de antimateria' },
 ]
 
+// Cada luna tiene sus 4 piezas (las sueltan sus jefes) y con ellas se construye su nave secreta.
+// id de la pieza: 'engine' en la primera luna, 'engine@2' en la tercera…
+export const partId = (base, m = 0) => (m ? `${base}@${m}` : base)
+export const partBase = (id) => String(id).split('@')[0]
+export const partMoon = (id) => +(String(id).split('@')[1] ?? 0)
+export const partName = (id) => PARTS.find((p) => p.id === partBase(id))?.name ?? '?'
+// ¿Cuántas piezas de la luna m tiene p?
+export const partsOf = (p, m) => PARTS.filter((pt) => (p?.parts || []).includes(partId(pt.id, m))).length
+
 const circle = (g, x, y, r) => { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2) }
 
 const icons = {
@@ -38,6 +47,6 @@ export function drawPart(g, id, x, y, t) {
   g.strokeStyle = '#a78bfa'
   g.lineWidth = 2.5
   g.stroke()
-  icons[id](g)
+  icons[partBase(id)]?.(g)
   g.restore()
 }

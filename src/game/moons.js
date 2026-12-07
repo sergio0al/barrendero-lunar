@@ -4,8 +4,8 @@
 // 16 colores base × 6 variantes = 96 lunas con nombre; a partir de ahí se generan
 // colores nuevos con el "ángulo áureo", que no repite tono.
 const COLORS = [
-  ['Gris', 220], ['Azul', 212], ['Rosa', 330], ['Verde', 140],
-  ['Dorada', 44], ['Violeta', 272], ['Roja', 4], ['Turquesa', 178],
+  ['Gris', 220], ['Azul', 212], ['Roja', 4], ['Verde', 140],
+  ['Violeta', 272], ['Dorada', 44], ['Rosa', 330], ['Turquesa', 178],
   ['Naranja', 26], ['Lima', 88], ['Índigo', 240], ['Magenta', 300],
   ['Ámbar', 36], ['Esmeralda', 155], ['Coral', 12], ['Celeste', 195],
 ]

@@ -25,7 +25,7 @@ import { STEPS } from './game/tutorial'
 import { ACHIEVEMENTS } from './game/achievements'
 import { MAX_VEH, SUPER } from './game/vehicles'
 import { WEAPONS } from './game/aliens'
-import { PARTS } from './game/parts'
+import { PARTS, partId } from './game/parts'
 import { ROBOTS } from './game/robots'
 import { DONE_AT, START_ZONE, ZONES, moonMapSize, setMapSize, zoneReward } from './game/map'
 import { moon } from './game/moons'
@@ -42,9 +42,10 @@ import NewStuff from './components/NewStuff'
 import { mapKeyOf, saveKeyOf } from './saves'
 import { HostLink, MAX_GUESTS } from './game/online'
 import { netError } from './game/net'
+import { migrateContent } from './game/content'
 import { SKILLS, buySkill as buySkillIn, migrateSkills } from './game/skills'
 import { buyRefine as buyRefineIn, offlineMax, offlineRate, refineRate } from './game/structures'
-import { buildSuper as buildSuperIn, payBay as payBayIn, buySuit as buySuitIn, buyUpgrade, buyVehicle as buyVehicleIn, buyWeapon as buyWeaponIn, wearSuit as wearSuitIn } from './game/shop'
+import { buildShip as buildShipIn, equipWeapon as equipWeaponIn, rideVehicle as rideVehicleIn, payBay as payBayIn, buySuit as buySuitIn, buyUpgrade, buyVehicle as buyVehicleIn, buyWeapon as buyWeaponIn, wearSuit as wearSuitIn } from './game/shop'
 
 const MAP_V = 4 // versión del mapa: si cambia, el mapa empieza de nuevo (se conservan dinero y mejoras)
 
@@ -68,7 +69,7 @@ function readSave(key) {
     const saved = JSON.parse(localStorage.getItem(key))
     if (saved) {
       const base = fresh()
-      const st = { ...base, ...saved, lv: { ...base.lv, ...saved.lv } }
+      const st = { ...base, ...saved, lv: { ...base.lv, ...migrateContent({ ...saved.lv }) } }
       if (saved.seed === undefined) st.seed = 0 // partida de antes: conserva el mapa clásico
       if (saved.rooms === undefined) st.rooms = [...LOCKABLE] // partida de antes: ya tenía todas las salas
       if (saved.tut === undefined) st.tut = -1 // partida de antes: sin tutorial
@@ -153,6 +154,7 @@ export default function Game({ slot, onExit }) {
       buffs: { ...(e?.buffs ?? {}) },
       cap: e?.capacity() ?? 0,
       parts: [...(store.current.parts ?? [])],
+      ships: [...(store.current.ships ?? [])],
       facing: e?.pl.a,
       stamina: e?.stamina,
       tired: e?.tired ?? false,
@@ -360,7 +362,9 @@ export default function Game({ slot, onExit }) {
   const wearSuit = (id) => shopDo(wearSuitIn(store.current, id))
 
   // Supernave: con las 8 piezas se construye y pasa a ser tu vehículo
-  const buildSuper = () => shopDo(buildSuperIn(store.current, store.current.parts))
+  const buildSuper = (m) => shopDo(buildShipIn(store.current, m))
+  const rideVehicle = (i) => shopDo(rideVehicleIn(store.current, i))
+  const equipWeapon = (i) => shopDo(equipWeaponIn(store.current, i))
 
   // Hangar: aporta todo lo que puedas al siguiente robot de la bahía i
   const payBay = (i) => shopDo(payBayIn(store.current, i))
@@ -447,7 +451,7 @@ export default function Game({ slot, onExit }) {
       case 'heal': s.hp = e.maxHp(); break
       case 'hurt': s.hp = Math.max(1, s.hp - 25); break
       case 'tool': s.lv.size = v; break
-      case 'veh': s.lv.veh = v; s.superShip = v === SUPER || s.superShip; break
+      case 'veh': s.lv.veh = v; s.lv.ride = v; s.superShip = v === SUPER || s.superShip; break
       case 'gun': s.lv.gun = v; break
       case 'robots': for (const b of s.bays) { b.model = v; b.paid = 0; b.load = 0 } break
       case 'maxUpgrades': maxUp(); break
@@ -457,7 +461,7 @@ export default function Game({ slot, onExit }) {
       case 'killAll': e.adminKillAll(); break
       case 'resetBosses': s.bosses = []; break
       case 'discover': s.caves = CAVES.map((_, i) => i); break
-      case 'parts': s.parts = PARTS.map((p) => p.id); break
+      case 'parts': s.parts = [0, 1, 2, 3, 4].flatMap((m) => PARTS.map((p) => partId(p.id, m))); break
       case 'cleanHere': e.adminCleanHere(); break
       case 'finalBoss': e.adminFinal(); setShop(null); break
       case 'achAll': s.ach = ACHIEVEMENTS.map((a) => a.id); break
@@ -509,9 +513,9 @@ export default function Game({ slot, onExit }) {
           {shop === 'roomIntro' && <RoomIntro key={intro} room={intro} onClose={close} />}
           {shop === 'newStuff' && <NewStuff moonLv={snap.newStuff ?? snap.moon} onClose={() => { delete store.current.newStuff; close() }} />}
           {shop === 'robots' && <Garage snap={snap} onPay={payBay} onClose={close} />}
-          {shop === 'vehicles' && <Vehicles snap={snap} onBuy={buyVehicle} onClose={close} />}
+          {shop === 'vehicles' && <Vehicles snap={snap} onBuy={buyVehicle} onRide={rideVehicle} onClose={close} />}
           {shop === 'tools' && <ToolShop snap={snap} onBuy={buy} onClose={close} />}
-          {shop === 'weapons' && <Armory snap={snap} onBuy={buyWeapon} onClose={close} />}
+          {shop === 'weapons' && <Armory snap={snap} onBuy={buyWeapon} onEquip={equipWeapon} onClose={close} />}
           {shop === 'quest' && <QuestDialog snap={snap} npc={talk} onAccept={acceptQuest} onDecline={declineQuest} onClaim={claimQuest} onAbandon={abandonQuest} onClose={close} />}
           {shop === 'note' && <StationNote snap={snap} note={note} onClose={close} />}
           {shop === 'diary' && <Diary state={snap} onClose={close} />}

@@ -1,41 +1,89 @@
+import { tintCtx } from './tint'
 // Vehículos: te subes al mejor que tengas. Cada uno es más rápido y lleva delante
 // un cepillo más ancho que limpia además de tu herramienta.
 // v = velocidad (px/s), w = radio del cepillo delantero (px), len = distancia del asiento al cepillo,
 // light = radio de la luz (px): solo las naves con luz pueden entrar en las cuevas
+// boff = dónde va el cepillo delantero respecto al morro (cada dibujo lo pone en su sitio)
+// ex = trucos: rear (cepillo trasero, × w), wings (cepillos a los lados, × w), magnet (px), orbit [[n, radio, r]],
+//   grip (no resbala en el hielo), fireproof (el fuego y la lava no le queman), gasproof (el gas tóxico no le
+//   afecta), shardproof (los cristales que caen no le dañan)
+// armor: blindaje, los bichos de la superficie le hacen la mitad de daño (las naves secretas)
+// special: no se compra (la Supernave y las naves secretas de cada luna se construyen con las piezas de sus jefes)
+//
+// Equilibrio (bola de nieve): en cada luna hay 3 naves. Cada una limpia ~15-20 % más que la anterior y
+// cuesta ~×3,7; la primera de la luna siguiente cuesta ~×6 más que la última. Cada una tiene su estilo
+// (rápida o de cepillo ancho) y su resistencia al peligro de su luna, así que no siempre gana la más cara.
 export const VEHICLES = [
-  { id: 'foot', name: 'A pie', v: 150, w: 0, len: 0, cost: 0 },
-  { id: 'scooter', name: 'Patinete lunar', v: 220, w: 5, len: 16, cost: 240 },
-  { id: 'bike', name: 'Bici de cráteres', v: 290, w: 9, len: 20, cost: 2900 },
-  { id: 'moto', name: 'Moto lunar', v: 370, w: 14, len: 24, cost: 31000 },
-  { id: 'quad', name: 'Quad barredor', v: 460, w: 20, len: 28, cost: 330000 },
-  { id: 'buggy', name: 'Buggy lunar', v: 560, w: 28, len: 34, cost: 3500000 },
-  { id: 'hover', name: 'Aerodeslizador', v: 680, w: 38, len: 38, cost: 36000000, light: 340 },
-  { id: 'jet', name: 'Nave personal', v: 820, w: 50, len: 44, cost: 360000000, light: 420 },
-  // no se compra: se construye con las 8 piezas perdidas en el hangar secreto de la base
-  { id: 'super', name: 'Supernave estelar', v: 1200, w: 75, len: 52, cost: 0, special: true, light: 520 },
-  // naves de las lunas siguientes: cada una pide haber llegado a su luna y trae un truco nuevo
-  { id: 'manta', name: 'Manta solar', v: 1300, w: 80, len: 54, cost: 1.6e11, moon: 1, light: 560, perk: 'Cepillo trasero: barre también por detrás' },
-  { id: 'comet', name: 'Cometa errante', v: 1420, w: 86, len: 56, cost: 1.2e13, moon: 2, light: 600, perk: 'Imán: atrae los cristales de lejos' },
-  { id: 'hive', name: 'Colmena orbital', v: 1550, w: 92, len: 56, cost: 8e14, moon: 3, light: 640, perk: 'Dos drones barredores giran a tu alrededor' },
-  { id: 'leviathan', name: 'Leviatán del vacío', v: 1700, w: 100, len: 60, cost: 6e16, moon: 4, light: 700, perk: 'Cepillos en las alas: barre a los dos lados' },
-  { id: 'singularity', name: 'Singularidad', v: 1900, w: 110, len: 62, cost: 4e18, moon: 5, light: 780, perk: 'Anillo que barre todo alrededor e imán enorme' },
+  { id: 'foot', name: 'A pie', v: 150, w: 0, len: 0, cost: 0, boff: 0 },
+  { id: 'scooter', name: 'Patinete lunar', v: 220, w: 5, len: 16, cost: 240, boff: 2 },
+  { id: 'bike', name: 'Bici de cráteres', v: 290, w: 9, len: 20, cost: 2900, boff: 6 },
+  { id: 'moto', name: 'Moto lunar', v: 370, w: 14, len: 24, cost: 31000, boff: 10 },
+  { id: 'quad', name: 'Quad barredor', v: 460, w: 20, len: 28, cost: 330000, boff: 12 },
+  { id: 'buggy', name: 'Buggy lunar', v: 560, w: 28, len: 34, cost: 3500000, boff: 16 },
+  { id: 'hover', name: 'Aerodeslizador', v: 680, w: 38, len: 38, cost: 36000000, light: 340, boff: 18 },
+  { id: 'jet', name: 'Nave personal', v: 820, w: 50, len: 44, cost: 360000000, light: 420, boff: 22 },
+  // no se compra: se construye con las 4 piezas de los jefes de la primera luna
+  { id: 'super', name: 'Supernave estelar', v: 1200, w: 75, len: 52, cost: 0, special: true, secret: 0, light: 520, boff: 26, armor: true, perk: 'Blindaje: los bichos te hacen la mitad de daño' },
+  // ---- Luna 2 · hielo
+  { id: 'manta', name: 'Manta solar', v: 1300, w: 80, len: 54, cost: 1.6e11, moon: 1, light: 560, boff: 28, ex: { rear: 0.6 }, perk: 'Cepillo trasero: barre también por detrás' },
+  { id: 'sled', name: 'Trineo de escarcha', v: 1540, w: 78, len: 54, cost: 6e11, moon: 1, light: 560, boff: 28, ex: { rear: 0.6, grip: true }, perk: 'Patines: no resbala en el hielo · cepillo trasero' },
+  { id: 'breaker', name: 'Rompehielos polar', v: 1290, w: 104, len: 60, cost: 2.2e12, moon: 1, light: 600, boff: 32, ex: { rear: 0.6, wings: 0.4, grip: true }, perk: 'Cepillos en las alas · no resbala en el hielo' },
+  { id: 'aurora', name: 'Nave Aurora', v: 1620, w: 102, len: 52, cost: 0, special: true, secret: 1, light: 640, boff: 26, armor: true, ex: { rear: 0.6, wings: 0.35, magnet: 300, grip: true }, perk: 'Blindaje · imán · no resbala en el hielo' },
+  // ---- Luna 3 · volcánica
+  { id: 'comet', name: 'Cometa errante', v: 1420, w: 86, len: 56, cost: 1.2e13, moon: 2, light: 600, boff: 30, ex: { rear: 0.6, magnet: 260 }, perk: 'Imán: atrae los cristales de lejos' },
+  { id: 'ember', name: 'Brasa veloz', v: 1700, w: 84, len: 56, cost: 4.5e13, moon: 2, light: 620, boff: 30, ex: { rear: 0.6, magnet: 260, fireproof: true }, perk: 'Ignífuga: el fuego y la lava no te queman · imán' },
+  { id: 'crawler', name: 'Oruga de lava', v: 1390, w: 116, len: 56, cost: 1.65e14, moon: 2, light: 640, boff: 30, ex: { rear: 0.6, wings: 0.45, magnet: 260, fireproof: true }, perk: 'Ignífuga · cepillos en las alas · imán' },
+  { id: 'phoenix', name: 'Fénix', v: 1820, w: 114, len: 54, cost: 0, special: true, secret: 2, light: 680, boff: 28, armor: true, ex: { rear: 0.6, wings: 0.4, magnet: 340, fireproof: true, orbit: [[2, 120, 40]] }, perk: 'Blindaje · ignífuga · dos drones barredores' },
+  // ---- Luna 4 · jungla tóxica
+  { id: 'hive', name: 'Colmena orbital', v: 1550, w: 92, len: 56, cost: 8e14, moon: 3, light: 640, boff: 30, ex: { rear: 0.6, magnet: 260, orbit: [[2, 120, 40]] }, perk: 'Dos drones barredores giran a tu alrededor' },
+  { id: 'dragonfly', name: 'Libélula tóxica', v: 1880, w: 90, len: 56, cost: 3e15, moon: 3, light: 660, boff: 30, ex: { rear: 0.6, magnet: 260, orbit: [[2, 120, 40]], gasproof: true }, perk: 'Filtro: el gas tóxico no te afecta · dos drones' },
+  { id: 'turtle', name: 'Tortuga de musgo', v: 1520, w: 126, len: 56, cost: 1.1e16, moon: 3, light: 680, boff: 30, ex: { rear: 0.6, wings: 0.45, magnet: 260, orbit: [[2, 130, 44]], gasproof: true }, perk: 'Filtro · cepillos en las alas · dos drones' },
+  { id: 'mycelium', name: 'Nave Micelio', v: 1980, w: 124, len: 62, cost: 0, special: true, secret: 3, light: 720, boff: 34, armor: true, ex: { rear: 0.6, wings: 0.45, magnet: 360, orbit: [[3, 135, 44]], gasproof: true }, perk: 'Blindaje · filtro · tres drones barredores' },
+  // ---- Luna 5 · cristal
+  { id: 'leviathan', name: 'Leviatán del vacío', v: 1700, w: 100, len: 60, cost: 6e16, moon: 4, light: 700, boff: 32, ex: { rear: 0.6, wings: 0.55, magnet: 260, orbit: [[2, 120, 40]] }, perk: 'Cepillos en las alas: barre a los dos lados' },
+  { id: 'prismfast', name: 'Prisma veloz', v: 2080, w: 98, len: 56, cost: 2.2e17, moon: 4, light: 720, boff: 30, ex: { rear: 0.6, wings: 0.55, magnet: 280, orbit: [[2, 120, 40]], shardproof: true }, perk: 'Reflejo: los cristales que caen no te dañan · alas' },
+  { id: 'cathedral', name: 'Catedral de cristal', v: 1680, w: 138, len: 56, cost: 8e17, moon: 4, light: 760, boff: 30, ex: { rear: 0.6, wings: 0.55, magnet: 320, orbit: [[3, 140, 46]], shardproof: true }, perk: 'Reflejo · tres drones · cepillos en las alas' },
+  { id: 'diamond', name: 'Nave Diamante', v: 2180, w: 136, len: 52, cost: 0, special: true, secret: 4, light: 800, boff: 26, armor: true, ex: { rear: 0.6, wings: 0.55, magnet: 420, orbit: [[4, 150, 46]], shardproof: true }, perk: 'Blindaje · reflejo · cuatro drones barredores' },
+  // ---- Luna 6
+  { id: 'singularity', name: 'Singularidad', v: 2250, w: 140, len: 62, cost: 4e18, moon: 5, light: 820, boff: 34, ex: { rear: 0.6, wings: 0.55, magnet: 420, orbit: [[2, 120, 40], [6, 170, 46]] }, perk: 'Anillo que barre todo alrededor e imán enorme' },
 ]
-export const SUPER = VEHICLES.findIndex((v) => v.special)
+export const SUPER = VEHICLES.findIndex((v) => v.id === 'super')
+// nave secreta de cada luna (índice en VEHICLES): SECRET[luna]
+export const SECRET = VEHICLES.reduce((o, v, i) => (v.special ? { ...o, [v.secret]: i } : o), {})
 export const BUYABLE = VEHICLES.filter((v) => !v.special)
 // índices (en VEHICLES) que se compran, en orden
 export const SHOP_VEH = VEHICLES.map((v, i) => i).filter((i) => !VEHICLES[i].special)
 // siguiente vehículo que se puede comprar desde el nivel l (-1 si no hay)
 export const nextVehicle = (l) => SHOP_VEH.find((i) => i > (l || 0)) ?? -1
 export const MAX_VEH = SHOP_VEH[SHOP_VEH.length - 1]
-// Trucos extra de las naves de las lunas: cepillos de más (relativos al asiento: f = adelante, s = al lado) e imán
+
+// ¿Tiene p el vehículo i? (los que se compran, hasta el mejor comprado; las naves secretas, si las ha construido)
+export function ownsVeh(p, i) {
+  const v = VEHICLES[i]
+  if (!v) return false
+  if (v.special) return v.id === 'super' ? !!p?.superShip : (p?.ships || []).includes(v.id)
+  return i <= (p?.lv?.veh || 0)
+}
+// En qué vas montado: el que has elegido en el garaje (ride) o, si no, el mejor que tienes
+export function rideOf(p) {
+  const r = p?.lv?.ride
+  if (r != null && ownsVeh(p, r)) return r
+  let l = p?.lv?.veh || 0
+  while (l > 0 && !ownsVeh(p, l)) l--
+  return l
+}
+export const rideVeh = (p) => VEHICLES[rideOf(p)]
+
+// Trucos extra de un vehículo (índice l): cepillos de más (relativos al asiento: f = adelante, s = al lado) e imán
 export function vehicleExtras(l, t = 0) {
   const v = vehicle(l || 0), out = { brushes: [], magnet: 0 }
+  const ex = v.ex
+  if (!ex) return out
   const add = (f, s, r, orbit = false) => out.brushes.push({ f, s, r, orbit })
-  if (l >= 9) add(-v.len - 10, 0, v.w * 0.6) // manta y siguientes: cepillo trasero
-  if (l >= 10) out.magnet = 260
-  if (l >= 11) for (let k = 0; k < 2; k++) { const a = t * 2.4 + k * Math.PI; add(Math.cos(a) * 120, Math.sin(a) * 120, 40, true) }
-  if (l >= 12) for (const s of [-1, 1]) add(-6, s * (v.len + 34), v.w * 0.55)
-  if (l >= 13) { out.magnet = 400; for (let k = 0; k < 6; k++) { const a = t * 1.3 + (k * Math.PI) / 3; add(Math.cos(a) * 170, Math.sin(a) * 170, 46, true) } }
+  if (ex.rear) add(-v.len - 10, 0, v.w * ex.rear)
+  out.magnet = ex.magnet || 0
+  for (const [n, R, r] of ex.orbit || []) for (let k = 0; k < n; k++) { const a = t * (n > 4 ? 1.3 : 2.4) + (k * Math.PI * 2) / n; add(Math.cos(a) * R, Math.sin(a) * R, r, true) }
+  if (ex.wings) for (const s of [-1, 1]) add(-6, s * (v.len + 34), v.w * ex.wings)
   return out
 }
 
@@ -286,4 +334,98 @@ export function drawVehicle(g, id, x, y, a, t, brushes = true) {
 }
 
 // Centro del cepillo delantero (relativo al asiento, en la dirección de marcha)
-export const brushOffset = (v) => (v.w ? v.len + [0, 2, 6, 10, 12, 16, 18, 22, 26, 28, 30, 30, 32, 34][VEHICLES.indexOf(v)] : 0)
+export const brushOffset = (v) => (v.w ? v.len + (v.boff ?? 0) : 0)
+
+// ---------------- naves de las lunas con tema: las de antes teñidas con el color de su luna y algo propio
+const tinted = (g, f, fn) => { g.save(); fn(tintCtx(g, f)); g.restore() }
+const trailPuffs = (g, x, n, color, t, k = 1) => {
+  for (let i = 0; i < n; i++) { g.fillStyle = color(i); g.beginPath(); g.ellipse(x - i * 11 * k, Math.sin(t * 7 + i) * i * 0.7, (12 - i) * k, (7 - i * 0.5) * k, 0, 0, Math.PI * 2); g.fill() }
+}
+Object.assign(designs, {
+  // Trineo de escarcha: la manta en blanco hielo con dos patines largos
+  sled(g, v, t) {
+    g.strokeStyle = '#e0f2fe'; g.lineWidth = 4; g.lineCap = 'round'
+    for (const s of [-1, 1]) { g.beginPath(); g.moveTo(-40, s * 22); g.lineTo(34, s * 22); g.quadraticCurveTo(44, s * 22, 42, s * 14); g.stroke() }
+    g.lineCap = 'butt'
+    tinted(g, 'hue-rotate(10deg) saturate(0.45) brightness(1.4)', (q) => designs.manta(q, v, t))
+  },
+  // Rompehielos polar: casco largo blanco y azul con una pala delante
+  breaker(g, v, t) {
+    tinted(g, 'hue-rotate(200deg) saturate(0.6) brightness(1.5)', (q) => designs.leviathan(q, v, t))
+    g.fillStyle = '#bae6fd'; g.strokeStyle = '#0c4a6e'; g.lineWidth = 2
+    g.beginPath(); g.moveTo(v.len + 8, -26); g.lineTo(v.len + 20, 0); g.lineTo(v.len + 8, 26); g.lineTo(v.len, 0); g.closePath(); g.fill(); g.stroke()
+  },
+  // Nave Aurora: la supernave con cintas de aurora boreal detrás
+  aurora(g, v, t) {
+    for (let k = 0; k < 3; k++) {
+      g.strokeStyle = `hsla(${150 + k * 40 + Math.sin(t * 2) * 20},90%,65%,${0.45 - k * 0.1})`; g.lineWidth = 6
+      g.beginPath(); g.moveTo(-20, (k - 1) * 12)
+      for (let x = 0; x < 6; x++) g.lineTo(-30 - x * 14, (k - 1) * 12 + Math.sin(t * 4 + x * 0.9 + k) * 8)
+      g.stroke()
+    }
+    tinted(g, 'hue-rotate(150deg) saturate(0.8) brightness(1.3)', (q) => designs.super(q, v, t))
+  },
+  // Brasa veloz: el cometa en naranja con cola de fuego
+  ember(g, v, t) {
+    trailPuffs(g, -44, 7, (i) => `hsla(${20 + i * 6},100%,${60 - i * 4}%,${0.5 - i * 0.06})`, t)
+    tinted(g, 'hue-rotate(160deg) saturate(2.2) brightness(1.05)', (q) => designs.comet(q, v, t))
+  },
+  // Oruga de lava: la colmena en rojo y negro con orugas a los lados
+  crawler(g, v, t) {
+    g.fillStyle = '#1c1917'
+    for (const s of [-1, 1]) { g.beginPath(); g.roundRect(-34, s * 34 - 7, 64, 14, 6); g.fill() }
+    g.strokeStyle = '#57534e'; g.lineWidth = 2
+    for (const s of [-1, 1]) for (let k = 0; k < 7; k++) { const x = -30 + ((k * 9 + t * 60) % 60); g.beginPath(); g.moveTo(x, s * 34 - 6); g.lineTo(x, s * 34 + 6); g.stroke() }
+    tinted(g, 'hue-rotate(330deg) saturate(1.8) brightness(0.9)', (q) => designs.hive(q, v, t))
+  },
+  // Fénix: la manta en llamas, con alas de fuego que aletean
+  phoenix(g, v, t) {
+    const fl = Math.sin(t * 6) * 8
+    for (const s of [-1, 1]) for (let k = 0; k < 3; k++) {
+      g.fillStyle = `hsla(${15 + k * 15},100%,${55 + k * 8}%,${0.5 - k * 0.12})`
+      g.beginPath(); g.moveTo(10, s * 8); g.quadraticCurveTo(-10, s * (50 + fl + k * 8), -50 - k * 6, s * (40 + fl)); g.quadraticCurveTo(-20, s * 18, 10, s * 8); g.fill()
+    }
+    tinted(g, 'hue-rotate(170deg) saturate(2.4) brightness(1.1)', (q) => designs.manta(q, v, t))
+  },
+  // Libélula tóxica: el cometa en verde con cuatro alas transparentes que vibran
+  dragonfly(g, v, t) {
+    const w = Math.sin(t * 40) * 0.25
+    g.fillStyle = 'rgba(190,242,100,0.35)'; g.strokeStyle = 'rgba(132,204,22,0.8)'; g.lineWidth = 1.5
+    for (const s of [-1, 1]) for (const x of [6, -14]) { g.save(); g.translate(x, 0); g.rotate(s * (1.2 + w)); g.beginPath(); g.ellipse(26, 0, 26, 8, 0, 0, Math.PI * 2); g.fill(); g.stroke(); g.restore() }
+    tinted(g, 'hue-rotate(250deg) saturate(1.6)', (q) => designs.comet(q, v, t))
+  },
+  // Tortuga de musgo: la colmena en verde con caparazón de musgo
+  turtle(g, v, t) {
+    g.fillStyle = '#365314'
+    for (const [x, y] of [[-26, -30], [-26, 30], [24, -28], [24, 28]]) { g.beginPath(); g.ellipse(x, y, 10, 7, 0, 0, Math.PI * 2); g.fill() }
+    tinted(g, 'hue-rotate(60deg) saturate(1.4) brightness(0.95)', (q) => designs.hive(q, v, t))
+  },
+  // Nave Micelio: la singularidad verde, con filamentos de hongo que laten
+  mycelium(g, v, t) {
+    g.strokeStyle = 'rgba(217,249,157,0.55)'; g.lineWidth = 1.5
+    for (let k = 0; k < 10; k++) { const a = (k / 10) * Math.PI * 2 + t * 0.3, r = 36 + Math.sin(t * 3 + k) * 6; g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(Math.cos(a + 0.4) * r * 0.6, Math.sin(a + 0.4) * r * 0.6, Math.cos(a) * r, Math.sin(a) * r); g.stroke() }
+    tinted(g, 'hue-rotate(220deg) saturate(1.5) brightness(1.1)', (q) => designs.singularity(q, { ...v, w: 0 }, t))
+    brush(g, v.len + 34, v.w, t, '#bef264')
+  },
+  // Prisma veloz: el cometa en violeta, con un prisma delante que lanza destellos
+  prismfast(g, v, t) {
+    tinted(g, 'hue-rotate(60deg) saturate(1.8) brightness(1.15)', (q) => designs.comet(q, v, t))
+    g.fillStyle = 'rgba(245,208,254,0.9)'; g.beginPath(); g.moveTo(40, 0); g.lineTo(26, -12); g.lineTo(26, 12); g.closePath(); g.fill()
+    g.strokeStyle = `hsla(${(t * 120) % 360},90%,75%,0.8)`; g.lineWidth = 2; g.stroke()
+  },
+  // Catedral de cristal: la colmena violeta con agujas de cristal
+  cathedral(g, v, t) {
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * Math.PI * 2
+      g.fillStyle = `hsla(${280 + k * 12},80%,${70 + 10 * Math.sin(t * 3 + k)}%,0.9)`
+      g.beginPath(); g.moveTo(Math.cos(a) * 28, Math.sin(a) * 28); g.lineTo(Math.cos(a + 0.18) * 52, Math.sin(a + 0.18) * 52); g.lineTo(Math.cos(a + 0.36) * 28, Math.sin(a + 0.36) * 28); g.closePath(); g.fill()
+    }
+    tinted(g, 'hue-rotate(240deg) saturate(1.5) brightness(1.2)', (q) => designs.hive(q, v, t))
+  },
+  // Nave Diamante: la supernave en cristal blanco y violeta con un diamante en el centro
+  diamond(g, v, t) {
+    tinted(g, 'hue-rotate(260deg) saturate(1.3) brightness(1.45)', (q) => designs.super(q, v, t))
+    g.fillStyle = `rgba(255,255,255,${0.75 + 0.25 * Math.sin(t * 5)})`; g.strokeStyle = '#c084fc'; g.lineWidth = 2
+    g.beginPath(); g.moveTo(14, 0); g.lineTo(2, -9); g.lineTo(-10, 0); g.lineTo(2, 9); g.closePath(); g.fill(); g.stroke()
+  },
+})

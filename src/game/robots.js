@@ -14,10 +14,15 @@ export const ROBOTS = [
   { id: 'mothership', name: 'Nave nodriza OVNI', r: 110, v: 320, tank: 85000, pow: 0.8, cost: 15000000000 },
   // de la segunda luna en adelante (moon = luna mínima para comprarlo)
   { id: 'swarm', name: 'Enjambre estelar', r: 130, v: 380, tank: 240000, pow: 0.9, cost: 6e11, moon: 1 },
+  // uno o dos por luna: cada modelo limpia un ~25 % más que el anterior y cuesta ~×6-8
+  { id: 'yeti', name: 'Quitanieves yeti', r: 142, v: 395, tank: 520000, pow: 0.97, cost: 4.5e12, moon: 1 },
+  { id: 'magma', name: 'Gólem de magma', r: 158, v: 410, tank: 1.25e6, pow: 1.06, cost: 4.4e13, moon: 2 },
+  { id: 'sporebot', name: 'Dron de esporas', r: 176, v: 440, tank: 3e6, pow: 1.16, cost: 3.3e15, moon: 3 },
+  { id: 'prismbot', name: 'Prisma barredor', r: 196, v: 470, tank: 7.2e6, pow: 1.27, cost: 2.5e17, moon: 4 },
 ]
 
 // Modelos que vuelan: sombra más separada y suave
-const FLYING = new Set(['drone', 'ufo', 'mothership', 'swarm'])
+const FLYING = new Set(['drone', 'ufo', 'mothership', 'swarm', 'sporebot', 'prismbot'])
 
 export const BAYS = 4
 export const bayMult = (i) => [1, 1.6, 2.5, 4][i] // las bahías siguientes cuestan más
@@ -412,4 +417,34 @@ export function drawRobot(g, id, x, y, r, a, t, load = 0, cap = 0) {
       g.fillText(msg, x, by - 11)
     }
   }
+}
+
+// Robots de las lunas con tema: modelos de antes teñidos con el color de su luna y algo propio
+const tinted = (g, f, fn) => { g.save(); fn(tintCtx(g, f)); g.restore() }
+// Quitanieves yeti: todoterreno blanco y azul con pala delante
+designs.yeti = (g, r, t) => {
+  g.fillStyle = '#e0f2fe'; g.beginPath(); g.roundRect(r * 0.55, -r * 0.62, r * 0.22, r * 1.24, 4); g.fill()
+  g.strokeStyle = '#0369a1'; g.lineWidth = 2; g.stroke()
+  tinted(g, 'hue-rotate(185deg) saturate(0.55) brightness(1.35)', (q) => designs.rover(q, r * 0.92, t))
+  for (let k = 0; k < 4; k++) { g.fillStyle = `rgba(255,255,255,${0.5 - k * 0.1})`; g.beginPath(); g.arc(-r * (0.8 + k * 0.18), Math.sin(t * 9 + k) * r * 0.3, r * (0.12 - k * 0.02), 0, Math.PI * 2); g.fill() }
+}
+// Gólem de magma: el coche monstruo en rojo con grietas de lava que laten
+designs.magma = (g, r, t) => {
+  tinted(g, 'hue-rotate(320deg) saturate(1.8) brightness(0.85)', (q) => designs.monster(q, r, t))
+  g.strokeStyle = `rgba(251,146,60,${0.55 + 0.45 * Math.sin(t * 5)})`; g.lineWidth = 2.5
+  for (const [a, b] of [[-0.3, 0.2], [0.1, -0.35], [-0.5, -0.2]]) { g.beginPath(); g.moveTo(r * a, r * b); g.lineTo(r * (a + 0.25), r * (b + 0.1)); g.lineTo(r * (a + 0.4), r * (b - 0.08)); g.stroke() }
+}
+// Dron de esporas: dron verde rodeado de esporas que flotan
+designs.sporebot = (g, r, t) => {
+  for (let k = 0; k < 6; k++) { const a = t * 0.8 + k; g.fillStyle = `rgba(190,242,100,${0.35 + 0.2 * Math.sin(t * 3 + k)})`; g.beginPath(); g.arc(Math.cos(a) * r * 0.85, Math.sin(a * 1.3) * r * 0.85, r * 0.09, 0, Math.PI * 2); g.fill() }
+  tinted(g, 'hue-rotate(95deg) saturate(1.7)', (q) => designs.drone(q, r * 0.95, t))
+}
+// Prisma barredor: platillo violeta con un prisma que gira y lanza destellos
+designs.prismbot = (g, r, t) => {
+  tinted(g, 'hue-rotate(230deg) saturate(1.6) brightness(1.2)', (q) => designs.ufo(q, r, t))
+  g.save(); g.rotate(t * 1.5)
+  g.fillStyle = 'rgba(240,171,252,0.85)'; g.beginPath(); g.moveTo(0, -r * 0.3); g.lineTo(r * 0.26, r * 0.15); g.lineTo(-r * 0.26, r * 0.15); g.closePath(); g.fill()
+  g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.stroke()
+  for (let k = 0; k < 3; k++) { const a = (k * Math.PI * 2) / 3; g.strokeStyle = `hsla(${(t * 90 + k * 120) % 360},90%,70%,0.6)`; g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.cos(a) * r * 0.9, Math.sin(a) * r * 0.9); g.stroke() }
+  g.restore()
 }

@@ -375,6 +375,11 @@ const tools = {
   plasma(g, r, t = 0) { halo(g, r, t, '#fb923c'); tinted(g, 'hue-rotate(300deg) saturate(1.8) brightness(1.1)', (q) => tools.cosmic(q, r, t)) },
   vortex(g, r, t = 0) { halo(g, r, t, '#2dd4bf', 2); tinted(g, 'hue-rotate(60deg) saturate(1.7) brightness(1.15)', (q) => tools.cosmic(q, r, t)) },
   quantum(g, r, t = 0) { halo(g, r, t, '#a78bfa', 3); tinted(g, 'hue-rotate(160deg) saturate(2) brightness(1.2)', (q) => tools.cosmic(q, r, t)) },
+  // las segundas de cada luna: la primera de esa luna con otro color y más halo
+  frostbroom(g, r, t = 0) { halo(g, r, t, '#bae6fd', 2); tinted(g, 'hue-rotate(170deg) saturate(0.7) brightness(1.35)', (q) => tools.cosmic(q, r, t)) },
+  magmabroom(g, r, t = 0) { halo(g, r, t, '#f97316', 2); tinted(g, 'hue-rotate(330deg) saturate(2.2) brightness(1.05)', (q) => tools.cosmic(q, r, t)) },
+  sporevac(g, r, t = 0) { halo(g, r, t, '#84cc16', 3); tinted(g, 'hue-rotate(80deg) saturate(1.9) brightness(1.1)', (q) => tools.cosmic(q, r, t)) },
+  prismbroom(g, r, t = 0) { halo(g, r, t, '#e879f9', 3); halo(g, r * 1.15, -t, '#67e8f9', 1); tinted(g, 'hue-rotate(250deg) saturate(2) brightness(1.3)', (q) => tools.cosmic(q, r, t)) },
   bigbang(g, r, t = 0) { halo(g, r, t, '#fde047', 4); tinted(g, 'saturate(2.2) brightness(1.35) contrast(1.1)', (q) => tools.cosmic(q, r, t)) },
 }
 
