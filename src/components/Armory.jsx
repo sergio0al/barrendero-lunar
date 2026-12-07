@@ -37,6 +37,7 @@ export default function Armory({ snap, onBuy, onClose }) {
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 p-5 overflow-y-auto">
           {WEAPONS.slice(1).map((w, k) => {
             const i = k + 1
+            if (!moonOk(w, snap.moon)) return null // de una luna que aún no has visto: sorpresa
             const isNext = i === owned + 1
             const gate = !moonOk(w, snap.moon)
             const can = isNext && !gate && snap.coins >= w.cost

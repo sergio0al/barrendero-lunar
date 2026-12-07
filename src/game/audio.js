@@ -8,6 +8,8 @@ import { onSettings, settings } from '../settings'
 
 let ctx = null
 let musicBus, sfxBus, delay, noiseBuf
+let ambMood = null
+let caveAir, baseHum // fondos que suenan sin parar según dónde estás (volumen 0 si no toca)
 const last = new Map() // efecto → cuándo sonó por última vez
 
 const vol = (v) => (Math.max(0, Math.min(100, v)) / 100) ** 2
@@ -38,8 +40,33 @@ export function unlock() {
   noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate)
   const d = noiseBuf.getChannelData(0)
   for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1
+  // viento que silba por los túneles (ruido filtrado que sube y baja despacio)
+  {
+    const src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 380; bp.Q.value = 2.2
+    const lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = 0.09; lg.gain.value = 160
+    lfo.connect(lg); lg.connect(bp.frequency); lfo.start()
+    caveAir = ctx.createGain(); caveAir.gain.value = 0
+    src.connect(bp); bp.connect(caveAir); caveAir.connect(musicBus); src.start()
+  }
+  // zumbido de las máquinas de la base (grave y suave)
+  {
+    const o1 = ctx.createOscillator(), o2 = ctx.createOscillator(); o1.frequency.value = 55; o2.frequency.value = 110.6
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 240
+    baseHum = ctx.createGain(); baseHum.gain.value = 0
+    o1.connect(lp); o2.connect(lp); lp.connect(baseHum); baseHum.connect(musicBus); o1.start(); o2.start()
+  }
   applyVolumes()
+  ambience(ambMood)
   startMusic()
+}
+
+// Sube o baja los fondos según el ambiente
+function ambience(m) {
+  if (!ctx) return
+  const t = ctx.currentTime
+  caveAir.gain.setTargetAtTime(m === 'cave' ? 0.09 : 0, t, 0.8)
+  baseHum.gain.setTargetAtTime(m === 'base' ? 0.05 : 0, t, 0.8)
 }
 if (typeof window !== 'undefined') for (const ev of ['pointerdown', 'keydown', 'touchstart']) window.addEventListener(ev, unlock, { passive: true })
 
@@ -70,8 +97,22 @@ function noise(dur, { v = 0.2, f = 1200, type = 'lowpass', slide = null, at = 0,
   s.start(t0, Math.random() * 0.5); s.stop(t0 + dur + 0.05)
 }
 
+// Moneda con racha: seguidas (menos de medio segundo entre una y otra) suben un semitono cada una,
+// hasta una octava; al parar vuelve a empezar. Da ese gustito de «caja registradora»
+let streak = 0, lastCoin = 0
+function coinTone(v) {
+  const now = ctx.currentTime
+  streak = now - lastCoin < 0.5 ? Math.min(12, streak + 1) : 0
+  lastCoin = now
+  const p = 2 ** (streak / 12) * (1 + (Math.random() - 0.5) * 0.01)
+  tone(1568 * p, 0.06, { type: 'square', v: 0.03 * v })
+  tone(2093 * p, 0.22, { type: 'square', v: 0.028 * v, at: 0.055 })
+  tone(2093 * p, 0.3, { type: 'sine', v: 0.06 * v, at: 0.055 })
+  tone(4186 * p, 0.12, { type: 'sine', v: 0.015 * v, at: 0.06 })
+}
+
 // ---------------------------------------------------------------- efectos
-const GAP = { shoot: 0.05, hit: 0.035, crit: 0.06, kill: 0.04, hurt: 0.18, coin: 0.07, sell: 0.11, mine: 0.12, pick: 0.08, buy: 0.15, zone: 0.6, boom: 0.08, whoosh: 0.3, roar: 1, full: 1.2, quest: 0.4, click: 0.04, step: 0 }
+const GAP = { bite: 0.12, charge: 0.4, spit: 0.15, bossShot: 0.07, ring: 0.3, warn: 0.25, laser: 0.5, growl: 2.5, pop: 0.08, talk: 0.5, accept: 0.3, questDone: 1, notify: 1, drip: 0, shoot: 0.05, hit: 0.035, crit: 0.06, kill: 0.04, hurt: 0.25, coin: 0.055, sell: 0.055, sweep: 0.16, die: 1.5, mine: 0.12, pick: 0.08, buy: 0.15, zone: 0.6, boom: 0.08, whoosh: 0.3, roar: 1, full: 1.2, quest: 0.4, click: 0.04, step: 0 }
 const SFX = {
   // disparo: más grave y gordo cuanto mejor es el arma (k = nivel del arma)
   shoot(k = 1) {
@@ -82,9 +123,53 @@ const SFX = {
   hit() { noise(0.05, { v: 0.12, f: 2600, type: 'bandpass', q: 1.5 }); tone(320, 0.05, { type: 'triangle', v: 0.06, slide: 180 }) },
   crit() { noise(0.09, { v: 0.16, f: 3800, type: 'bandpass', q: 2 }); tone(1400, 0.12, { type: 'square', v: 0.05, slide: 2200 }); tone(700, 0.15, { type: 'triangle', v: 0.08, slide: 1100 }) },
   kill() { tone(420, 0.16, { type: 'sine', v: 0.16, slide: 70 }); noise(0.12, { v: 0.1, f: 900, slide: 200 }) },
-  hurt() { tone(170, 0.22, { type: 'sawtooth', v: 0.1, slide: 60 }); noise(0.16, { v: 0.12, f: 600, slide: 150 }) },
-  coin() { const p = 1 + (Math.random() - 0.5) * 0.06; tone(1318 * p, 0.07, { type: 'square', v: 0.035 }); tone(1975 * p, 0.16, { type: 'square', v: 0.035, at: 0.06 }) },
-  sell() { tone(1568 + Math.random() * 120, 0.06, { type: 'triangle', v: 0.05 }) },
+  // te pegan: golpe seco grave + crujido + quejido que baja (se tiene que notar)
+  hurt() {
+    tone(95, 0.18, { type: 'sine', v: 0.32, slide: 40 })
+    noise(0.12, { v: 0.22, f: 1800, slide: 300, q: 1.2 })
+    tone(260, 0.2, { type: 'sawtooth', v: 0.07, slide: 110, at: 0.02 })
+    tone(268, 0.2, { type: 'square', v: 0.035, slide: 100, at: 0.02 })
+  },
+  // has caído: golpe, y tres notas que bajan
+  die() {
+    tone(70, 0.6, { type: 'sine', v: 0.35, slide: 30 }); noise(0.5, { v: 0.2, f: 900, slide: 80 })
+    ;[392, 330, 262, 196].forEach((f, i) => { tone(f, 0.45, { type: 'triangle', v: 0.11, at: 0.15 + i * 0.2 }); tone(f / 2, 0.45, { type: 'sine', v: 0.08, at: 0.15 + i * 0.2 }) })
+  },
+  // moneda: «cling» brillante; si caen seguidas, cada una sube un poco de tono (racha)
+  coin() { coinTone(0.9) },
+  // tolva: cada venta es una moneda (suena todo el rato mientras vendes) con un brillo extra
+  sell() { coinTone(1); if (Math.random() < 0.35) tone(4186 * (1 + Math.random() * 0.05), 0.08, { type: 'sine', v: 0.02, at: 0.03 }) },
+  // barrer: un roce de cepillo muy suave y apagado (sin notas), que casi solo se nota
+  sweep() {
+    noise(0.2, { v: 0.014, f: 1100 + Math.random() * 300, type: 'bandpass', q: 0.6, attack: 0.07 })
+  },
+  // bichos que te pegan: cada uno suena distinto
+  bite(type) {
+    if (type === 'runner' || type === 'scrapbot') { tone(900, 0.07, { type: 'square', v: 0.05, slide: 400 }); noise(0.06, { v: 0.1, f: 3000, type: 'bandpass', q: 3 }) }
+    else if (type === 'brute' || type === 'ravager' || type === 'titan' || type === 'loader') { tone(120, 0.2, { type: 'square', v: 0.09, slide: 55 }); noise(0.15, { v: 0.2, f: 500, slide: 120 }) }
+    else { tone(500, 0.1, { type: 'sawtooth', v: 0.05, slide: 250 }); noise(0.08, { v: 0.12, f: 1500 }) }
+  },
+  charge() { tone(90, 0.7, { type: 'sawtooth', v: 0.08, slide: 240, attack: 0.3 }); noise(0.7, { v: 0.08, f: 300, slide: 1800, type: 'bandpass', attack: 0.3 }) },
+  spit() { noise(0.18, { v: 0.12, f: 900, slide: 2600, type: 'bandpass', q: 4 }); tone(260, 0.15, { type: 'sine', v: 0.06, slide: 520 }) },
+  bossShot() { tone(300, 0.22, { type: 'sawtooth', v: 0.06, slide: 120 }); noise(0.15, { v: 0.08, f: 1200, slide: 400, type: 'bandpass', q: 2 }) },
+  ring() { tone(160, 0.6, { type: 'sine', v: 0.16, slide: 40 }); noise(0.5, { v: 0.12, f: 200, slide: 1200, type: 'bandpass', q: 1 }) },
+  warn() { tone(1046, 0.12, { type: 'square', v: 0.035 }); tone(784, 0.14, { type: 'square', v: 0.035, at: 0.13 }) },
+  laser() { tone(220, 1.2, { type: 'sawtooth', v: 0.06, slide: 880, attack: 0.4 }); tone(223, 1.2, { type: 'sawtooth', v: 0.05, slide: 870, attack: 0.4 }) },
+  growl() { tone(95, 0.6, { type: 'sawtooth', v: 0.05, slide: 70, attack: 0.1 }); noise(0.5, { v: 0.05, f: 350, type: 'bandpass', q: 2, attack: 0.1 }) },
+  pop() { tone(380, 0.1, { type: 'sine', v: 0.08, slide: 90 }) },
+  // un astronauta que te habla: «bla-bla» de sílabas cortas
+  talk() { const base = 260 + Math.random() * 120; for (let i = 0; i < 5; i++) tone(base * (1 + Math.random() * 0.5), 0.07, { type: 'square', v: 0.035, at: i * 0.075, slide: base * 0.9 }) },
+  accept() { [659, 988].forEach((f, i) => tone(f, 0.14, { type: 'triangle', v: 0.09, at: i * 0.08 })) },
+  questDone() { [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => tone(f, 0.22, { type: 'triangle', v: 0.08, at: i * 0.075 })); [1047, 1319, 1568].forEach((f) => tone(f, 1, { type: 'sine', v: 0.04, at: 0.55, attack: 0.03 })); SFX.coin() },
+  notify() { tone(1175, 0.12, { type: 'sine', v: 0.07 }); tone(1568, 0.25, { type: 'sine', v: 0.07, at: 0.1 }) },
+  // gota que cae en la cueva (con eco)
+  drip() {
+    const t0 = ctx.currentTime, f = 900 + Math.random() * 900
+    const o = ctx.createOscillator(), g = ctx.createGain()
+    o.frequency.setValueAtTime(f, t0); o.frequency.exponentialRampToValueAtTime(f * 2.2, t0 + 0.06)
+    g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.05, t0 + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.12)
+    o.connect(g); g.connect(musicBus); g.connect(delay); o.start(t0); o.stop(t0 + 0.15)
+  },
   mine() { noise(0.28, { v: 0.22, f: 900, slide: 160 }); tone(110, 0.25, { type: 'sine', v: 0.18, slide: 50 }); noise(0.06, { v: 0.1, f: 3000, type: 'highpass', at: 0.03 }) },
   pick() { [1568, 2093, 2637].forEach((f, i) => tone(f, 0.12, { type: 'sine', v: 0.06, at: i * 0.05 })) },
   buy() { [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.16, { type: 'triangle', v: 0.09, at: i * 0.055 })) },
@@ -120,7 +205,12 @@ const MOODS = {
 let mood = 'menu', nextMood = 'menu'
 let step = 0, bar = 0, nextT = 0
 
-export function setMood(m) { if (MOODS[m]) nextMood = m }
+// m = música (menu, moon, base, cave, fight, boss) · place = dónde estás (cave, base, moon…): el fondo
+// (viento de cueva, zumbido de la base) va con el sitio aunque la música sea la de pelea o la del jefe
+export function setMood(m, place = m) {
+  if (place !== ambMood) { ambMood = place; ambience(place) }
+  if (MOODS[m]) nextMood = m
+}
 
 function startMusic() {
   nextT = ctx.currentTime + 0.1
@@ -141,6 +231,7 @@ function schedule() {
 
 function playStep(t) {
   const M = MOODS[mood]
+  if (ambMood === 'cave' && Math.random() < 0.035 && settings().sfx) SFX.drip()
   const chord = M.chords[bar % M.chords.length]
   const at = t - ctx.currentTime
   const beat = 60 / M.bpm

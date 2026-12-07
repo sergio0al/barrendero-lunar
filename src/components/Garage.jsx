@@ -37,7 +37,8 @@ function Stats({ m }) {
 function Bay({ i, snap, onPay }) {
   const bay = snap.bays[i]
   const next = bay.model + 1
-  const maxed = next >= ROBOTS.length
+  const later = next < ROBOTS.length && !moonOk(ROBOTS[next], snap.moon) // el siguiente es de una luna que aún no has visto: no se enseña
+  const maxed = next >= ROBOTS.length || later
   const price = maxed ? 0 : robotCost(i, next)
   const left = price - bay.paid
   const pay = Math.min(Math.floor(snap.coins), left)
@@ -76,7 +77,7 @@ function Bay({ i, snap, onPay }) {
           {maxed ? (
             <>
               <div className="size-[120px] grid place-items-center text-6xl text-amber-400">★</div>
-              <span className="text-xl font-bold">Modelo máximo</span>
+              <span className="text-xl font-bold">{later ? 'Por ahora, el mejor' : 'Modelo máximo'}</span>
             </>
           ) : (
             <>
@@ -93,7 +94,7 @@ function Bay({ i, snap, onPay }) {
 
       {!maxed && !moonOk(ROBOTS[next], snap.moon) && (
         <div className="rounded bg-indigo-500/20 px-4 py-3 text-center text-sm font-bold text-indigo-200">
-          Este robot se fabrica con materiales de la Luna {ROBOTS[next].moon + 1}: completa antes las anteriores.
+          De momento no hay modelos mejores… quizá con materiales de otras lunas.
         </div>
       )}
       {!maxed && moonOk(ROBOTS[next], snap.moon) && (

@@ -37,6 +37,8 @@ import { LOCKABLE } from './game/interior'
 import { SPAWN } from './game/engine'
 import StationNote from './components/StationNote'
 import Pause from './components/Pause'
+import DeathScreen from './components/DeathScreen'
+import NewStuff from './components/NewStuff'
 import { mapKeyOf, saveKeyOf } from './saves'
 import { HostLink, MAX_GUESTS } from './game/online'
 import { netError } from './game/net'
@@ -97,6 +99,7 @@ export default function Game({ slot, onExit }) {
   const [snap, setSnap] = useState(() => ({ ...store.current, clean: 0, zoneClean: [], event: null, buffs: {}, cap: 0 }))
   // null = jugando · 'upgrades' | 'tools' | 'robots' | 'vehicles' | 'weapons' | 'super' = tienda de una sala de la base
   const [shop, setShop] = useState(null)
+  const [death, setDeath] = useState(null) // 'dead' · 'down' (pantalla al caer)
   const shopRef = useRef(null)
   const [coop, setCoop] = useState(false) // jugador 2 local (mismo teclado)
   // sala online abierta por ti (anfitrión): { code, n } · o { error }
@@ -189,7 +192,9 @@ export default function Game({ slot, onExit }) {
         const now = s.tut >= 0 ? STEPS[s.tut] : null
         if (s.tut >= STEPS.length) s.tut = -1
         e.guide = now?.guide?.(s) ?? null
-        e.paused = shopRef.current !== null || s.tut === 0 || turnRef.current // con el móvil en vertical, el juego espera
+        // con el móvil en vertical, el juego espera; muerto sin invitados online, también (hasta Reaparecer)
+        e.paused = shopRef.current !== null || s.tut === 0 || turnRef.current
+        setDeath(e.death ?? null)
       }
       // Refinería: lo que ha ganado mientras no jugabas (a medio ritmo y como mucho 8 h; más con el Compresor)
       if (e && !offlineDone.current) {
@@ -200,6 +205,8 @@ export default function Game({ slot, onExit }) {
       }
       // acabas de comprar una sala: su encargado te cuenta qué hay
       if (e?.roomIntro && shopRef.current === null) { setIntro(e.roomIntro); setShop('roomIntro') }
+      // luna completada: al volver a la base, lo nuevo que ya se vende en las tiendas
+      if (e && s.newStuff != null && s.scene === 'base' && !e.moonTrans && !e.death && shopRef.current === null) setShop('newStuff')
       // has pulsado E delante de una máquina de la Refinería
       if (e?.openMachine != null) {
         const mk = e.openMachine
@@ -468,6 +475,7 @@ export default function Game({ slot, onExit }) {
       {touch && shop === null && (
         <TouchControls engineRef={engineRef} snap={snap} k={k} onPause={() => setShop('pause')} onAchievements={() => setShop('achievements')} />
       )}
+      {death && <div className="absolute inset-0 z-30" style={{ zoom: k }}><DeathScreen kind={death} onClose={() => { engineRef.current?.respawn(); setDeath(null) }} /></div>}
       {/* interfaz del juego, encogida en pantallas pequeñas */}
       <div className="pointer-events-none absolute inset-0" style={{ zoom: k }}>
         {shop === null && !snap.moonTrans && (
@@ -499,6 +507,7 @@ export default function Game({ slot, onExit }) {
           {shop === 'upgrades' && <SkillTree snap={snap} onBuy={buySkill} onClose={close} onReset={reset} />}
           {shop === 'refinery' && <Refinery key={machine} snap={snap} machine={machine} onBuy={buyRefine} onClose={close} />}
           {shop === 'roomIntro' && <RoomIntro key={intro} room={intro} onClose={close} />}
+          {shop === 'newStuff' && <NewStuff moonLv={snap.newStuff ?? snap.moon} onClose={() => { delete store.current.newStuff; close() }} />}
           {shop === 'robots' && <Garage snap={snap} onPay={payBay} onClose={close} />}
           {shop === 'vehicles' && <Vehicles snap={snap} onBuy={buyVehicle} onClose={close} />}
           {shop === 'tools' && <ToolShop snap={snap} onBuy={buy} onClose={close} />}

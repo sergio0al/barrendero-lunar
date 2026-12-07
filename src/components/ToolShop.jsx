@@ -38,8 +38,9 @@ export default function ToolShop({ snap, onBuy, onClose }) {
               backgroundPosition: '15px 15px',
             }}
           >
-            <div className="flex" style={{ minWidth: TOOLS.length * 112 }}>
+            <div className="flex" style={{ minWidth: TOOLS.filter((t) => moonOk(t, snap.moon)).length * 112 }}>
               {TOOLS.map((t, i) => {
+                if (!moonOk(t, snap.moon)) return null // de una luna que aún no has visto: sorpresa
                 const have = i <= owned
                 const isNext = i === owned + 1
                 const gate = !moonOk(t, snap.moon)

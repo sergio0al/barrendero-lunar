@@ -551,3 +551,22 @@ export function drawCaveMouth(g, x, y, P) {
   }
   g.restore()
 }
+
+// ---------------------------------------------------------------- orden de las cuevas
+// Las cuevas se abren de una en una, de la más fácil a la más difícil: primero solo se marca en el
+// radar la zona de una (hay que barrer por ahí para encontrar la boca) y, al derrotar a su jefe,
+// sale la siguiente. Orden: Reina Larva, Golem de Cristal, Rey Alien y, la última, el Ojo Abisal
+// (el jefe difícil). Las que ya estaban descubiertas en partidas de antes siguen abiertas.
+export const CAVE_ORDER = [0, 1, 3, 2]
+// La cueva que toca buscar ahora (la primera del orden con el jefe vivo), o null si ya están todas
+export const activeCave = (s) => CAVE_ORDER.find((i) => !(s.bosses || []).includes(CAVES[i].boss)) ?? null
+// ¿Existe ya esta cueva para el jugador? (descubierta, o la que toca buscar)
+export const caveOpen = (s, i) => (s.caves || []).includes(i) || activeCave(s) === i
+// Zona de búsqueda de una cueva: un círculo (en mini-zonas) que contiene la boca pero no centrado en
+// ella, para que haya que buscarla. Devuelve { zone, fx, fy, r } (fx, fy pueden salirse de 0..1)
+export function caveArea(i) {
+  const c = CAVES[i]
+  const h = (k) => { const x = Math.sin(c.seed * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x) }
+  const a = h(1) * Math.PI * 2, d = 0.25 + h(2) * 0.4
+  return { zone: c.zone, fx: c.fx + Math.cos(a) * d, fy: c.fy + Math.sin(a) * d * 1.6, r: 0.85 }
+}

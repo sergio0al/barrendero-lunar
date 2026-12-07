@@ -17,6 +17,8 @@ import Diary from './components/Diary'
 import StationNote from './components/StationNote'
 import QuestDialog from './components/QuestDialog'
 import Settings from './components/Settings'
+import DeathScreen from './components/DeathScreen'
+import NewStuff from './components/NewStuff'
 import { useTouch, useUiScale } from './ui'
 import { moonMapSize, setMapSize } from './game/map'
 import { GuestEngine, WALLET, guestState, joinGame, walletOf } from './game/online'
@@ -61,6 +63,9 @@ export default function GuestGame({ code, slot, onExit }) {
   const [phase, setPhase] = useState('connecting')
   const [snap, setSnap] = useState(null)
   const [paused, setPaused] = useState(false)
+  const [death, setDeath] = useState(null) // 'dead' · 'down' (pantalla al caer)
+  const moonSeen = useRef(null) // luna en la que estabas: si sube, al volver a la base sale «¡Nuevo en la base!»
+  const [newMoon, setNewMoon] = useState(null)
   const [panelId, setPanel] = useState(null) // null · 'upgrades' · 'tools' · 'weapons' · 'vehicles' (salas de la base)
   const panelRef = useRef(null)
   useEffect(() => {
@@ -126,6 +131,7 @@ export default function GuestGame({ code, slot, onExit }) {
       const found = diaryFound(s)
       e.diaryNew = found.filter((d) => !readRef.current.has(d.key)).length
       e.paused = paused || panelRef.current !== null
+      setDeath(e.death ?? null)
       // al pisar la placa de una sala de la base se abre su tienda
       if (e.padEntered) {
         const id = e.padEntered
@@ -141,6 +147,9 @@ export default function GuestGame({ code, slot, onExit }) {
       if (e.openMachine != null) { const mk = e.openMachine; e.openMachine = null; if (!paused && panelRef.current === null) { setMachine(mk); setPanel('refinery') } }
       if (e.talkTo) { const name = e.talkTo; e.talkTo = null; if (!paused && panelRef.current === null) { setTalk(name); setPanel('quest') } }
       if (e.readNote != null) { const id = e.readNote; e.readNote = null; if (!paused && panelRef.current === null) { setNote(id); setPanel('note') } }
+      if (moonSeen.current != null && s.moon > moonSeen.current) e.newStuff = s.moon
+      moonSeen.current = s.moon
+      if (e.newStuff != null && s.scene === 'base' && !e.moonTrans && !e.death && !paused && panelRef.current === null) { setNewMoon(e.newStuff); e.newStuff = null; setPanel('newStuff') }
       if (e.notices.length) toastQ.current.push(...e.notices.splice(0))
       if (!toastQ.current.length) setToast(null)
       setSnap({
@@ -218,6 +227,7 @@ export default function GuestGame({ code, slot, onExit }) {
   return (
     <div className="relative h-full flex overflow-hidden bg-black">
       <GameCanvas store={store} engineRef={engineRef} create={create} />
+      {death && <div className="absolute inset-0 z-30" style={{ zoom: k }}><DeathScreen kind={death} onClose={() => { engineRef.current?.respawn(); setDeath(null) }} /></div>}
       {touch && !paused && !panelId && snap && <TouchControls engineRef={engineRef} snap={snap} k={k} onPause={() => setPaused(true)} onAchievements={() => {}} />}
       <div className="pointer-events-none absolute inset-0" style={{ zoom: k }}>
         {snap && !paused && !panelId && !snap.moonTrans && (
@@ -254,6 +264,7 @@ export default function GuestGame({ code, slot, onExit }) {
           {panelId === 'super' && <SuperShip snap={snap} onBuild={() => send({ t: 'buy', kind: 'super' })} onClose={close} />}
           {panelId === 'diary' && <Diary state={snap} onClose={close} />}
           {panelId === 'note' && <StationNote snap={snap} note={note} onClose={close} />}
+          {panelId === 'newStuff' && <NewStuff moonLv={newMoon ?? snap.moon} onClose={close} />}
           {panelId === 'quest' && (
             <QuestDialog snap={snap} npc={talk} onClose={close}
               onAccept={() => { send({ t: 'quest', act: 'accept' }); close() }}

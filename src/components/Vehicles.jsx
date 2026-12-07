@@ -54,6 +54,7 @@ export default function Vehicles({ snap, onBuy, onClose }) {
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-5 overflow-y-auto">
           {SHOP_VEH.map((i) => {
             const v = VEHICLES[i]
+            if (!moonOk(v, snap.moon)) return null // de una luna que aún no has visto: sorpresa
             const have = i <= owned
             const isNext = i === next
             const gate = !moonOk(v, snap.moon)

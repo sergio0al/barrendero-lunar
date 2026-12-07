@@ -1,5 +1,5 @@
 import { BIG, DONE_AT, MAP_W, START_ZONE, SUB, ZH, ZONES, ZW, bigZone } from '../game/map'
-import { CAVES } from '../game/cave'
+import { CAVES, activeCave, caveArea } from '../game/cave'
 import { SITES } from '../game/cave'
 import { panel } from './Hud'
 import { visitorById } from '../game/visitors'
@@ -131,8 +131,18 @@ export default function Minimap({ snap }) {
         })()}
         {CAVES.map((c, i) => {
           const found = (snap.caves ?? []).includes(i)
-          const state = !found ? 'hidden' : (snap.bosses ?? []).includes(c.boss) ? 'done' : 'found'
-          const title = state === 'hidden' ? 'Cueva oculta: barre aquí para encontrar la boca' : state === 'done' ? 'Cueva (jefe derrotado)' : 'Cueva descubierta: entra con una nave con luz'
+          // la que toca buscar: solo su zona (un círculo morado que late); las siguientes aún no salen
+          if (!found) {
+            if (activeCave(snap) !== i) return null
+            const A = caveArea(i), [x, y] = pos(A.zone, A.fx, A.fy), r = A.r * CELL
+            return (
+              <span key={'c' + i} title="Cueva escondida: barre por esta zona para encontrar la boca" className="absolute -translate-x-1/2 -translate-y-1/2 grid place-items-center rounded-full border-2 border-dashed border-violet-300 bg-violet-500/25 animate-pulse" style={{ left: x, top: y, width: r * 2, height: r * 2 }}>
+                <span className="text-[10px] font-bold text-violet-100">?</span>
+              </span>
+            )
+          }
+          const state = (snap.bosses ?? []).includes(c.boss) ? 'done' : 'found'
+          const title = state === 'done' ? 'Cueva (jefe derrotado)' : 'Cueva descubierta: entra con una nave con luz'
           return mark('c' + i, pos(c.zone, c.fx, c.fy), icons.cave(state), title)
         })}
         {snap.lavaRock && (() => {

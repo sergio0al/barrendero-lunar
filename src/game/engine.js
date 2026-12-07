@@ -11,7 +11,8 @@ import { ENEMIES, MAX_HP, WEAPONS, drawBlast, drawBullet, drawChest, drawCrystal
 import { BOSSES, BOSS_DMG, CONTACT_DMG, PHASE_NAMES, drawBoss, makeBoss, phaseOf, updateBoss } from './bosses'
 import { drawPart } from './parts'
 import { PARTS } from './parts'
-import { CAVES, MOUTH_R, TILE, caveWalk, drawCaveMouth, generateCave, renderCaveTile } from './cave'
+import { moonUnlocks } from './unlocks'
+import { CAVES, MOUTH_R, TILE, activeCave, caveOpen, caveWalk, drawCaveMouth, generateCave, renderCaveTile } from './cave'
 import { BODY_R, SPRINT_MUL, STAMINA_DRAIN, STAMINA_REGEN, STAMINA_WAIT, TIRED_MUL, TIRED_UNTIL, drawPlayer } from './player'
 import { suitById } from './suits'
 import { drawCrew, drawStray, makeCrew, roomHost, updateCrew } from './crew'
@@ -603,6 +604,7 @@ export class Engine {
     if (this.trans) return this.walkTrans(dt)
     if (this.cut && this.s.scene === 'base') return this.walkCut(dt)
     if (this.moonTrans) { this.pl.moving = false; return }
+    if (this.dead && this.s.scene !== 'base') { this.pl.moving = false; this.tip = this.brush = this.auraP = null; return } // muerto: quieto hasta Reaparecer
     if (this.s.scene === 'base') return this.walkInterior(dt)
     if (this.s.scene === 'cave') return this.walkCave(dt)
     if (this.final) return this.walkFinal(dt)
@@ -759,13 +761,14 @@ export class Engine {
     if (left) { this.notices.push(`Quedan ${left} robot${left > 1 ? 's' : ''} en la sala: acaba con ellos para reactivarla`); return }
     s.stationOn = true
     cv.spawns = []
-    s.caves = CAVES.map((_, i) => i) // la red de radar muestra todas las cuevas
+    const ac = activeCave(s) // la red de radar encuentra la boca de la cueva que toca (no todas: van en orden)
+    if (ac != null && !s.caves.includes(ac)) s.caves.push(ac)
     const coins = Math.max(300, Math.round(this.lootKg() * this.price() * 6))
     s.coins += coins
     this.stat('stationOn')
     this.floats.push({ cave: true, x: cv.control.x, y: cv.control.y - 40, t: 0, text: `+${fmt(coins)}` })
     this.notices.push(`¡Sala de control reactivada! +${fmt(coins)} monedas`)
-    this.notices.push('El radar ya muestra todas las cuevas y el teletransportador de la entrada te lleva a la base')
+    this.notices.push('El radar ya marca la boca de la cueva que toca y el teletransportador de la entrada te lleva a la base')
   }
 
   shard(x, y, r, color, life) {
@@ -1048,6 +1051,7 @@ export class Engine {
   // Entras solo por la puerta, su astronauta viene hacia ti y te cuenta qué se compra ahí
   // (el diálogo lo enseña la interfaz cuando this.roomIntro tiene la sala; al cerrarlo, endRoomIntro)
   startRoomIntro(id) {
+    sfx('talk')
     const s = this.s
     const e = roomEntry(id, s.ix, s.iy)
     if (!e) { this.roomIntro = id; return }
@@ -1278,7 +1282,12 @@ export class Engine {
     this.beaconSelling = null
     for (const [p, at] of who) {
       const kg = refineRate(p)
-      if (kg > 0) p.coins += kg * this.price(p) * dt
+      if (kg > 0) {
+        const got = kg * this.price(p) * dt
+        p.coins += got
+        if (p === s) this.passiveGain = (this.passiveGain || 0) + got
+        else p.passiveAcc = (p.passiveAcc || 0) + got // al invitado se le dice en su foto (para que tampoco le suene)
+      }
       const b = at && this.beaconAt(at[0], at[1])
       if (!b) continue
       if (!lvOf(p, 'beacon')) {
@@ -1449,7 +1458,7 @@ export class Engine {
     this.orbs = []
     this.rings = []
     this.marks = []
-    s.bosses = [...(s.bosses || []), b.i]
+    if (!(s.bosses || []).includes(b.i)) s.bosses = [...(s.bosses || []), b.i]
     this.dropAt = { x: b.x, y: b.y } // la pieza cae donde muere el jefe: hay que ir a cogerla
     // cobra cada uno de los que están en la cueva (online: también los invitados, con su ficha)
     let shown = 0
@@ -1461,7 +1470,7 @@ export class Engine {
     }
     if (!this.ghost) this.stat('bossKills')
     this.floats.push({ cave: true, x: b.x, y: b.y - 40, t: 0, text: `+${shown}` })
-    this.caveNotice(`¡${B.name} derrotado! Ha soltado una pieza de la nave: ¡recógela!`, true)
+    this.caveNotice(`¡${B.name} derrotado! Ha soltado una pieza de la nave: la recoge uno que no la tenga`, true)
   }
 
   // Jugadores en la cueva en la que se está jugando: tú (si estás) y los invitados que hay dentro
@@ -1484,7 +1493,7 @@ export class Engine {
     for (const m of this.mates) {
       const p = m.p
       if (!p) continue
-      if (m.down) continue // derribado contra el jefe final: espera a que acabe la pelea
+      if (m.down || m.dead) continue // derribado (jefe final) o muerto esperando a Reaparecer
       m.regenWait = (m.regenWait ?? 0) - dt
       const fighting = this.final && m.loc === 'moon' // contra el jefe final nadie se cura solo
       if (m.regenWait <= 0 && !fighting) p.hp = Math.min(this.maxHp(p), p.hp + 4 * dt * (hasSkill(this.s, 'heal') ? 2 : 1) * fx.regen(p))
@@ -1498,10 +1507,10 @@ export class Engine {
         continue
       }
       if (p.hp <= 0) {
-        p.hp = this.maxHp(p)
+        p.hp = 0
         p.bucket = 0
-        m.deaths = (m.deaths ?? 0) + 1
-        this.tell(p, '¡Te han derrotado! Pierdes el polvo del bidón y vuelves a la base')
+        m.dead = true // se queda donde ha caído; los bichos van a por los demás
+        this.tell(p, '¡Te han derrotado! Pierdes el polvo del bidón')
       }
     }
   }
@@ -1515,7 +1524,8 @@ export class Engine {
     // enemigos: van a por el jugador más cercano (cada uno tiene su vida).
     // Online, si estás en pausa el juego sigue para los demás, pero a ti no te buscan ni te pegan
     const away = this.paused || document.hidden || ghost // ghost: tú no estás aquí
-    const players = (s.scene === 'moon' ? moonPlayers(this) : this.cavePlayers()).filter((q) => !((away || this.down) && q.host))
+    // los muertos (esperando a Reaparecer) no cuentan: los bichos van a por los demás
+    const players = (s.scene === 'moon' ? moonPlayers(this) : this.cavePlayers()).filter((q) => !((away || this.down || this.dead) && q.host) && !q.dead)
     if (!players.length) return // no hay nadie jugando aquí
     // aparecen enemigos: en la Luna al azar, en la cueva los que hay colocados al acercarte
     if (this.final) {
@@ -1605,6 +1615,7 @@ export class Engine {
       if (!T.bomb && d < T.r + BODY_R + 2 && e.cd <= 0) {
         e.cd = T.hitCd
         this.hurt(T.dmg, tgt)
+        if (!this.ghost && !tgt?.p) sfx('bite', e.type)
       }
     }
     // jefe
@@ -1664,32 +1675,36 @@ export class Engine {
     // vida: se recupera sola si llevas un rato sin recibir daño
     if (!ghost) {
       this.regenWait -= dt
-      if (this.regenWait <= 0 && !(this.boss && BOSSES[this.boss.i].hard) && !this.final) s.hp = Math.min(this.maxHp(), s.hp + 4 * dt * (hasSkill(s, 'heal') ? 2 : 1) * fx.regen(s))
+      if (this.regenWait <= 0 && !this.dead && !(this.boss && BOSSES[this.boss.i].hard) && !this.final) s.hp = Math.min(this.maxHp(), s.hp + 4 * dt * (hasSkill(s, 'heal') ? 2 : 1) * fx.regen(s))
       this.hurtFlash = Math.max(0, this.hurtFlash - dt * 2)
     }
-    if (!ghost && s.hp <= 0 && !this.down) {
+    if (!ghost && s.hp <= 0 && !this.down && !this.dead) {
       // contra el jefe final, con invitados aún en pie: te quedas derribado mirando (si ganan, cobras igual)
       if (this.final && this.finalAlive().length) {
         s.hp = 0
         this.down = true
+        this.death = 'down' // pantalla «Te han derribado» → Observar
+        sfx('die')
         this.notices.push('¡Te han derribado! Tus compañeros siguen luchando…')
         for (const m of this.mates) if (m.p) this.tell(m.p, 'El anfitrión ha caído: ¡seguid vosotros!')
         return
       }
-      s.hp = this.maxHp()
+      // te quedas tirado donde caíste (los bichos dejan de perseguirte) hasta que pulsas Reaparecer
+      s.hp = 0
       s.bucket = 0
       this.stat('deaths')
+      this.dead = true
+      this.death = 'dead' // pantalla «Has muerto» → Reaparecer
+      sfx('die')
       if (this.final) this.loseFinal()
-      else this.notices.push('¡Te han derrotado! Pierdes el polvo del bidón y vuelves a la base')
-      if (s.scene === 'cave') this.exitCave()
-      this.enterBase()
+      else this.notices.push('¡Te han derrotado! Pierdes el polvo del bidón')
       return
     }
     // disparar: ratón (apuntas tú) o espacio (apunta al enemigo más cercano). Balas ilimitadas, pero despacio.
     // invitados dentro de la cueva: disparan con su arma (en la Luna lo hace updateMate)
     if (s.scene === 'cave') for (const q of players) if (q.p) fireMate(this, q, dt, q.input?.fire)
     this.fireCd -= dt
-    const wantFire = !ghost && !away && !this.down && (this.firing || this.keys.has('fire'))
+    const wantFire = !ghost && !away && !this.down && !this.dead && (this.firing || this.keys.has('fire'))
     if (ghost) { /* tú no estás en esta cueva */ } else if (gun.dmg > 0) {
       let target = null
       if (this.firing && this.aim) target = Math.atan2(this.aim[1] - this.H / 2, this.aim[0] - this.W / 2)
@@ -1826,6 +1841,7 @@ export class Engine {
     const s = this.s
     this.prompt = null
     CAVES.forEach((c, i) => {
+      if (!caveOpen(s, i)) return // aún no: las cuevas se abren de una en una
       const [x, y] = this.caveXY(c)
       if (!s.caves.includes(i)) {
         const z = this.zones.get(c.zone)
@@ -1888,11 +1904,9 @@ export class Engine {
   // Pieza que espera en el suelo (jefe derrotado pero pieza sin recoger)
   partDrop() {
     const s = this.s
-    if (s.scene !== 'cave' || !this.cave || this.cave.kind) return null
+    if (!this.cave || this.cave.kind || !this.dropAt) return null
     const B = BOSSES[CAVES[s.cave].boss]
-    if (!(s.bosses || []).includes(CAVES[s.cave].boss) || s.parts.includes(B.part)) return null
-    const at = this.dropAt || this.cave.arena
-    return { id: B.part, x: at.x, y: at.y }
+    return { id: B.part, x: this.dropAt.x, y: this.dropAt.y }
   }
 
   // Dentro de la cueva vas a pie (con cuidado, solo con el arma) y las paredes bloquean.
@@ -1926,11 +1940,12 @@ export class Engine {
     this.chestNear = this.chestAt(s.cx, s.cy)
     // pieza que soltó el jefe
     const drop = this.partDrop()
-    if (drop && Math.hypot(s.cx - drop.x, s.cy - drop.y) < 40) {
+    if (drop && !this.bossDeath && !s.parts.includes(drop.id) && Math.hypot(s.cx - drop.x, s.cy - drop.y) < 40) {
       s.parts.push(drop.id)
       this.dropAt = null
       const pt = PARTS.find((q) => q.id === drop.id)
-      this.caveNotice(`¡Pieza recogida: ${pt.name}! (${s.parts.length}/${PARTS.length})`)
+      this.notices.push(`¡Pieza recogida: ${pt.name}! (${s.parts.length}/${PARTS.length})`)
+      this.partLeft(drop.id, 'El anfitrión')
     }
     if (cv.kind) {
       // puerta de salida: como en la base, al andar hacia ella sales (sin pulsar E)
@@ -1971,11 +1986,25 @@ export class Engine {
     this.chestNear = null
   }
 
+  // Tras recoger una pieza: si a alguien de la cueva aún le falta, el jefe volverá a salir para él
+  partLeft(id, who) {
+    const pt = PARTS.find((q) => q.id === id)
+    const left = this.cavePlayers().filter((pl) => !((pl.p ?? this.s).parts || []).includes(id)).length
+    this.caveNotice(left ? `${who} se lleva la pieza ${pt.name}. Aún le falta a ${left === 1 ? 'un jugador' : left + ' jugadores'}: ¡el jefe volverá a salir!` : `${who} se lleva la pieza ${pt.name}`, true)
+  }
+
+  // ¿Alguien de los que están en esta cueva aún no tiene la pieza de su jefe? (entonces el jefe sale)
+  partWanted() {
+    const B = BOSSES[CAVES[this.s.cave].boss]
+    return this.cavePlayers().some((pl) => !((pl.p ?? this.s).parts || []).includes(B.part))
+  }
+
   // Alguien entra en la arena del jefe (x, y): se despierta
   bossCheck(x, y) {
     const s = this.s, A = this.cave.arena
     const bi = CAVES[s.cave].boss
-    if (this.boss || (s.bosses || []).includes(bi) || Math.hypot(x - A.x, y - A.y) >= A.r - 90) return
+    // sale si a alguien de los que están aquí le falta su pieza (cada uno la suya: con 3 jugadores, 3 veces)
+    if (this.boss || this.bossDeath || this.dropAt || !this.partWanted() || Math.hypot(x - A.x, y - A.y) >= A.r - 90) return
     const a = Math.atan2(y - A.y, x - A.x) + Math.PI
     this.boss = makeBoss(bi, A.x + Math.cos(a) * A.r * 0.4, A.y + Math.sin(a) * A.r * 0.4, s.moon)
     // los jefes normales crecen con la luna como los bichos (el difícil ya lo hace en makeBoss), y con más jugadores también
@@ -1992,11 +2021,13 @@ export class Engine {
     for (const m of this.mates) {
       if (!m.p || m.loc !== here) continue
       const drop = this.partDrop()
-      if (drop && !this.bossDeath && Math.hypot(m.x - drop.x, m.y - drop.y) < 40) {
-        s.parts.push(drop.id)
+      const mp = (m.p.parts ||= [])
+      if (drop && !this.bossDeath && !mp.includes(drop.id) && Math.hypot(m.x - drop.x, m.y - drop.y) < 40) {
+        mp.push(drop.id)
         this.dropAt = null
         const pt = PARTS.find((q) => q.id === drop.id)
-        this.caveNotice(`El jugador ${m.id} ha recogido una pieza: ${pt.name} (${s.parts.length}/${PARTS.length})`, true)
+        this.tell(m.p, `¡Pieza recogida: ${pt.name}! (${mp.length}/${PARTS.length})`)
+        this.partLeft(drop.id, `El jugador ${m.id}`)
       }
       if (!cv.kind) this.bossCheck(m.x, m.y)
     }
@@ -2154,7 +2185,7 @@ export class Engine {
 
   // Invitados online que siguen en pie en la pelea (en la superficie y sin derribar)
   finalAlive() {
-    return this.mates.filter((m) => m.remote && m.input && m.loc === 'moon' && !m.down)
+    return this.mates.filter((m) => m.remote && m.input && m.loc === 'moon' && !m.down && !m.dead)
   }
 
   updateFinalFight(dt) {
@@ -2162,8 +2193,8 @@ export class Engine {
     const s = this.s
     // jugadores en pie (coordenadas de la arena): tú, tu compañero local y los invitados de la superficie
     const list = []
-    if (!this.down) list.push({ x: s.px, y: s.py })
-    for (const m of this.mates) if (!m.hidden && !m.down) list.push({ x: m.x, y: m.y, who: m })
+    if (!this.down && !this.dead) list.push({ x: s.px, y: s.py })
+    for (const m of this.mates) if (!m.hidden && !m.down && !m.dead) list.push({ x: m.x, y: m.y, who: m })
     if (!list.length) return
     const players = list.map((q) => { const [x, y] = this.toLocal(q.x, q.y); return { x, y, who: q.who } })
     // en cooperativo va cambiando de objetivo cada pocos segundos (así os ataca a todos)
@@ -2249,6 +2280,8 @@ export class Engine {
     s.done = []
     this.newMoon()
     this.moonTrans = { t: 0, from: s.moon - 1, to: s.moon }
+    s.newStuff = s.moon // al volver a la base sale «¡Nuevo en la base!» con lo que ya se vende
+    if (moonUnlocks(s.moon).length) for (const q of this.mates) if (q.p) this.tell(q.p, '¡Hay cosas nuevas en las tiendas de la base!')
     const m = moon(s.moon)
     this.notices.push(`¡Has derrotado al Núcleo Lunar! +${fmt(coins)} monedas`)
     this.notices.push(`¡Luna completada! Ahora: ${m.name} · polvo ×${fmt(m.mult)}`)
@@ -2278,11 +2311,24 @@ export class Engine {
   // Todos derribados (el último ha sido un invitado mientras tú ya estabas en el suelo): a la base
   wipeFinal() {
     const s = this.s
-    s.hp = this.maxHp()
+    s.hp = 0
     s.bucket = 0
     this.stat('deaths')
+    this.dead = true
+    this.death = 'dead'
     this.loseFinal()
-    this.enterBase()
+  }
+
+  // Botón Reaparecer: vuelves a la base con la vida llena
+  respawn() {
+    const s = this.s
+    this.death = null
+    if (!this.dead) return
+    this.dead = false
+    s.hp = this.maxHp()
+    this.hurtFlash = 0
+    if (s.scene === 'cave') this.exitCave()
+    if (s.scene !== 'base') this.enterBase()
   }
 
   // Derribado contra el jefe final: la cámara (tu posición, que ya no cuenta) sigue a un compañero vivo.
@@ -2663,7 +2709,7 @@ export class Engine {
     if (this.ePressed) {
       this.ePressed = false
       if (!this.paused && this.prompt?.ok) {
-        if (this.prompt.talk) this.talkTo = this.prompt.talk
+        if (this.prompt.talk) { this.talkTo = this.prompt.talk; sfx('talk') }
         else if (this.prompt.diary) this.openDiary = true
         else if (this.prompt.machine != null) this.openMachine = this.prompt.machine
         else if (this.prompt.unlock) this.buyRoom(this.prompt.unlock)
@@ -2752,7 +2798,7 @@ export class Engine {
       z.floor.width = ZW
       z.floor.height = ZH
       renderRock(z.floor.getContext('2d'), ZW, ZH, P, t.i * 977 + this.s.moon * 31 + 1)
-      for (const c of CAVES) if (c.zone === t.i) drawCaveMouth(z.floor.getContext('2d'), c.fx * ZW, c.fy * ZH, P)
+      CAVES.forEach((c, i) => { if (c.zone === t.i && caveOpen(this.s, i)) drawCaveMouth(z.floor.getContext('2d'), c.fx * ZW, c.fy * ZH, P) })
     }
     if (!z.small) {
       z.small = document.createElement('canvas')
@@ -2849,7 +2895,7 @@ export class Engine {
   drawCaveRadar(g) {
     let best = null, bd = 1400
     CAVES.forEach((c, i) => {
-      if (this.s.caves.includes(i)) return
+      if (this.s.caves.includes(i) || !caveOpen(this.s, i)) return
       const [x, y] = this.caveXY(c)
       const d = this.dist(x, y)
       if (d < bd) { bd = d; best = [x, y] }
@@ -3443,36 +3489,75 @@ export class Engine {
   // Sonido: mira qué ha cambiado desde el último fotograma (dinero, vida, muertes, cristales…) y suena
   // lo que toque; también elige la música según dónde estás. Sirve igual para el anfitrión y el invitado
   // (el invitado recibe su dinero, su vida y sus contadores del anfitrión)
+  // La cueva que toca buscar: al cambiar (has derrotado al jefe de la anterior) su boca aparece en el
+  // suelo y se avisa (también en el invitado: lo ve con la copia de la partida)
+  caveProgress() {
+    const s = this.s, ac = activeCave(s)
+    if (ac === this.lastCave) return
+    const first = this.lastCave === undefined
+    this.lastCave = ac
+    if (ac == null) return
+    const z = this.zones.get(CAVES[ac].zone)
+    if (z) z.floor = null
+    if (s.caves.includes(ac)) return
+    if (!first) { this.notices.push('¡Nueva cueva! Su zona está marcada en el radar: barre por ahí para encontrar la boca'); sfx('notify') }
+    else if ((s.caveHint ?? -1) !== ac) this.notices.push('Hay una cueva escondida en la zona morada del radar: barre por ahí para encontrar su boca')
+    s.caveHint = ac
+  }
+
   sounds() {
+    this.caveProgress()
     const s = this.s, st = s.stats || {}
+    const F = this.final
     const now = {
       coins: s.coins, hp: s.hp, kills: st.kills || 0, crystals: st.crystals || 0, minerals: st.minerals || 0,
       quests: st.quests || 0, rescued: st.rescued || 0, done: s.done?.length || 0, trans: !!this.trans,
-      final: !!this.final, boss: !!this.boss, bossDeath: !!this.bossDeath, scene: s.scene,
+      final: !!F, boss: !!this.boss, bossDeath: !!this.bossDeath, scene: s.scene,
       blasts: this.blasts.filter((b) => b.t < 0.17).length, full: s.scene === 'moon' && s.bucket >= this.capacity() - 1e-6,
+      orbs: this.orbs.length, rings: this.rings.length, marks: this.marks.length, lasers: F?.lasers?.length || 0,
+      enemies: this.enemies.length, winding: this.enemies.filter((e) => e.charge === 'wind').length,
+      quest: !!s.quest, offer: !!s.questOffer, follow: !!s.lost?.follow, bucket: s.bucket || 0,
     }
     const A = this.aud
     this.aud = now
+    // la Refinería (y lo que da sola) no suena: solo se ve en el marcador
+    const passive = this.passiveGain || 0
+    this.passiveGain = 0
     if (!A) return
+    const gain = now.coins - A.coins - passive
+    const same = A.scene === now.scene && !now.trans && !A.trans // (al cambiar de sitio se vacía todo: no cuenta)
     if (now.coins < A.coins - 0.5) sfx('buy')
-    else if (now.coins > A.coins + 0.5) sfx(s.scene === 'base' || this.selling ? 'sell' : 'coin')
+    else if (gain > 0.5 || (this.selling && gain > 0)) sfx(s.scene === 'base' || this.selling ? 'sell' : 'coin') // vendiendo: una moneda tras otra
     if (now.hp < A.hp - 0.5) sfx('hurt')
     if (now.kills > A.kills) sfx('kill')
+    else if (same && now.enemies < A.enemies && !now.boss) sfx('pop') // lo ha derribado otro (o ha explotado)
     if (now.crystals > A.crystals) sfx('pick')
     if (now.minerals > A.minerals) sfx('mine')
-    if (now.quests > A.quests || now.rescued > A.rescued) sfx('zone')
-    else if (now.done > A.done) sfx('zone')
+    if (now.quests > A.quests) sfx('questDone')
+    else if (now.rescued > A.rescued || now.done > A.done) sfx('zone')
+    if (now.quest && !A.quest) sfx('accept')
+    if (now.offer && !A.offer) sfx('notify') // un astronauta tiene un encargo para ti
+    if (now.follow && !A.follow) sfx('talk') // el astronauta perdido te sigue
+    // ataques: bolas (escupidores y jefes), ondas, zonas marcadas (aviso y explosión), láseres, embestidas
+    if (same && now.orbs > A.orbs) sfx(now.boss || now.final ? 'bossShot' : 'spit')
+    if (same && now.rings > A.rings) sfx('ring')
+    if (same && now.marks > A.marks) sfx('warn')
+    else if (same && now.marks < A.marks) sfx('boom')
+    if (now.lasers > A.lasers) sfx('laser')
+    if (same && now.winding > A.winding) sfx('charge')
+    if (same && now.enemies > A.enemies && s.scene === 'moon' && !now.final) sfx('growl') // sale un bicho por ahí cerca
     if (now.trans && !A.trans) sfx('whoosh')
     if ((now.final && !A.final) || (now.boss && !A.boss)) sfx('roar')
     if (now.bossDeath && !A.bossDeath) sfx('boom', true)
     else if (now.blasts > A.blasts) sfx('boom')
     if (now.full && !A.full) sfx('full')
+    else if (s.scene === 'moon' && !now.trans && now.bucket > A.bucket + 1e-9) sfx('sweep', now.bucket / Math.max(1e-9, this.capacity())) // barriendo
     // música: jefe, cueva, base, pelea (bichos cerca, y un rato después) o la Luna tranquila
     const near = s.scene !== 'base' && this.enemies.some((e) => (s.scene === 'cave' ? Math.hypot(e.x - s.cx, e.y - s.cy) : this.dist(e.x, e.y)) < 750)
     const t = performance.now()
     if (near) this.fightUntil = t + 4000
     const fight = t < (this.fightUntil || 0)
-    setMood(this.final || this.boss ? 'boss' : fight ? 'fight' : s.scene === 'cave' ? 'cave' : s.scene === 'base' ? 'base' : 'moon')
+    setMood(this.final || this.boss ? 'boss' : fight ? 'fight' : s.scene === 'cave' ? 'cave' : s.scene === 'base' ? 'base' : 'moon', s.scene)
   }
 
   drawScene() {

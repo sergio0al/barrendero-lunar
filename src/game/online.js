@@ -32,7 +32,7 @@ const INPUT_EVERY = 1 / 20 // s entre mensajes del invitado
 // datos de la partida que son de cada uno (no se copian del anfitrión)
 const OWN = ['px', 'py', 'ix', 'iy', 'scene', 'sector', 'cave', 'cx', 'cy', 'tut', 'tips', 'savedAt']
 // la ficha de cada jugador: lo que es suyo aunque juegue en la Luna de otro
-export const WALLET = ['bucket', 'coins', 'hp', 'total', 'lv', 'suit', 'suits', 'superShip', 'goal']
+export const WALLET = ['bucket', 'coins', 'hp', 'total', 'lv', 'suit', 'suits', 'superShip', 'goal', 'parts'] // parts: piezas de la nave (cada uno las suyas)
 export function walletOf(s) {
   const base = newState()
   const w = {}
@@ -40,6 +40,7 @@ export function walletOf(s) {
   w.lv = migrateSkills({ ...base.lv, ...(s?.lv ?? {}) })
   w.hp ??= 100
   w.goal ??= 0
+  w.parts = [...(w.parts ?? [])]
   return plain(w)
 }
 
@@ -105,6 +106,7 @@ export class HostLink {
     else if (d.t === 'chest') this.chest(g, d.k)
     else if (d.t === 'final') this.wakeFinal(g)
     else if (d.t === 'quest') { const msg = e.questAct(p, d.act); if (msg) e.tell(p, msg) } // sus misiones (son suyas)
+    else if (d.t === 'respawn') { const m = g.mate; if (m.dead) { m.dead = false; p.hp = e.maxHp(p); m.deaths = (m.deaths ?? 0) + 1 } } // Reaparecer: a la base
     else if (d.t === 'lost') e.followLost(g.mate) // le pide al astronauta perdido que le siga
     else if (d.t === 'bye') { this.leave(conn); setTimeout(() => conn.close(), 100) } // se ha ido (cierra o recarga la página)
     else if (d.t === 'heal') {
@@ -113,7 +115,7 @@ export class HostLink {
       // lo de la partida (robots, salas, piezas de la nave) lo paga él, pero se queda en la partida
       const world = {
         bay: () => payBay(e.s, d.id, p),
-        super: () => buildSuper(p, e.s.parts),
+        super: () => buildSuper(p, p.parts),
         room: () => {
           const r = buyRoom(e.s, d.id, p)
           if (r !== null) {
@@ -498,7 +500,7 @@ export class HostLink {
         dust: rects.filter((r) => g.sent.has(r.i) && !fresh.has(r.i)),
         clears: clears.filter((i) => g.sent.has(i) && !fresh.has(i)),
         zones,
-        you: { ...plain({ bucket: p.bucket, coins: p.coins, hp: p.hp, total: p.total, lv: p.lv, goal: p.goal, suit: p.suit, suits: p.suits, superShip: p.superShip }), quest: p.quest ? plain(p.quest) : null, questOffer: p.questOffer ? plain(p.questOffer) : null, stats: plain(p.stats ?? {}), deaths: m.deaths ?? 0, down: !!m.down, notes: (p.notes ?? []).splice(0) },
+        you: { ...plain({ bucket: p.bucket, coins: p.coins, hp: p.hp, total: p.total, lv: p.lv, goal: p.goal, suit: p.suit, suits: p.suits, superShip: p.superShip, parts: p.parts ?? [] }), dead: !!m.dead, passive: (() => { const v = p.passiveAcc || 0; p.passiveAcc = 0; return v })(), quest: p.quest ? plain(p.quest) : null, questOffer: p.questOffer ? plain(p.questOffer) : null, stats: plain(p.stats ?? {}), deaths: m.deaths ?? 0, down: !!m.down, notes: (p.notes ?? []).splice(0) },
         mySuit: m.suit,
       }
       if (full) { msg.s = this.state(); msg.zoneClean = [...e.zoneClean] }
@@ -607,7 +609,10 @@ export class GuestEngine extends Engine {
     const you = d.you
     if (you.hp < s.hp - 0.5) { this.hurtFlash = 1; this.shake = 1 }
     if (this.selling && you.coins > s.coins) this.sellAcc = (this.sellAcc || 0) + (you.coins - s.coins) // lo que vas cobrando en la tolva
-    Object.assign(s, { bucket: you.bucket, coins: you.coins, hp: you.hp, total: you.total, lv: you.lv, goal: you.goal, suit: you.suit, suits: you.suits, superShip: you.superShip })
+    Object.assign(s, { bucket: you.bucket, coins: you.coins, hp: you.hp, total: you.total, lv: you.lv, goal: you.goal, suit: you.suit, suits: you.suits, superShip: you.superShip, parts: you.parts ?? s.parts ?? [] })
+    if (you.dead && !this.dead) { this.death = 'dead'; sfx('die') } // te han derrotado: pantalla «Has muerto» → Reaparecer
+    this.dead = !!you.dead
+    this.passiveGain = (this.passiveGain || 0) + (you.passive || 0) // lo de la Refinería: se ve pero no suena
     s.quest = you.quest ?? null
     s.questOffer = you.questOffer ?? null
     s.stats = you.stats ?? {}
@@ -634,6 +639,7 @@ export class GuestEngine extends Engine {
     s.lavaRock = d.lavaRock
     this.rockKnown = true
     // jefe final: lo lleva el anfitrión; aquí se dibuja (y se mueve suave entre foto y foto)
+    if (you.down && !this.down) { this.death = 'down'; sfx('die') } // derribado contra el jefe final → Observar
     this.down = !!you.down
     if (d.final) {
       const old = this.final
@@ -741,6 +747,7 @@ export class GuestEngine extends Engine {
     if (this.trans) this.walkTrans(dt) // entrando o saliendo de la base (llama a enterBase / exitBase)
     else if (this.cut && s.scene === 'base') { this.walkCut(dt); this.crewStep(dt) } // acabas de abrir una sala
     else if (this.moonTrans) this.pl.moving = false
+    else if (this.dead && s.scene !== 'base') { this.pl.moving = false; this.tip = this.brush = null } // muerto: quieto hasta Reaparecer
     else if (s.scene === 'base') this.walkBase(dt)
     else if (this.wait) this.pl.moving = false
     else if (s.scene === 'cave') this.guestCave(dt)
@@ -766,7 +773,7 @@ export class GuestEngine extends Engine {
       else if (pr.chest != null) this.link.send({ t: 'chest', k: pr.chest }) // lo abre el anfitrión (y te paga a ti)
       else if (pr.lava) this.link.send({ t: 'final' }) // sale el Núcleo Lunar (lo lleva el anfitrión)
       else if (pr.lost) { this.link.send({ t: 'lost' }); if (s.lost) { s.lost.follow = true; s.lost.by = this.myId } } // te sigue (lo mueve el anfitrión)
-      else if (pr.talk) this.talkTo = pr.talk // tus misiones: las abre GuestGame
+      else if (pr.talk) { this.talkTo = pr.talk; sfx('talk') } // tus misiones: las abre GuestGame
       else if (pr.unlock) {
         this.link.send({ t: 'buy', kind: 'room', id: pr.unlock })
         // se abre ya en tu pantalla (el anfitrión lo confirma en un momento)
@@ -789,7 +796,7 @@ export class GuestEngine extends Engine {
     this.sendT -= dt
     if (this.sendT <= 0) {
       this.sendT = INPUT_EVERY
-      const fire = !this.paused && !this.wait && !this.down && (this.firing || this.keys.has('fire'))
+      const fire = !this.paused && !this.wait && !this.down && !this.dead && (this.firing || this.keys.has('fire'))
       const gun = gunOf(s)
       this.shotT = (this.shotT ?? 0) - INPUT_EVERY
       if (fire && gun.shots && this.shotT <= 0 && (this.loc() === 'moon' || this.loc().startsWith('cave:'))) { this.shotT = 1 / gun.rate; sfx('shoot', s.lv.gun) }
@@ -872,6 +879,12 @@ export class GuestEngine extends Engine {
     if ((this.sellAcc > 0 && !this.selling) || (this.sellAcc > 0 && this.sellFloat <= 0)) this.flushSell()
     if (pad === 'heal' && this.s.hp < this.maxHp()) { this.healT = (this.healT ?? 0) - dt; if (this.healT <= 0) { this.healT = 0.5; this.link.send({ t: 'heal' }) } }
     this.lastPad = pad
+  }
+
+  // Botón Reaparecer: se lo pide al anfitrión (él te devuelve a la base)
+  respawn() {
+    this.death = null
+    if (this.dead) this.link.send({ t: 'respawn' })
   }
 
   // Entrar en la base: sin rescates ni peleas (eso es cosa de la partida del anfitrión)

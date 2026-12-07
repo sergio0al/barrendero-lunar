@@ -99,6 +99,7 @@ function updateRemote(eng, m, dt) {
     return
   }
   if (!inp || m.loc !== 'moon' || m.down) { m.hidden = true; if (m.loc !== 'base') m.moving = false; m.tip = m.brush = null; return }
+  if (m.dead) { m.moving = false; m.tip = m.brush = null; return } // muerto: quieto hasta Reaparecer
   if (m.hidden) { m.hidden = false; m.tip = null }
   m.x = inp.x; m.y = inp.y; m.moving = inp.moving; m.aimA = inp.aimA
   // contra el jefe final: solo dispara (su navegador le mantiene dentro de la arena)
