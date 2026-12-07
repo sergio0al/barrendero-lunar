@@ -151,7 +151,9 @@ export class HostLink {
   wakeFinal(g) {
     const e = this.eng, s = e.s, m = g.mate, L = s.lavaRock
     if (!L || e.final || m.loc !== 'moon' || Math.hypot(wrapD(m.x - L.x, WORLD_W), wrapD(m.y - L.y, WORLD_H)) > 200) return
-    if (s.scene !== 'moon' || e.trans) { e.tell(m.p, 'El anfitrión tiene que estar en la Luna para despertar al Núcleo Lunar'); e.notices.push(`El jugador ${g.id} quiere luchar contra el Núcleo Lunar: sal a la Luna`); return }
+    // si el anfitrión está dentro de la base (o entrando/saliendo), sale y aparece en la pelea con los demás
+    if (s.scene === 'base' || (e.trans && (e.trans.kind === 'enter' || e.trans.kind === 'exit'))) { e.trans = null; if (s.scene === 'base') e.exitBase() }
+    if (s.scene !== 'moon' || e.trans) { e.tell(m.p, 'El anfitrión tiene que salir de la cueva para despertar al Núcleo Lunar'); e.notices.push(`El jugador ${g.id} quiere luchar contra el Núcleo Lunar: sal de la cueva`); return }
     e.notices.push(`¡El jugador ${g.id} ha despertado al Núcleo Lunar!`)
     e.startFinal()
   }
@@ -444,12 +446,12 @@ export class HostLink {
       }
       return fights.get(loc)
     }
-    const players = [pose(1, me, { loc: hostLoc, suit: s.suit, lv: look(s.lv), tipOff: hostLoc === 'moon' ? off(me, e.tip) : null, fill: s.bucket / e.capacity() })]
+    const players = [pose(1, me, { loc: hostLoc, suit: s.suit, lv: look(s.lv), tipOff: hostLoc === 'moon' ? off(me, e.tip) : null, fill: s.bucket / e.capacity(), down: !!e.down })]
     for (const m of e.mates) {
       if (m.p) {
         if (!m.input) continue
         const where = m.loc === 'base' ? { x: m.ix, y: m.iy } : { x: m.x, y: m.y }
-        players.push(pose(m.id, { ...m, ...where }, { loc: m.loc, suit: m.suit, lv: look(m.p.lv), tipOff: off(m, m.input.tip), fill: m.p.bucket / e.capacity(m.p) }))
+        players.push(pose(m.id, { ...m, ...where }, { loc: m.loc, suit: m.suit, lv: look(m.p.lv), tipOff: off(m, m.input.tip), fill: m.p.bucket / e.capacity(m.p), down: !!m.down }))
       } else if (!m.hidden) players.push(pose(m.id, m, { loc: 'moon', suit: playerSuit(m.id, s.suit), fill: s.bucket / e.capacity() })) // compañero local
     }
     const common = {
@@ -601,14 +603,19 @@ export class GuestEngine extends Engine {
     Object.assign(s, { bucket: you.bucket, coins: you.coins, hp: you.hp, total: you.total, lv: you.lv, goal: you.goal, suit: you.suit, suits: you.suits, superShip: you.superShip })
     this.mySuit = d.mySuit
     for (const n of you.notes) this.notices.push(n)
-    // te han derrotado: vuelves a la puerta de la base
+    // te han derrotado: reapareces dentro de la base, igual que el anfitrión
     if (you.deaths !== this.deaths) {
       this.deaths = you.deaths
-      if (s.scene === 'cave') { s.scene = 'moon'; this.cave = null; this.caveTiles = null; this.clearFight() }
+      if (s.scene === 'cave') { s.scene = 'moon'; this.cave = null; this.caveTiles = null }
+      this.clearFight()
       this.trans = null
+      this.final = null
+      this.down = false
+      this.specId = null
       s.px = SPAWN.x
       s.py = SPAWN.y
       this.tip = this.brush = null
+      if (s.scene !== 'base') this.enterBase()
     }
     this.buffs = d.buffs
     this.wait = d.wait
@@ -622,7 +629,19 @@ export class GuestEngine extends Engine {
       const old = this.final
       this.arena = d.final.arena
       this.final = Object.assign(d.final.F, { tx: d.final.F.x, ty: d.final.F.y }, old ? { x: old.x, y: old.y } : {})
-      if (!old) { this.rockFall = null; this.enterArena() }
+      if (!old) {
+        this.rockFall = null
+        // si estabas dentro de la base (o entrando/saliendo), sales y apareces en la pelea con los demás
+        if (s.scene === 'base' || (this.trans && (this.trans.kind === 'enter' || this.trans.kind === 'exit'))) {
+          this.trans = null
+          s.scene = 'moon'
+          this.pad = this.lastPad = null
+          this.tip = this.brush = this.auraP = null
+          s.px = d.final.arena.x; s.py = d.final.arena.y // enterArena te pone en el borde de la arena
+          this.notices.push('¡El Núcleo Lunar ha despertado! Sales de la base para luchar')
+        }
+        this.enterArena()
+      }
     } else this.final = null
     // jugadores (el anfitrión y los demás invitados)
     const seen = new Set()
@@ -631,7 +650,7 @@ export class GuestEngine extends Engine {
       let m = this.mateMap.get(p.id)
       if (!m) { m = { ...makeMate(p.id), x: p.x, y: p.y }; this.mateMap.set(p.id, m) }
       if (m.loc !== p.loc) { m.x = p.x; m.y = p.y } // ha cambiado de sitio: sin deslizarse
-      Object.assign(m, { loc: p.loc, tx: p.x, ty: p.y, ta: p.a, moving: p.moving, aimA: p.aimA, suit: p.suit, lv: p.lv, tipOff: p.tipOff, fill: p.fill })
+      Object.assign(m, { loc: p.loc, tx: p.x, ty: p.y, ta: p.a, moving: p.moving, aimA: p.aimA, suit: p.suit, lv: p.lv, tipOff: p.tipOff, fill: p.fill, down: !!p.down })
       if (p.id === 1) this.host = p
     }
     for (const id of this.mateMap.keys()) if (!seen.has(id)) this.mateMap.delete(id)
@@ -858,7 +877,7 @@ export class GuestEngine extends Engine {
     this.tip = this.brush = this.auraP = null
     this.prompt = null
     this.enterArena()
-    if (this.down) { p.moving = false; return }
+    if (this.down) { p.moving = false; this.spectate(dt, this.mates.filter((m) => m.loc === 'moon' && !m.down)); return }
     const [dx, dy] = this.moveDir()
     p.moving = !this.paused && !!(dx || dy)
     let nx = s.px, ny = s.py

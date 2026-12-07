@@ -2029,7 +2029,7 @@ export class Engine {
     this.stat('finalTries')
     if ((s.stats.finalTries || 0) <= 1) this.notices.push('¡La Luna entera tiembla! Tus robots se han apagado…')
     if (party > 1) this.notices.push(`¡Contra el Núcleo Lunar entre ${party}! Es más duro, pero sois más`)
-    for (const m of this.mates) if (m.p) this.tell(m.p, m.loc === 'moon' ? '¡El Núcleo Lunar ha despertado! Luchad todos juntos' : '¡El Núcleo Lunar ha despertado! Sal a la Luna para ayudar')
+    for (const m of this.mates) if (m.p && m.loc !== 'base') this.tell(m.p, m.loc === 'moon' ? '¡El Núcleo Lunar ha despertado! Luchad todos juntos' : '¡El Núcleo Lunar ha despertado! Sal de la cueva para ayudar') // los de la base salen solos a la pelea
   }
 
   // Invitados online que siguen en pie en la pelea (en la superficie y sin derribar)
@@ -2118,6 +2118,7 @@ export class Engine {
     }
     for (const m of this.mates) m.down = false
     this.down = false
+    this.specId = null
     this.stat('finalKills')
     this.final = null
     this.clearFight()
@@ -2139,6 +2140,7 @@ export class Engine {
     this.final = null
     this.clearFight()
     this.down = false
+    this.specId = null
     for (const m of this.mates) {
       if (m.p && m.loc === 'moon') {
         m.p.hp = this.maxHp(m.p)
@@ -2163,6 +2165,18 @@ export class Engine {
     this.enterBase()
   }
 
+  // Derribado contra el jefe final: la cámara (tu posición, que ya no cuenta) sigue a un compañero vivo.
+  // Si al que mirabas lo derriban, pasa al siguiente
+  spectate(dt, alive) {
+    if (!alive.length) { this.specId = null; return }
+    const tg = alive.find((m) => m.id === this.specId) ?? alive[0]
+    this.specId = tg.id
+    const s = this.s, x = tg.vx ?? tg.x, y = tg.vy ?? tg.y
+    const k = Math.min(1, dt * 6)
+    s.px = mod(s.px + wrapD(x - s.px, WORLD_W) * k, WORLD_W)
+    s.py = mod(s.py + wrapD(y - s.py, WORLD_H) * k, WORLD_H)
+  }
+
   // Cosas del jefe final de cada fotograma: si ya no queda nadie en pie, se acaba
   checkFinalWipe() {
     if (this.final && this.down && !this.finalAlive().length) this.wipeFinal()
@@ -2175,7 +2189,7 @@ export class Engine {
     const s = this.s
     const p = this.pl
     this.tip = this.brush = this.auraP = null
-    if (this.down) { p.moving = false; return }
+    if (this.down) { p.moving = false; this.spectate(dt, this.finalAlive()); return }
     const [dx, dy] = this.moveDir()
     p.moving = !this.paused && !!(dx || dy)
     let nx = s.px, ny = s.py
@@ -3061,21 +3075,18 @@ export class Engine {
   // Barrendero en el centro de la pantalla (vehículo solo fuera de la base)
   // Cooperativo contra el jefe final: te han derribado y miras cómo siguen los demás
   drawDowned(g) {
-    const t = performance.now() / 1000
-    const cx = this.W / 2, cy = this.H / 2
-    // tu sitio: una cruz de casco en el suelo
+    const cx = this.W / 2
     g.save()
-    g.globalAlpha = 0.55 + 0.25 * Math.sin(t * 3)
-    g.strokeStyle = '#f8fafc'; g.lineWidth = 4
-    g.beginPath(); g.arc(cx, cy, 16, 0, Math.PI * 2); g.stroke()
-    g.beginPath(); g.moveTo(cx - 9, cy - 9); g.lineTo(cx + 9, cy + 9); g.moveTo(cx + 9, cy - 9); g.lineTo(cx - 9, cy + 9); g.stroke()
-    g.globalAlpha = 1
-    g.font = '700 22px "Chakra Petch", system-ui'; g.textAlign = 'center'
-    const msg = 'TE HAN DERRIBADO', sub = 'Tus compañeros siguen luchando: si ganan, cobras igual'
+    // marco rojizo: estás mirando, no jugando
+    const v = g.createRadialGradient(cx, this.H / 2, Math.min(this.W, this.H) * 0.35, cx, this.H / 2, Math.max(this.W, this.H) * 0.75)
+    v.addColorStop(0, 'rgba(127,29,29,0)'); v.addColorStop(1, 'rgba(127,29,29,0.45)')
+    g.fillStyle = v; g.fillRect(0, 0, this.W, this.H)
+    g.font = '700 22px "Chakra Petch", system-ui'; g.textAlign = 'center'; g.textBaseline = 'alphabetic'
+    const msg = this.specId ? `TE HAN DERRIBADO · OBSERVANDO A J${this.specId}` : 'TE HAN DERRIBADO', sub = 'Si tus compañeros ganan, cobras igual. Si caen todos, volvéis a la base'
     const w = Math.max(g.measureText(msg).width, 420) + 40
-    plate(g, cx, this.H - 120, w, 62, 'rgba(15,23,42,0.92)', '#f43f5e')
-    g.fillStyle = '#fecdd3'; g.fillText(msg, cx, this.H - 92)
-    g.font = '600 13px "Chakra Petch", system-ui'; g.fillStyle = '#cbd5e1'; g.fillText(sub, cx, this.H - 72)
+    plate(g, cx, this.H - 260, w, 62, 'rgba(15,23,42,0.92)', '#f43f5e')
+    g.fillStyle = '#fecdd3'; g.fillText(msg, cx, this.H - 232)
+    g.font = '600 13px "Chakra Petch", system-ui'; g.fillStyle = '#cbd5e1'; g.fillText(sub, cx, this.H - 212)
     g.restore()
   }
 
@@ -3148,6 +3159,8 @@ export class Engine {
   drawMate(g, m, t) {
     const mx = m.vx ?? m.x, my = m.vy ?? m.y // online: se dibuja donde está suavizado
     const [cx, cy] = this.toScreen(mx, my)
+    // contra el jefe final todos van a pie y solo con el arma, como tú (derribado: no se dibuja)
+    if (this.final && this.s.scene === 'moon') { if (!m.down) this.drawMateInside(g, m, cx, cy, t, true); return }
     const lv = m.lv ?? m.p?.lv
     const L = lv ?? this.s.lv
     const r = stats.radius(L.size) * (this.buffs.giant ? 1.6 : 1)
