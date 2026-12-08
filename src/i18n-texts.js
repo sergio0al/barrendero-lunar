@@ -166,10 +166,30 @@ export const D = {
   'Si tus compañeros ganan, cobras igual. Si caen todos, volvéis a la base': ['If your teammates win, you get paid too. If everyone falls, you all go back to base', 'Gewinnen deine Mitspieler, wirst du auch bezahlt. Fallen alle, geht ihr zurück zur Basis'],
   '¡Lleno! Clic': ['Full! Click', 'Voll! Klick'],
   'Núcleo Lunar': ['Lunar Core', 'Mondkern'],
+  // ---- «Pulsa E» y taquillas de la estación
+  'Pulsa E: rebuscar en la taquilla': ['Press E: search the locker', 'Drück E: Spind durchsuchen'],
+  'Rebuscando…': ['Searching…', 'Suche…'], 'Taquilla vacía': ['Empty locker', 'Leerer Spind'],
+  'Pulsa E: abrir el cofre': ['Press E: open the chest', 'Drück E: Truhe öffnen'],
+  'Pulsa E: leer el terminal': ['Press E: read the terminal', 'Drück E: Terminal lesen'],
+  'Pulsa E: volver a leer el terminal': ['Press E: read the terminal again', 'Drück E: Terminal erneut lesen'],
+  'Pulsa E para salir de la cueva': ['Press E to leave the cave', 'Drück E, um die Höhle zu verlassen'],
+  'Pulsa E: reactivar la sala de control': ['Press E: reactivate the control room', 'Drück E: Kontrollraum reaktivieren'],
+  'Sala de control funcionando': ['Control room running', 'Kontrollraum läuft'],
+  'Pulsa E: teletransporte a la base': ['Press E: teleport to base', 'Drück E: Teleport zur Basis'],
+  'Teletransportador sin energía': ['Teleporter has no power', 'Teleporter ohne Energie'],
+  'Pulsa E: leer tu diario': ['Press E: read your diary', 'Drück E: Tagebuch lesen'],
+  'Solo hay un calcetín desparejado': ['Just an odd sock', 'Nur eine einzelne Socke'],
+  'Dentro hay un bocadillo de hace años. Mejor no': ['There is a years-old sandwich inside. Better not', 'Drin liegt ein jahrealtes Sandwich. Lieber nicht'],
+  'Vacía. Alguien llegó antes': ['Empty. Someone got here first', 'Leer. Jemand war schneller'],
+  'Un manual de robots en blanco': ['A blank robot manual', 'Ein leeres Roboterhandbuch'],
+  'Solo tornillos sueltos': ['Only loose screws', 'Nur lose Schrauben'],
 }
 
 // Avisos con números o nombres: [patrón, english, deutsch]
 const P = [
+  [/^Pulsa E para hablar con (.+)$/, 'Press E to talk to $1', 'Drück E, um mit $1 zu sprechen'],
+  [/^Pulsa E: leer tu diario \((\d+) nuevos?\)$/, 'Press E: read your diary ($1 new)', 'Drück E: Tagebuch lesen ($1 neu)'],
+
   [/^NÚCLEO LUNAR · (\d+) M$/, 'LUNAR CORE · $1 M', 'MONDKERN · $1 M'],
   [/^TE HAN DERRIBADO · OBSERVANDO A J(\d+)$/, 'KNOCKED DOWN · WATCHING P$1', 'AM BODEN · BEOBACHTEST S$1'],
   [/^eco de cueva bajo el polvo · (\d+) m$/, 'cave echo under the dust · $1 m', 'Höhlenecho unter dem Staub · $1 m'],

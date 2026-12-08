@@ -82,7 +82,7 @@ const BLOCKS = [
 
 // Taquillas: pegadas a la pared de arriba de cada sala; te pones delante y rebuscas
 const LK = 44, LH = 30
-const LOCKERS = [
+export const LOCKERS = [
   [100, 1], [170, 1], [80, 6], [360, 6], [480, 10], [90, 18], [420, 18], [1000, 1], [1900, 1],
   [100, 27], [100, 32], [470, 27], [540, 27], [1760, 27], [2140, 20], [2330, 32],
 ].map(([x, row]) => ({ x, y: row * CS, w: LK, h: LH }))

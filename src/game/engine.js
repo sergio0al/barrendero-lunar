@@ -46,7 +46,7 @@ const BEACON_PRICE = 0.8 // y pagan el 80 % del precio
 const fmtDmg = (d) => String(Math.round(d * 10) / 10)
 import { setWorldSeed, boulders, bouldersNear, drawBoulder, drawMineralTag, hitsBoulder, liveBoulders, localHit, mineralById, pushOut, setMined } from './boulders'
 import { SITE_R, doorXY, drawStation, padXY, siteXY } from './sites'
-import { drawStationDoor, drawStationLive, lampGlow, lampHoles, makeStation, renderStationTile } from './research'
+import { LOCKERS, drawStationDoor, drawStationLive, lampGlow, lampHoles, makeStation, renderStationTile } from './research'
 import { EVENT_GAP, EVENT_TTL, FIRST_EVENT, drawGift, kindById, pickKind } from './events'
 import { uiScale } from '../ui'
 import { settings } from '../settings'
@@ -744,16 +744,23 @@ export class Engine {
     q.t += dt
     if (q.t < q.dur) return
     this.search = null
-    s.caveLoot.push(`station-L${q.i}`)
+    this.lootLocker(q.i)
+  }
+
+  // Vacía la taquilla i de la estación: cobra quien rebusca (tú o un invitado online, p = su ficha)
+  lootLocker(i, p = this.s) {
+    const s = this.s, l = LOCKERS[i], key = `station-L${i}`
+    if (!l || s.caveLoot.includes(key)) return
+    s.caveLoot.push(key)
     if (Math.random() < 0.2) {
       const why = ['Solo hay un calcetín desparejado', 'Dentro hay un bocadillo de hace años. Mejor no', 'Vacía. Alguien llegó antes', 'Un manual de robots en blanco', 'Solo tornillos sueltos']
-      this.notices.push(why[Math.floor(Math.random() * why.length)])
+      this.tell(p, why[Math.floor(Math.random() * why.length)])
       return
     }
-    const coins = Math.max(20, Math.round(this.lootKg() * this.price() * (0.3 + Math.random() * 0.9) * fx.loot(s)))
-    s.coins += coins
+    const coins = Math.max(20, Math.round(this.lootKg(p) * this.price(p) * (0.3 + Math.random() * 0.9) * fx.loot(p)))
+    p.coins += coins
     this.floats.push({ cave: true, x: l.x + l.w / 2, y: l.y - 10, t: 0, text: `+${fmt(coins)}` })
-    this.notices.push(`Rebuscando en la taquilla: +${fmt(coins)} monedas`)
+    this.tell(p, `Rebuscando en la taquilla: +${fmt(coins)} monedas`)
   }
 
   powerStation() {

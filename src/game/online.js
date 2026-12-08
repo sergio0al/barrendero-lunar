@@ -18,6 +18,7 @@ import { hostRoom, joinRoom } from './net'
 import { fireMate, freeId, makeMate, nearestAim, playerSuit, teamGoal } from './coop'
 import { t } from '../i18n'
 import { LAVA_TALK, finalView } from './finalboss'
+import { LOCKERS } from './research'
 import { CELL, fmt, goal, newState, stats } from './config'
 import { GUEST_BUYS, buildSuper, buyRoom, payBay } from './shop'
 import { BIG, WORLD_H, WORLD_W, ZH, ZONES, ZW, decode, encode, mod, wrapD, zoneAt, zoneDist, setMapSize, sizeOf } from './map'
@@ -105,6 +106,7 @@ export class HostLink {
     g.seen = performance.now()
     if (d.t === 'in') g.mate.input = d
     else if (d.t === 'chest') this.chest(g, d.k)
+    else if (d.t === 'locker') this.locker(g, d.i)
     else if (d.t === 'final') this.wakeFinal(g)
     else if (d.t === 'quest') { const msg = e.questAct(p, d.act); if (msg) e.tell(p, msg) } // sus misiones (son suyas)
     else if (d.t === 'respawn') { const m = g.mate; if (m.dead) { m.dead = false; p.hp = e.maxHp(p); m.deaths = (m.deaths ?? 0) + 1 } } // Reaparecer: a la base
@@ -149,6 +151,18 @@ export class HostLink {
     const scene = s.scene, cave = s.cave, cv = e.cave, fl = e.floats
     s.scene = 'cave'; s.cave = inst.id; e.cave = inst.cave; e.floats = inst.floats
     try { open() } finally { inst.floats = e.floats; s.scene = scene; s.cave = cave; e.cave = cv; e.floats = fl }
+  }
+
+  // El invitado ha rebuscado en una taquilla de la estación (la vacía el anfitrión y le paga a él)
+  locker(g, i) {
+    const e = this.eng, m = g.mate, s = e.s, l = LOCKERS[i]
+    if (m.loc !== 'cave:station' || !l || Math.hypot(m.x - (l.x + l.w / 2), m.y - (l.y + l.h)) > 90) return
+    if (e.loc() === m.loc) return e.lootLocker(i, m.p)
+    // estás en otro sitio: el «+monedas» va a la copia de la estación en la que está él
+    const inst = this.caves.get(m.loc)
+    const fl = e.floats
+    if (inst) e.floats = inst.floats
+    try { e.lootLocker(i, m.p) } finally { if (inst) { inst.floats = e.floats; e.floats = fl } }
   }
 
   // El invitado ha pulsado E junto a la piedra de lava: sale el Núcleo Lunar para todos
@@ -792,7 +806,8 @@ export class GuestEngine extends Engine {
       if (pr.cave != null) this.startTrans('site', () => this.enterCave(pr.cave))
       else if (pr.site) this.startTrans('site', () => { this.enterCave('station'); s.cy = this.cave.start.y; this.pl.a = -Math.PI / 2 })
       else if (pr.exit) this.extract(() => this.exitCave())
-      else if (pr.chest != null) this.link.send({ t: 'chest', k: pr.chest }) // lo abre el anfitrión (y te paga a ti)
+      else if (pr.chest != null) { this.link.send({ t: 'chest', k: pr.chest }); s.caveLoot.push(`${s.cave}-${pr.chest}`) } // lo abre el anfitrión (y te paga a ti); se ve abierto ya
+      else if (pr.search != null) this.search = { i: pr.search, t: 0, dur: 1.2 } // rebuscar en la taquilla (al terminar, se lo pides al anfitrión)
       else if (pr.lava) this.link.send({ t: 'final' }) // sale el Núcleo Lunar (lo lleva el anfitrión)
       else if (pr.lost) { this.link.send({ t: 'lost' }); if (s.lost) { s.lost.follow = true; s.lost.by = this.myId } } // te sigue (lo mueve el anfitrión)
       else if (pr.talk) { this.talkTo = pr.talk; sfx('talk') } // tus misiones: las abre GuestGame
@@ -1054,6 +1069,31 @@ export class GuestEngine extends Engine {
     this.chestPrompt()
     // terminales de la estación: se pueden leer
     if (!this.prompt && cv.kind) for (const tm of cv.terminals) if (Math.hypot(s.cx - tm.x, s.cy - tm.y) < 62) this.prompt = { text: 'Pulsa E: leer el terminal', ok: true, note: tm.note }
+    // taquillas de la estación: rebuscas aquí (barra de progreso) y, al acabar, el anfitrión te paga
+    if (cv.kind) this.guestLocker(dt)
+  }
+
+  guestLocker(dt) {
+    const s = this.s, cv = this.cave, q = this.search
+    const dist = (l) => Math.hypot(s.cx - (l.x + l.w / 2), s.cy - (l.y + l.h))
+    if (q) {
+      const l = cv.lockers[q.i]
+      if (!l || this.pl.moving || dist(l) > 60) this.search = null // te has ido: se cancela
+      else if ((q.t += dt) >= q.dur) {
+        this.search = null
+        this.link.send({ t: 'locker', i: q.i })
+        s.caveLoot.push(`station-L${q.i}`) // se ve abierta ya (el anfitrión lo confirma en la siguiente copia)
+      }
+    }
+    if (this.prompt) return
+    for (const [i, l] of cv.lockers.entries()) {
+      if (dist(l) > 56) continue
+      if (this.search?.i === i) this.prompt = { text: 'Rebuscando…', ok: false }
+      else if (s.caveLoot.includes(`station-L${i}`)) this.prompt = { text: 'Taquilla vacía', ok: false }
+      else this.prompt = { text: 'Pulsa E: rebuscar en la taquilla', ok: true, search: i }
+      return
+    }
+
   }
 
   // Salas de la base abiertas: las del anfitrión y las que acabas de abrir tú (hasta que él lo confirme)
