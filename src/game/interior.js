@@ -166,6 +166,48 @@ export function roomEntry(id, x, y) {
   inside ??= [dx + dir[0] * (half + 20), dy + dir[1] * (half + 20)]
   return { door: [dx, dy], dir, before: [dx - dir[0] * (half + 10), dy - dir[1] * (half + 10)], inside }
 }
+// ¿En qué sala está (x, y)? (id de ROOMS, 'airlock' o null si estás en un pasillo)
+export function roomAt(x, y) {
+  for (const r of ROOMS) if (inPoly(r.pts, x, y)) return r.id
+  return inPoly(AIRLOCK, x, y) ? 'airlock' : null
+}
+// Camino andando de (x, y) a dentro de la sala `to`, de puerta en puerta por las salas abiertas
+// (lista de puntos; [] si ya estás dentro; null si no se puede llegar). Al cruzar cada puerta pasa
+// por los dos extremos de su pasillo para no atravesar paredes
+export function basePath(x, y, to) {
+  let from = roomAt(x, y)
+  if (!from) { // en un pasillo: la sala de la puerta más cercana
+    let bd = Infinity
+    for (const [dx, dy, , a, b] of DOORS) { const d = Math.hypot(x - dx, y - dy); if (d < bd && a !== 'exit' && b !== 'exit') { bd = d; from = a } }
+  }
+  if (from === to) return []
+  const prev = new Map([[from, null]]), queue = [from]
+  while (queue.length) {
+    const cur = queue.shift()
+    if (cur === to) break
+    for (const d of DOORS) {
+      if (doorLocked(d) || d[3] === 'exit' || d[4] === 'exit') continue
+      const next = d[3] === cur ? d[4] : d[4] === cur ? d[3] : null
+      if (next && !prev.has(next)) { prev.set(next, { room: cur, door: d }); queue.push(next) }
+    }
+  }
+  if (!prev.has(to)) return null
+  const steps = []
+  for (let r = to; prev.get(r); r = prev.get(r).room) steps.unshift({ into: r, door: prev.get(r).door })
+  const center = (id) => { const r = ROOMS.find((q) => q.id === id); return r ? [r.px, r.py] : [1350, 1279] }
+  const pts = []
+  for (const { into, door } of steps) {
+    const [dx, dy, o] = door
+    const [cx, cy] = center(into)
+    const dir = o === 'h' ? [0, Math.sign(cy - dy) || 1] : [Math.sign(cx - dx) || 1, 0]
+    const hall = HALLS.find((h) => dx >= h.x && dx <= h.x + h.w && dy >= h.y && dy <= h.y + h.h)
+    const half = hall ? (o === 'h' ? hall.h : hall.w) / 2 : 75
+    pts.push([dx - dir[0] * (half + 12), dy - dir[1] * (half + 12)], [dx, dy], [dx + dir[0] * (half + 12), dy + dir[1] * (half + 12)])
+  }
+  const last = steps[steps.length - 1].door, e = roomEntry(to, last[0], last[1])
+  if (e) pts.push(e.inside)
+  return pts
+}
 const DOOR_W = 90 // ancho del pasillo
 const DOOR_NEAR = 150 // a esta distancia se abre
 const doorOpen = DOORS.map(() => 0) // 0 = cerrada · 1 = abierta (animación)

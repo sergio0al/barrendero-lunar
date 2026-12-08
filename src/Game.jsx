@@ -40,7 +40,7 @@ import { SPAWN } from './game/engine'
 import StationNote from './components/StationNote'
 import Pause from './components/Pause'
 import DeathScreen from './components/DeathScreen'
-import NewStuff from './components/NewStuff'
+import RoomNews from './components/RoomNews'
 import { mapKeyOf, saveKeyOf } from './saves'
 import { HostLink, MAX_GUESTS } from './game/online'
 import { netError } from './game/net'
@@ -179,6 +179,7 @@ export default function Game({ slot, onExit }) {
     shopRef.current = shop
     if (engineRef.current) engineRef.current.paused = shop !== null || store.current.tut === 0
     if (shop !== 'roomIntro' && engineRef.current?.roomIntro) engineRef.current.endRoomIntro() // diálogo cerrado
+    if (shop !== 'roomNews' && engineRef.current?.roomNews) engineRef.current.endRoomNews() // «hay cosas nuevas» visto
   }, [shop])
 
   useEffect(() => {
@@ -208,7 +209,8 @@ export default function Game({ slot, onExit }) {
       // acabas de comprar una sala: su encargado te cuenta qué hay
       if (e?.roomIntro && shopRef.current === null) { setIntro(e.roomIntro); setShop('roomIntro') }
       // luna completada: al volver a la base, lo nuevo que ya se vende en las tiendas
-      if (e && s.newStuff != null && s.scene === 'base' && !e.moonTrans && !e.death && shopRef.current === null) setShop('newStuff')
+      // luna nueva: el encargado de la sala te cuenta lo nuevo (el paseo lo lleva el motor: checkNews)
+      if (e?.roomNews && shopRef.current === null) { setIntro(e.roomNews); setShop('roomNews') }
       // has pulsado E delante de una máquina de la Refinería
       if (e?.openMachine != null) {
         const mk = e.openMachine
@@ -514,7 +516,7 @@ export default function Game({ slot, onExit }) {
           {shop === 'refinery' && <Refinery key={machine} snap={snap} machine={machine} onBuy={buyRefine} onClose={close} />}
           {shop === 'wheel' && <Roulette snap={snap} onSpin={() => { engineRef.current?.spinWheel(); refresh() }} onClose={close} />}
           {shop === 'roomIntro' && <RoomIntro key={intro} room={intro} onClose={close} />}
-          {shop === 'newStuff' && <NewStuff moonLv={snap.newStuff ?? snap.moon} onClose={() => { delete store.current.newStuff; close() }} />}
+          {shop === 'roomNews' && <RoomNews key={intro} room={intro} moonLv={snap.moon} more={engineRef.current?.newsQ?.length > 0} onClose={close} onSkip={() => { engineRef.current?.endRoomNews(true); close() }} />}
           {shop === 'robots' && <Garage snap={snap} onPay={payBay} onClose={close} />}
           {shop === 'vehicles' && <Vehicles snap={snap} onBuy={buyVehicle} onClose={close} />}
           {shop === 'tools' && <ToolShop snap={snap} onBuy={buy} onClose={close} />}

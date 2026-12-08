@@ -20,7 +20,8 @@ import StationNote from './components/StationNote'
 import QuestDialog from './components/QuestDialog'
 import Settings from './components/Settings'
 import DeathScreen from './components/DeathScreen'
-import NewStuff from './components/NewStuff'
+import { moonUnlocks } from './game/unlocks'
+import RoomNews from './components/RoomNews'
 import { useTouch, useUiScale } from './ui'
 import { moonMapSize, setMapSize } from './game/map'
 import { GuestEngine, WALLET, guestState, joinGame, walletOf } from './game/online'
@@ -66,8 +67,7 @@ export default function GuestGame({ code, slot, onExit }) {
   const [snap, setSnap] = useState(null)
   const [paused, setPaused] = useState(false)
   const [death, setDeath] = useState(null) // 'dead' · 'down' (pantalla al caer)
-  const moonSeen = useRef(null) // luna en la que estabas: si sube, al volver a la base sale «¡Nuevo en la base!»
-  const [newMoon, setNewMoon] = useState(null)
+  const moonSeen = useRef(null) // luna en la que estabas: si sube, en la base te enseñan lo nuevo sala por sala
   const [panelId, setPanel] = useState(null) // null · 'upgrades' · 'tools' · 'weapons' · 'vehicles' (salas de la base)
   const panelRef = useRef(null)
   useEffect(() => {
@@ -76,6 +76,7 @@ export default function GuestGame({ code, slot, onExit }) {
     panelRef.current = panelId
     const e = engineRef.current
     if (panelId !== 'roomIntro' && e?.roomIntro) e.endRoomIntro() // diálogo de la sala cerrado
+    if (panelId !== 'roomNews' && e?.roomNews) e.endRoomNews() // «hay cosas nuevas» visto
   }, [panelId])
   const [intro, setIntro] = useState(null) // sala que acabas de abrir: su encargado te la explica
   const [myId, setMyId] = useState(null)
@@ -150,9 +151,9 @@ export default function GuestGame({ code, slot, onExit }) {
       if (e.openMachine != null) { const mk = e.openMachine; e.openMachine = null; if (!paused && panelRef.current === null) { setMachine(mk); setPanel('refinery') } }
       if (e.talkTo) { const name = e.talkTo; e.talkTo = null; if (!paused && panelRef.current === null) { setTalk(name); setPanel('quest') } }
       if (e.readNote != null) { const id = e.readNote; e.readNote = null; if (!paused && panelRef.current === null) { setNote(id); setPanel('note') } }
-      if (moonSeen.current != null && s.moon > moonSeen.current) e.newStuff = s.moon
+      if (moonSeen.current != null && s.moon > moonSeen.current) s.newRooms = [...new Set(moonUnlocks(s.moon).map((x) => x.roomId))]
       moonSeen.current = s.moon
-      if (e.newStuff != null && s.scene === 'base' && !e.moonTrans && !e.death && !paused && panelRef.current === null) { setNewMoon(e.newStuff); e.newStuff = null; setPanel('newStuff') }
+      if (e.roomNews && !paused && panelRef.current === null) { setIntro(e.roomNews); setPanel('roomNews') }
       if (e.notices.length) toastQ.current.push(...e.notices.splice(0))
       if (!toastQ.current.length) setToast(null)
       setSnap({
@@ -270,7 +271,8 @@ export default function GuestGame({ code, slot, onExit }) {
           {panelId === 'super' && <SuperShip snap={snap} onBuild={() => send({ t: 'buy', kind: 'super' })} onClose={close} />}
           {panelId === 'diary' && <Diary state={snap} onClose={close} />}
           {panelId === 'note' && <StationNote snap={snap} note={note} onClose={close} />}
-          {panelId === 'newStuff' && <NewStuff moonLv={newMoon ?? snap.moon} onClose={close} />}
+          {panelId === 'roomNews' && <RoomNews key={intro} room={intro} moonLv={snap.moon} more={engineRef.current?.newsQ?.length > 0} onClose={close} onSkip={() => { engineRef.current?.endRoomNews(true); close() }} />}
+
           {panelId === 'quest' && (
             <QuestDialog snap={snap} npc={talk} onClose={close}
               onAccept={() => { send({ t: 'quest', act: 'accept' }); close() }}

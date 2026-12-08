@@ -9,7 +9,7 @@ import { renderRock } from './surface'
 import { atBaseDoor, drawBase, pushBase, underBase } from './station'
 import { SUPER, brushOffset, drawVehicle, rideIdx, vehicle, vehicleExtras } from './vehicles'
 import { SPIN_MOON, SPIN_NEW, addSpin, spin, tickSpins, wheelPrompt } from './roulette'
-import { ENTRY, IH, IW, ROOMS, canWalk, drawInteriorDynamic, isExit, isLocked, lockedDoorNear, machineNear, nearDesk, nearWheel, padAt, renderInterior, roomEntry, setUnlocked } from './interior'
+import { ENTRY, IH, IW, ROOMS, basePath, canWalk, drawInteriorDynamic, isExit, isLocked, lockedDoorNear, machineNear, nearDesk, nearWheel, padAt, renderInterior, roomAt, roomEntry, setUnlocked } from './interior'
 import { ENEMIES, MAX_HP, WEAPONS, drawBlast, drawBullet, drawChest, drawCrystal, drawEnemy, drawOrb, drawWeapon, iceType, makeEnemy, moonDmg, moonK, partyDmg, partyHp, weapon } from './aliens'
 import { BOSSES, BOSS_DMG, caveBossFor, CONTACT_DMG, PHASE_NAMES, drawBoss, makeBoss, phaseOf, updateBoss } from './bosses'
 import { drawPart } from './parts'
@@ -92,6 +92,8 @@ export class Engine {
     this.mapKey = mapKey
     this.c = { bg, dust, ov }
     this.store = store // ref.current con el estado de la partida
+    const s0 = store.current
+    if (s0?.newStuff != null) { s0.newRooms = [...new Set(moonUnlocks(s0.newStuff).map((x) => x.roomId))]; delete s0.newStuff } // aviso viejo → paseo por las salas
     migrateIce(store.current) // partidas de antes de la Luna Glacial (escaleras de objetos con 2 puestos más)
     this.cold = COLD_MAX // frío (Luna Glacial): a 0 te congelas un momento
     this.frozen = 0
@@ -1133,7 +1135,72 @@ export class Engine {
     const host = roomHost(this.crew, c.id)
     if (host) turn(Math.atan2(host.y - s.iy, host.x - s.ix))
     const ready = !host || !host.cue || Math.hypot(host.cue[0] - host.x, host.cue[1] - host.y) < 2
+    if (c.news) { if (!this.roomNews && c.t > 0.35 && (ready || c.t > 3)) { this.roomNews = c.id; this.onPoke?.() } return }
     if (!this.roomIntro && c.t > 0.35 && (ready || c.t > 3)) { this.roomIntro = c.id; this.onPoke?.() }
+  }
+
+  // ---------- lo nuevo de cada luna ----------
+  // Al pasar de luna, s.newRooms = salas con cosas nuevas a la venta. Al entrar en una de ellas vas hacia
+  // su encargado y te cuenta lo nuevo; si llegas a la sala del medio (la Tolva) te lleva por todas las que
+  // tienen novedades, una detrás de otra. Devuelve true si empieza el paseo
+  checkNews() {
+    const s = this.s
+    const room = roomAt(s.ix, s.iy)
+    if (this.paused || this.trans || this.cut || this.roomNews || this.roomIntro || room === this.lastRoom) return false
+    this.lastRoom = room
+    const pending = (s.newRooms ?? []).filter((id) => !isLocked(id))
+    if (!pending.length || !room) return false
+    if (pending.includes(room)) this.newsQ = [room]
+    else if (room === 'tolva') { // la más cercana primero (y desde ella, la siguiente más cercana…)
+      const order = []
+      let at = [s.ix, s.iy]
+      const left = [...pending]
+      while (left.length) {
+        left.sort((a, b) => (basePath(...at, a)?.length ?? 99) - (basePath(...at, b)?.length ?? 99))
+        const id = left.shift()
+        order.push(id)
+        const r = ROOMS.find((q) => q.id === id)
+        at = [r.px, r.py]
+      }
+      this.newsQ = order
+    } else return false
+    return this.nextNews()
+  }
+  nextNews() {
+    const s = this.s
+    const id = this.newsQ?.shift()
+    if (!id) return false
+    const path = basePath(s.ix, s.iy, id) ?? []
+    this.cut = { id, path, i: 0, t: 0, news: true }
+    this.keys.clear()
+    this.pl.moving = false
+    const host = roomHost(this.crew, id)
+    if (host) {
+      if (path.length) { // te espera un poco más adentro de donde vas a acabar
+        const [lx, ly] = path[path.length - 1], [ax, ay] = path[path.length - 2] ?? [s.ix, s.iy]
+        const d = Math.hypot(lx - ax, ly - ay) || 1, ux = (lx - ax) / d, uy = (ly - ay) / d
+        const far = [lx + ux * 75, ly + uy * 75]
+        host.cue = canWalk(far[0], far[1]) ? far : [lx + ux * 45, ly + uy * 45]
+      } else { // ya estás dentro: viene hacia ti
+        const d = Math.hypot(host.x - s.ix, host.y - s.iy) || 1
+        const to = [s.ix + ((host.x - s.ix) / d) * 70, s.iy + ((host.y - s.iy) / d) * 70]
+        host.cue = canWalk(to[0], to[1]) ? to : null
+      }
+    }
+    return true
+  }
+  // La interfaz cierra el diálogo de lo nuevo: esa sala ya está vista; si quedan más, a la siguiente
+  endRoomNews(skip) {
+    if (skip) this.newsQ = []
+    const s = this.s
+    const id = this.roomNews ?? this.cut?.id
+    const host = id && roomHost(this.crew, id)
+    if (host) host.cue = null
+    this.cut = null
+    this.roomNews = null
+    s.newRooms = (s.newRooms ?? []).filter((x) => x !== id)
+    this.lastRoom = roomAt(s.ix, s.iy)
+    if (this.newsQ?.length) this.nextNews()
   }
 
   // La interfaz cierra el diálogo: todos vuelven a lo suyo
@@ -1296,6 +1363,7 @@ export class Engine {
   walkInterior(dt) {
     const p = this.pl
     const s = this.s
+    if (this.checkNews()) return // hay cosas nuevas en una sala: vas hacia allí y te lo cuentan
     const [dx, dy] = this.moveDir()
     p.moving = !this.paused && !!(dx || dy)
     if (p.moving) {
@@ -1480,8 +1548,13 @@ export class Engine {
       return
     }
     if (this.warmHere()) this.cold = Math.min(COLD_MAX, this.cold + COLD_WARM * dt)
-    else if (!isWarm(s) && !this.dead && !this.god && s.scene !== 'base') {
-      const k = (s.scene === 'cave' ? COLD_CAVE : 1) * (tool(s.lv.size).warmK ?? 1) * (this.final?.chillK ?? 1)
+    // nave caliente (Rompehielos, Aurora…): fuera no te congelas; contra el Glaciar Vivo (a pie) solo pasas la mitad de frío
+    else if ((!isWarm(s) || this.final) && !this.dead && !this.god && s.scene !== 'base') {
+      const gear = (tool(s.lv.size).warmK ?? 1) * (this.final && isWarm(s) ? 0.5 : 1)
+      // contra el jefe el equipo como mucho te quita la mitad del frío (las hogueras siguen haciendo falta)
+      const k = (s.scene === 'cave' ? COLD_CAVE : 1) * (this.final ? Math.max(0.5, gear) : gear) * (this.final?.chillK ?? 1)
+
+
       this.cold -= COLD_DRAIN * k * dt
     }
     if (this.cold <= 0) this.freeze()
@@ -2449,7 +2522,8 @@ export class Engine {
     s.done = []
     this.newMoon()
     this.moonTrans = { t: 0, from: s.moon - 1, to: s.moon }
-    s.newStuff = s.moon // al volver a la base sale «¡Nuevo en la base!» con lo que ya se vende
+    s.newRooms = [...new Set(moonUnlocks(s.moon).map((x) => x.roomId))] // al volver a la base te enseñan lo nuevo, sala por sala
+
     if (moonUnlocks(s.moon).length) for (const q of this.mates) if (q.p) this.tell(q.p, '¡Hay cosas nuevas en las tiendas de la base!')
     const m = moon(s.moon)
     this.notices.push(`¡Has derrotado al ${name}! +${fmt(coins)} monedas`)
