@@ -19,6 +19,8 @@ export const VEHICLES = [
   { id: 'hive', name: 'Colmena orbital', v: 1550, w: 92, len: 56, cost: 8e14, moon: 3, light: 640, perk: 'Dos drones barredores giran a tu alrededor' },
   { id: 'leviathan', name: 'Leviatán del vacío', v: 1700, w: 100, len: 60, cost: 6e16, moon: 4, light: 700, perk: 'Cepillos en las alas: barre a los dos lados' },
   { id: 'singularity', name: 'Singularidad', v: 1900, w: 110, len: 62, cost: 4e18, moon: 5, light: 780, perk: 'Anillo que barre todo alrededor e imán enorme' },
+  // no se compra: toca en la ruleta de la base (1%). La mejor de todas: lleva todos los trucos de las naves de luna
+  { id: 'lucky', name: 'Nave de la Fortuna', v: 2200, w: 120, len: 64, cost: 0, special: true, light: 840, perk: 'Todos los trucos de las naves de luna, y aún más rápida' },
 ]
 export const SUPER = VEHICLES.findIndex((v) => v.special)
 export const BUYABLE = VEHICLES.filter((v) => !v.special)
@@ -40,6 +42,9 @@ export function vehicleExtras(l, t = 0) {
 }
 
 export const vehicle = (l) => VEHICLES[Math.min(l, VEHICLES.length - 1)]
+export const LUCKY_I = VEHICLES.findIndex((v) => v.id === 'lucky')
+// vehículo en el que vas montado: la Nave de la Fortuna (si te ha tocado) o el mejor que has comprado
+export const rideIdx = (p) => (p?.lucky ? LUCKY_I : p?.lv?.veh || 0)
 export const speedText = (v) => (v / 20).toFixed(1) + ' m/s'
 
 // ---------------- dibujo (vista desde arriba, mirando hacia +x; el asiento está en 0,0) ----------------
@@ -270,6 +275,36 @@ const designs = {
     }
     brush(g, v.len + 34, v.w, t, '#e879f9')
   },
+
+  // Nave de la Fortuna: dorada, con una rueda de la suerte que gira en el lomo y estela de arcoíris
+  lucky(g, v, t) {
+    for (let i = 0; i < 7; i++) {
+      g.fillStyle = `hsla(${(t * 200 + i * 50) % 360},95%,62%,${0.5 - i * 0.06})`
+      g.beginPath(); g.ellipse(-40 - i * 11, Math.sin(t * 6 + i * 0.8) * 5, 13 - i, 7 - i * 0.6, 0, 0, Math.PI * 2); g.fill()
+    }
+    g.fillStyle = '#92400e'
+    for (const s of [-1, 1]) { g.beginPath(); g.moveTo(18, s * 12); g.lineTo(-14, s * (v.len - 6)); g.lineTo(-34, s * (v.len - 12)); g.lineTo(-26, s * 12); g.closePath(); g.fill() }
+    const body = g.createLinearGradient(0, -18, 0, 18)
+    body.addColorStop(0, '#fde68a'); body.addColorStop(0.5, '#d97706'); body.addColorStop(1, '#fde68a')
+    g.fillStyle = body; g.beginPath(); g.ellipse(4, 0, v.len - 8, 18, 0, 0, Math.PI * 2); g.fill()
+    g.strokeStyle = '#78350f'; g.lineWidth = 2; g.stroke()
+    // rueda de la suerte
+    g.save(); g.translate(-4, 0); g.rotate(t * 4)
+    for (let k = 0; k < 8; k++) {
+      g.fillStyle = `hsl(${k * 45},90%,58%)`
+      g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, 13, (k * Math.PI) / 4, ((k + 1) * Math.PI) / 4); g.closePath(); g.fill()
+    }
+    g.restore()
+    g.fillStyle = '#fef3c7'; g.beginPath(); g.arc(-4, 0, 3.5, 0, Math.PI * 2); g.fill()
+    g.fillStyle = '#e0f2fe'; g.shadowColor = '#fde047'; g.shadowBlur = 10
+    g.beginPath(); g.ellipse(v.len - 22, 0, 9, 7, 0, 0, Math.PI * 2); g.fill()
+    g.shadowBlur = 0
+    if (v.w) {
+      g.strokeStyle = `rgba(253,224,71,${0.25 + 0.15 * Math.sin(t * 6)})`; g.lineWidth = 8; g.setLineDash([14, 18]); g.lineDashOffset = -t * 80
+      g.beginPath(); g.arc(0, 0, 170, 0, Math.PI * 2); g.stroke(); g.setLineDash([])
+    }
+    brush(g, v.len + 36, v.w, t, '#fde047')
+  },
 }
 
 // Dibuja el vehículo `id` con el asiento en (x, y) mirando hacia `a` (brushes = dibujar el cepillo)
@@ -286,4 +321,4 @@ export function drawVehicle(g, id, x, y, a, t, brushes = true) {
 }
 
 // Centro del cepillo delantero (relativo al asiento, en la dirección de marcha)
-export const brushOffset = (v) => (v.w ? v.len + [0, 2, 6, 10, 12, 16, 18, 22, 26, 28, 30, 30, 32, 34][VEHICLES.indexOf(v)] : 0)
+export const brushOffset = (v) => (v.w ? v.len + [0, 2, 6, 10, 12, 16, 18, 22, 26, 28, 30, 30, 32, 34, 36][VEHICLES.indexOf(v)] : 0)

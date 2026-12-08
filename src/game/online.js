@@ -8,7 +8,9 @@
 import { Engine, FIGHT, SPAWN } from './engine'
 import { CAVES, MOUTH_R, caveWalk } from './cave'
 import { doorXY } from './sites'
-import { ENTRY, ROOMS, ROOM_COST, lockedDoorNear, machineNear, nearDesk, padAt, setUnlocked } from './interior'
+import { ENTRY, ROOMS, ROOM_COST, lockedDoorNear, machineNear, nearDesk, nearWheel, padAt, setUnlocked } from './interior'
+import { rideIdx } from './vehicles'
+import { wheelPrompt } from './roulette'
 import { MACHINES } from './structures'
 import { cueStep, makeCrew } from './crew'
 import { fx, gunOf, migrateSkills } from './skills'
@@ -34,7 +36,7 @@ const INPUT_EVERY = 1 / 20 // s entre mensajes del invitado
 // datos de la partida que son de cada uno (no se copian del anfitrión)
 const OWN = ['px', 'py', 'ix', 'iy', 'scene', 'sector', 'cave', 'cx', 'cy', 'tut', 'tips', 'savedAt']
 // la ficha de cada jugador: lo que es suyo aunque juegue en la Luna de otro
-export const WALLET = ['bucket', 'coins', 'hp', 'total', 'lv', 'suit', 'suits', 'superShip', 'goal', 'parts'] // parts: piezas de la nave (cada uno las suyas)
+export const WALLET = ['bucket', 'coins', 'hp', 'total', 'lv', 'suit', 'suits', 'superShip', 'goal', 'parts', 'spins', 'spinT', 'lucky'] // parts: piezas de la nave (cada uno las suyas)
 export function walletOf(s) {
   const base = newState()
   const w = {}
@@ -50,7 +52,7 @@ const plain = (o) => JSON.parse(JSON.stringify(o)) // sin undefined, Set… (par
 const off = (p, tip) => (tip ? [wrapD(tip.x - p.x, WORLD_W), wrapD(tip.y - p.y, WORLD_H)] : null)
 // Cómo se ve un jugador: dónde está, hacia dónde mira, su equipo, su traje y dónde lleva la herramienta
 const pose = (id, p, extra) => ({ id, x: p.x, y: p.y, a: p.a, walk: p.walk, moving: p.moving, aimA: p.aimA, ...extra })
-const look = (lv) => ({ size: lv.size, gun: lv.gun || 0, veh: lv.veh || 0 })
+const look = (p) => ({ size: p.lv.size, gun: p.lv.gun || 0, veh: rideIdx(p) })
 const NOFIGHT = { crystals: [], enemies: [], bullets: [], orbs: [], blasts: [], floats: [], boss: null, rings: [], marks: [], bossDeath: null, dropAt: null }
 // de 'cave:3' / 'cave:station' a la cueva (3 / 'station')
 // lo que hay en la Luna mientras se juega en ella (sin ti: ver keepMoon / tickMoon)
@@ -108,6 +110,7 @@ export class HostLink {
     else if (d.t === 'chest') this.chest(g, d.k)
     else if (d.t === 'locker') this.locker(g, d.i)
     else if (d.t === 'power') this.power(g)
+    else if (d.t === 'spin') e.spinWheel(p) // ruleta de la base: el premio lo elige el anfitrión (y se lo paga a él)
     else if (d.t === 'final') this.wakeFinal(g)
     else if (d.t === 'quest') { const msg = e.questAct(p, d.act); if (msg) e.tell(p, msg) } // sus misiones (son suyas)
     else if (d.t === 'respawn') { const m = g.mate; if (m.dead) { m.dead = false; p.hp = e.maxHp(p); m.deaths = (m.deaths ?? 0) + 1 } } // Reaparecer: a la base
@@ -489,12 +492,12 @@ export class HostLink {
       }
       return fights.get(loc)
     }
-    const players = [pose(1, me, { loc: hostLoc, suit: s.suit, lv: look(s.lv), tipOff: hostLoc === 'moon' ? off(me, e.tip) : null, fill: s.bucket / e.capacity(), down: !!e.down })]
+    const players = [pose(1, me, { loc: hostLoc, suit: s.suit, lv: look(s), tipOff: hostLoc === 'moon' ? off(me, e.tip) : null, fill: s.bucket / e.capacity(), down: !!e.down })]
     for (const m of e.mates) {
       if (m.p) {
         if (!m.input) continue
         const where = m.loc === 'base' ? { x: m.ix, y: m.iy } : { x: m.x, y: m.y }
-        players.push(pose(m.id, { ...m, ...where }, { loc: m.loc, suit: m.suit, lv: look(m.p.lv), tipOff: off(m, m.input.tip), fill: m.p.bucket / e.capacity(m.p), down: !!m.down }))
+        players.push(pose(m.id, { ...m, ...where }, { loc: m.loc, suit: m.suit, lv: look(m.p), tipOff: off(m, m.input.tip), fill: m.p.bucket / e.capacity(m.p), down: !!m.down }))
       } else if (!m.hidden) players.push(pose(m.id, m, { loc: 'moon', suit: playerSuit(m.id, s.suit), fill: s.bucket / e.capacity() })) // compañero local
     }
     const common = {
@@ -540,7 +543,7 @@ export class HostLink {
         dust: rects.filter((r) => g.sent.has(r.i) && !fresh.has(r.i)),
         clears: clears.filter((i) => g.sent.has(i) && !fresh.has(i)),
         zones,
-        you: { ...plain({ bucket: p.bucket, coins: p.coins, hp: p.hp, total: p.total, lv: p.lv, goal: p.goal, suit: p.suit, suits: p.suits, superShip: p.superShip, parts: p.parts ?? [] }), dead: !!m.dead, passive: (() => { const v = p.passiveAcc || 0; p.passiveAcc = 0; return v })(), quest: p.quest ? plain(p.quest) : null, questOffer: p.questOffer ? plain(p.questOffer) : null, stats: plain(p.stats ?? {}), deaths: m.deaths ?? 0, down: !!m.down, notes: (p.notes ?? []).splice(0) },
+        you: { ...plain({ bucket: p.bucket, coins: p.coins, hp: p.hp, total: p.total, lv: p.lv, goal: p.goal, suit: p.suit, suits: p.suits, superShip: p.superShip, parts: p.parts ?? [], spins: p.spins ?? 1, spinT: p.spinT ?? 0, lucky: !!p.lucky, spinRes: p.spinRes ?? null }), dead: !!m.dead, passive: (() => { const v = p.passiveAcc || 0; p.passiveAcc = 0; return v })(), quest: p.quest ? plain(p.quest) : null, questOffer: p.questOffer ? plain(p.questOffer) : null, stats: plain(p.stats ?? {}), deaths: m.deaths ?? 0, down: !!m.down, notes: (p.notes ?? []).splice(0) },
         mySuit: m.suit,
       }
       if (full) { msg.s = this.state(); msg.zoneClean = [...e.zoneClean] }
@@ -649,7 +652,7 @@ export class GuestEngine extends Engine {
     const you = d.you
     if (you.hp < s.hp - 0.5) { this.hurtFlash = 1; this.shake = 1 }
     if (this.selling && you.coins > s.coins) this.sellAcc = (this.sellAcc || 0) + (you.coins - s.coins) // lo que vas cobrando en la tolva
-    Object.assign(s, { bucket: you.bucket, coins: you.coins, hp: you.hp, total: you.total, lv: you.lv, goal: you.goal, suit: you.suit, suits: you.suits, superShip: you.superShip, parts: you.parts ?? s.parts ?? [] })
+    Object.assign(s, { bucket: you.bucket, coins: you.coins, hp: you.hp, total: you.total, lv: you.lv, goal: you.goal, suit: you.suit, suits: you.suits, superShip: you.superShip, parts: you.parts ?? s.parts ?? [], spins: you.spins, spinT: you.spinT, lucky: you.lucky, spinRes: you.spinRes })
     if (you.dead && !this.dead) { this.death = 'dead'; sfx('die') } // te han derrotado: pantalla «Has muerto» → Reaparecer
     this.dead = !!you.dead
     this.passiveGain = (this.passiveGain || 0) + (you.passive || 0) // lo de la Refinería: se ve pero no suena
@@ -844,6 +847,7 @@ export class GuestEngine extends Engine {
         this.startRoomIntro(pr.unlock)
       }
       else if (pr.diary) this.openDiary = true
+      else if (pr.wheel) this.openWheel = true
       else if (pr.machine != null) this.openMachine = pr.machine
       else if (pr.note != null) this.readNote = pr.note
       this.onPoke?.() // la interfaz lo abre ya
@@ -932,6 +936,7 @@ export class GuestEngine extends Engine {
     const mk = machineNear(s.ix, s.iy)
     if (door) this.prompt = s.coins >= door.cost ? { text: `Pulsa E: abrir ${door.name} para todos por ${fmt(door.cost)}`, ok: true, unlock: door.id } : { text: `Te faltan ${fmt(Math.ceil(door.cost - s.coins))} monedas`, ok: false }
     else if (mk >= 0) { const M = MACHINES[mk], l = s.lv?.[M.id] || 0; this.prompt = { text: `Pulsa E: ${M.name} (${l ? 'nivel ' + l : 'apagado'})`, ok: true, machine: mk } }
+    else if (nearWheel(s.ix, s.iy)) this.prompt = wheelPrompt(s)
     else this.prompt = nearDesk(s.ix, s.iy) ? { text: this.diaryNew ? `Pulsa E: leer tu diario (${this.diaryNew} nuevo${this.diaryNew > 1 ? 's' : ''})` : 'Pulsa E: leer tu diario', ok: true, diary: true } : null
     // astronauta con un encargo tuyo (!) o esperando a que cobres (?)
     if (!this.prompt) {

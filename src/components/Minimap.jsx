@@ -2,6 +2,7 @@ import { BIG, DONE_AT, MAP_W, START_ZONE, SUB, ZH, ZONES, ZW, bigZone } from '..
 import { CAVES, activeCave, caveArea } from '../game/cave'
 import { SITES } from '../game/cave'
 import { panel } from './Hud'
+import { L, tr } from '../i18n'
 import { visitorById } from '../game/visitors'
 import { moon } from '../game/moons'
 
@@ -91,7 +92,7 @@ export default function Minimap({ snap }) {
     return [at(x, fx), at(y, fy)]
   }
   const mark = (key, [x, y], node, title) => (
-    <span key={key} className="absolute -translate-x-1/2 -translate-y-1/2 grid place-items-center" style={{ left: x, top: y }} title={title}>
+    <span key={key} className="absolute -translate-x-1/2 -translate-y-1/2 grid place-items-center" style={{ left: x, top: y }} title={tr(title)}>
       {node}
     </span>
   )
@@ -99,7 +100,7 @@ export default function Minimap({ snap }) {
   return (
     <div className={`hud-minimap pointer-events-none absolute bottom-4 right-4 ${panel} px-3 pt-2.5 pb-2.5 text-white select-none`}>
       <div className="flex items-baseline justify-between gap-4 mb-2">
-        <span className="ui-label">Radar de sectores</span>
+        <span className="ui-label">{L('Radar de sectores', 'Sector radar', 'Sektorradar')}</span>
         <span className="text-xs font-bold text-slate-300 tabular-nums">
           {done.size}/{ZONES}
         </span>
@@ -127,7 +128,7 @@ export default function Minimap({ snap }) {
         {snap.lost && (() => {
           const L = snap.lost, cx = Math.floor(L.x / ZW), cy = Math.floor(L.y / ZH)
           const name = visitorById(L.id)?.name ?? 'Astronauta'
-          return mark('lost', pos(cy * MAP_W + cx, L.x / ZW - cx, L.y / ZH - cy), icons.lost(L.follow), L.follow ? `${name} te sigue` : `${name} se ha perdido`)
+          return mark('lost', pos(cy * MAP_W + cx, L.x / ZW - cx, L.y / ZH - cy), icons.lost(L.follow), L.follow ? `${name} te sigue: llévalo a la base` : `Se ha perdido un astronauta (${name}): búscalo en el radar`)
         })()}
         {CAVES.map((c, i) => {
           const found = (snap.caves ?? []).includes(i)
@@ -136,7 +137,7 @@ export default function Minimap({ snap }) {
             if (activeCave(snap) !== i) return null
             const A = caveArea(i), [x, y] = pos(A.zone, A.fx, A.fy), r = A.r * CELL
             return (
-              <span key={'c' + i} title="Cueva escondida: barre por esta zona para encontrar la boca" className="absolute -translate-x-1/2 -translate-y-1/2 grid place-items-center rounded-full border-2 border-dashed border-violet-300 bg-violet-500/25 animate-pulse" style={{ left: x, top: y, width: r * 2, height: r * 2 }}>
+              <span key={'c' + i} title={tr('Cueva escondida: barre por esta zona para encontrar la boca')} className="absolute -translate-x-1/2 -translate-y-1/2 grid place-items-center rounded-full border-2 border-dashed border-violet-300 bg-violet-500/25 animate-pulse" style={{ left: x, top: y, width: r * 2, height: r * 2 }}>
                 <span className="text-[10px] font-bold text-violet-100">?</span>
               </span>
             )
@@ -153,10 +154,10 @@ export default function Minimap({ snap }) {
         {mark('me', pos(snap.sector, (snap.px % ZW) / ZW || 0, (snap.py % ZH) / ZH || 0), icons.me(snap.facing ?? -Math.PI / 2), 'Tú')}
       </div>
       <div className="mt-2 flex items-center gap-3 text-[11px] font-bold text-slate-400">
-        <span className="flex items-center gap-1">{icons.me(-Math.PI / 2)} tú</span>
-        <span className="flex items-center gap-1">{icons.base} base</span>
-        <span className="flex items-center gap-1">{icons.robot} robot</span>
-        <span className="flex items-center gap-1">{icons.cave('found')} cueva</span>
+        <span className="flex items-center gap-1">{icons.me(-Math.PI / 2)} {L('tú', 'you', 'du')}</span>
+        <span className="flex items-center gap-1">{icons.base} {L('base', 'base', 'Basis')}</span>
+        <span className="flex items-center gap-1">{icons.robot} {L('robot', 'robot', 'Roboter')}</span>
+        <span className="flex items-center gap-1">{icons.cave('found')} {L('cueva', 'cave', 'Höhle')}</span>
       </div>
     </div>
   )

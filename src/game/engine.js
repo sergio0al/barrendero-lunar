@@ -5,8 +5,10 @@ import { ROBOTS, drawRobot } from './robots'
 import { moon } from './moons'
 import { renderRock } from './surface'
 import { atBaseDoor, drawBase, pushBase, underBase } from './station'
-import { SUPER, brushOffset, drawVehicle, vehicle, vehicleExtras } from './vehicles'
-import { ENTRY, IH, IW, ROOMS, canWalk, drawInteriorDynamic, isExit, isLocked, lockedDoorNear, machineNear, nearDesk, padAt, renderInterior, roomEntry, setUnlocked } from './interior'
+import { SUPER, brushOffset, drawVehicle, rideIdx, vehicle, vehicleExtras } from './vehicles'
+import { addSpin, spin, tickSpins, wheelPrompt } from './roulette'
+import { L } from '../i18n'
+import { ENTRY, IH, IW, ROOMS, canWalk, drawInteriorDynamic, isExit, isLocked, lockedDoorNear, machineNear, nearDesk, nearWheel, padAt, renderInterior, roomEntry, setUnlocked } from './interior'
 import { ENEMIES, MAX_HP, WEAPONS, drawBlast, drawBullet, drawChest, drawCrystal, drawEnemy, drawOrb, drawWeapon, makeEnemy, moonDmg, moonK, partyDmg, partyHp, weapon } from './aliens'
 import { BOSSES, BOSS_DMG, CONTACT_DMG, PHASE_NAMES, drawBoss, makeBoss, phaseOf, updateBoss } from './bosses'
 import { drawPart } from './parts'
@@ -388,7 +390,7 @@ export class Engine {
     return Math.max(0, this.capacity(p) - p.bucket)
   }
   vehicle(p = this.s) {
-    return vehicle(p.lv.veh || 0)
+    return vehicle(rideIdx(p))
   }
   // Aviso para un jugador: el 1 lo ve como siempre; a un invitado se le manda por la red
   tell(p, text) {
@@ -519,7 +521,7 @@ export class Engine {
     if (ar > 0 && this.auraP && p.moving) { const f = from(this.auraP, me); got += this.sweepLine(f.x, f.y, px, py, BODY_R + ar, pow) }
     this.auraP = me
     // naves de luna: cepillos de más (trasero, alas, drones que giran)
-    const ex = this.extraBrushes(this.s.lv.veh || 0, px, py, p.a)
+    const ex = this.extraBrushes(rideIdx(this.s), px, py, p.a)
     ex.forEach((b, k) => { const q = this.extraP?.[k]; if (q && (p.moving || b.orbit)) { const f = from(q, b); got += this.sweepLine(f.x, f.y, b.x, b.y, b.r, pow) } })
     this.extraP = ex
     this.tip = tip
@@ -1040,6 +1042,10 @@ export class Engine {
       this.prompt = { text: `Pulsa E: ${M.name} (${l ? 'nivel ' + l : 'apagado'})`, ok: true, machine: mk }
       return
     }
+    if (nearWheel(s.ix, s.iy)) {
+      this.prompt = wheelPrompt(s)
+      return
+    }
     if (nearDesk(s.ix, s.iy)) {
       this.prompt = { text: this.diaryNew ? `Pulsa E: leer tu diario (${this.diaryNew} nuevo${this.diaryNew > 1 ? 's' : ''})` : 'Pulsa E: leer tu diario', ok: true, diary: true }
       return
@@ -1049,7 +1055,20 @@ export class Engine {
     if (m) this.prompt = { text: `Pulsa E para hablar con ${m.name}`, ok: true, talk: m.name }
   }
 
+  // ---------- ruleta de la base ----------
+  // Tiradas: una cada 10 min de juego (tú y cada invitado, cada uno las suyas); el premio se cobra al parar
+  tickRoulette(dt) {
+    const s = this.s
+    tickSpins(this, s, dt)
+    for (const m of this.mates) if (m.p) tickSpins(this, m.p, dt)
+    const n = s.spins ?? 0
+    if (this.spinsSeen != null && n > this.spinsSeen && !s.spinWait) this.notices.push(L('¡Tienes una tirada nueva en la ruleta de la base!', 'You have a new spin on the base roulette!', 'Du hast einen neuen Dreh am Glücksrad der Basis!'))
+    this.spinsSeen = n
+  }
+  spinWheel(p = this.s) { return spin(this, p) }
+
   buyRoom(id) {
+
     const s = this.s
     const d = lockedDoorNear(s.ix, s.iy)
     if (!d || d.id !== id || s.coins < d.cost) return
@@ -1408,7 +1427,7 @@ export class Engine {
     dmg *= partyDmg(this.party()) * moonDmg(this.s.moon) // con más jugadores y en lunas avanzadas, todo pega más
     if (who?.p) return this.hurtMate(who, dmg)
     if (this.god || this.down) return // modo dios (menú de administrador) · derribado contra el jefe final
-    if ((this.s.lv.veh || 0) >= SUPER && this.s.scene === 'moon' && !this.final) return // escudo de la supernave (en la superficie; contra el jefe final no sirve)
+    if (rideIdx(this.s) >= SUPER && this.s.scene === 'moon' && !this.final) return // escudo de la supernave (en la superficie; contra el jefe final no sirve)
     this.s.hp -= dmg
     this.regenWait = 4
     this.hurtFlash = 1
@@ -1434,7 +1453,7 @@ export class Engine {
   hurtMate(m, dmg) {
     const p = m.p
     if (m.down) return
-    if ((p.lv.veh || 0) >= SUPER && this.s.scene === 'moon' && !this.final) return // escudo de la supernave
+    if (rideIdx(p) >= SUPER && this.s.scene === 'moon' && !this.final) return // escudo de la supernave
     p.hp -= dmg
     m.regenWait = 4
   }
@@ -1799,7 +1818,7 @@ export class Engine {
       for (const q of players) {
         const dx = wrapD(q.x - c.x, WORLD_W), dy = wrapD(q.y - c.y, WORLD_H), d = Math.hypot(dx, dy)
         if (d < 28) { pl = q; break }
-        const mg = vehicleExtras((q.p ?? s).lv.veh || 0).magnet
+        const mg = vehicleExtras(rideIdx(q.p ?? s)).magnet
         if (mg && d < 28 + mg && d < best) { best = d; c.x = mod(c.x + (dx / d) * Math.min(d, 420 * dt), WORLD_W); c.y = mod(c.y + (dy / d) * Math.min(d, 420 * dt), WORLD_H) }
       }
       if (pl) {
@@ -2273,6 +2292,8 @@ export class Engine {
   // ¡Ganado! Siguiente luna (cobráis todos, también los que estaban derribados)
   winFinal() {
     const s = this.s
+    addSpin(s) // la ruleta de la base: una tirada más por luna limpia (a cada uno)
+    for (const m of this.mates) if (m.p) addSpin(m.p)
     const coins = Math.round(5000 * this.price() * (1 + s.moon))
     s.coins += coins
     for (const m of this.mates) if (m.p) {
@@ -2711,6 +2732,7 @@ export class Engine {
     this.walk(dt)
     for (const m of this.mates) updateMate(this, m, dt)
     tickTeam(this, (g, coins) => this.notices.push(t('team.reached', { g: fmt(g), c: fmt(coins) }))) // contador del equipo (cooperativo)
+    this.tickRoulette(dt)
 
     if (!this.pl.moving || this.trans) this.staminaMul(dt, false) // quieto (o entrando/saliendo): recuperas estamina
     this.updateShards(dt)
@@ -2730,6 +2752,7 @@ export class Engine {
       if (!this.paused && this.prompt?.ok) {
         if (this.prompt.talk) { this.talkTo = this.prompt.talk; sfx('talk') }
         else if (this.prompt.diary) this.openDiary = true
+        else if (this.prompt.wheel) this.openWheel = true
         else if (this.prompt.machine != null) this.openMachine = this.prompt.machine
         else if (this.prompt.unlock) this.buyRoom(this.prompt.unlock)
         else if (this.prompt.site) this.enterSite()
@@ -3351,7 +3374,7 @@ export class Engine {
       return
     }
     if (onVehicle) drawVehicle(g, veh.id, cx, cy, p.a, t, !inCave) // en la cueva no se barre: sin cepillo
-    if (onVehicle && !inCave) this.drawExtras(g, this.s.lv.veh || 0, this.s.px, this.s.py, p.a, t)
+    if (onVehicle && !inCave) this.drawExtras(g, rideIdx(this.s), this.s.px, this.s.py, p.a, t)
     let tx, ty
     if (onVehicle && this.tip && !inCave) [tx, ty] = this.toScreen(this.tip.x, this.tip.y)
     else {
@@ -3383,8 +3406,9 @@ export class Engine {
     const r = stats.radius(L.size) * (this.buffs.giant ? 1.6 : 1)
     const off = m.tipOff ?? (m.input?.tip ? [wrapD(m.input.tip.x - m.x, WORLD_W), wrapD(m.input.tip.y - m.y, WORLD_H)] : null)
     const tip = off ? { x: mx + off[0], y: my + off[1] } : mateTip(this, m, r)
-    const veh = lv ? vehicle(L.veh || 0) : null
-    if (veh) { drawVehicle(g, veh.id, cx, cy, m.a, t, true); if (!this.cave) this.drawExtras(g, L.veh || 0, mx, my, m.a, t) }
+    const vi = m.lv ? m.lv.veh || 0 : rideIdx(m.p ?? this.s)
+    const veh = lv ? vehicle(vi) : null
+    if (veh) { drawVehicle(g, veh.id, cx, cy, m.a, t, true); if (!this.cave) this.drawExtras(g, vi, mx, my, m.a, t) }
     const fill = m.fill ?? (m.p ? m.p.bucket / this.capacity(m.p) : this.s.bucket / this.capacity())
     const [tx, ty] = this.toScreen(tip.x, tip.y)
     drawTool(g, tool(L.size).id, tx, ty, r, Math.atan2(cy - ty, cx - tx) - HANDLE, fill >= 0.999, t)
@@ -3457,7 +3481,7 @@ export class Engine {
     g.save()
     g.translate(ox, oy)
     const others = this.mates.filter((m) => m.loc === 'base').map((m) => ({ x: m.vix ?? m.ix, y: m.viy ?? m.iy }))
-    drawInteriorDynamic(g, this.s, t, this.pad, this.diaryNew, others, MACHINES.map((M) => lvOf(this.s, M.id)))
+    drawInteriorDynamic(g, this.s, t, this.pad, this.diaryNew, others, MACHINES.map((M) => lvOf(this.s, M.id)), this.s.spins ?? 0)
     drawCrew(g, this.crew, t, this.s.ix, this.s.iy, this.questMarks())
     for (const m of this.mates) if (m.loc === 'base') this.drawMateInside(g, m, m.vix ?? m.ix, m.viy ?? m.iy, t) // online: otros jugadores en la base
     g.restore()

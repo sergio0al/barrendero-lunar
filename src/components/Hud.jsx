@@ -5,7 +5,8 @@ import { kindById } from '../game/events'
 import { partyDmg, partyHp, weapon } from '../game/aliens'
 import { PARTS } from '../game/parts'
 import { ACHIEVEMENTS } from '../game/achievements'
-import { vehicle } from '../game/vehicles'
+import { rideIdx, vehicle } from '../game/vehicles'
+
 import { Coin } from './Icons'
 import { QUESTS, questDone, questProgress } from '../game/quests'
 import { teamGoal } from '../game/coop'
@@ -201,7 +202,8 @@ export default function Hud({ snap, touch = false }) {
             {snap.refineRate > 0 && <Row label={t('hud.refinery')}>+{fmt(snap.refineRate)}/s</Row>}
             {party > 1 && <Row label={t('hud.difficulty')}>{t('hud.diffVal', { hp: partyHp(party).toFixed(1), dmg: partyDmg(party).toFixed(1), n: party })}</Row>}
             <Row label={t('hud.weapon')}>{tr(weapon(snap.lv.gun).name)}</Row>
-            <Row label={t('hud.vehicle')}>{tr(vehicle(snap.lv.veh || 0).name)}</Row>
+            <Row label={t('hud.vehicle')}>{tr(vehicle(rideIdx(snap))
+.name)}</Row>
             <Row label={t('hud.parts')}>{snap.superShip ? t('hud.built') : `${snap.parts?.length ?? 0} / ${PARTS.length}`}</Row>
             <Row label={t('hud.ach')}>
               {snap.ach?.length ?? 0} / {ACHIEVEMENTS.length}

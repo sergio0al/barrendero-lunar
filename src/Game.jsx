@@ -4,6 +4,7 @@ import Hud from './components/Hud'
 import { tr } from './i18n'
 import SkillTree from './components/SkillTree'
 import Refinery from './components/Refinery'
+import Roulette from './components/Roulette'
 import RoomIntro from './components/RoomIntro'
 import ToolShop from './components/ToolShop'
 import Minimap from './components/Minimap'
@@ -214,6 +215,8 @@ export default function Game({ slot, onExit }) {
         e.openMachine = null
         if (shopRef.current === null) { setMachine(mk); setShop('refinery') }
       }
+      // has pulsado E delante de la ruleta de la base
+      if (e?.openWheel) { e.openWheel = false; if (shopRef.current === null) setShop('wheel') }
       // has pulsado E junto a un astronauta con bocadillo
       if (e?.talkTo) {
         const name = e.talkTo
@@ -507,6 +510,7 @@ export default function Game({ slot, onExit }) {
         <div className="absolute inset-0 z-20" style={{ zoom: k }}>
           {shop === 'upgrades' && <SkillTree snap={snap} onBuy={buySkill} onClose={close} onReset={reset} />}
           {shop === 'refinery' && <Refinery key={machine} snap={snap} machine={machine} onBuy={buyRefine} onClose={close} />}
+          {shop === 'wheel' && <Roulette snap={snap} onSpin={() => { engineRef.current?.spinWheel(); refresh() }} onClose={close} />}
           {shop === 'roomIntro' && <RoomIntro key={intro} room={intro} onClose={close} />}
           {shop === 'newStuff' && <NewStuff moonLv={snap.newStuff ?? snap.moon} onClose={() => { delete store.current.newStuff; close() }} />}
           {shop === 'robots' && <Garage snap={snap} onPay={payBay} onClose={close} />}

@@ -13,6 +13,9 @@ export const PAD_R = 44
 // Mesa del diario, pegada a la pared izquierda del Dormitorio (debajo de la puerta del Vestuario)
 export const DESK = { x: 672, y: 950, w: 56, h: 62 }
 export const nearDesk = (x, y) => Math.hypot(x - DESK.x, y - DESK.y) < 78
+// Ruleta de la suerte, en la sala de la Tolva (arriba a la izquierda)
+export const WHEEL = { x: 1222, y: 752, w: 64, h: 60 }
+export const nearWheel = (x, y) => Math.hypot(x - WHEEL.x, y - WHEEL.y) < 80
 const BODY = 14 // radio del barrendero para chocar con las paredes
 
 // rectángulo con esquinas cortadas → polígono
@@ -200,6 +203,7 @@ export function canWalk(x, y) {
     if (along < BODY + 6 && across < DOOR_W / 2 + BODY) return false
   }
   if (Math.abs(x - DESK.x) < DESK.w / 2 + BODY && Math.abs(y - DESK.y) < DESK.h / 2 + BODY) return false
+  if (Math.abs(x - WHEEL.x) < WHEEL.w / 2 + BODY && Math.abs(y - WHEEL.y) < WHEEL.h / 2 + BODY) return false
   for (const m of REF_MACHINES) if (Math.abs(x - m.x) < m.w / 2 + BODY && Math.abs(y - m.y) < m.h / 2 + BODY) return false
   return HALLS.some((h) => inRect(h, x, y)) || SHAPES.some((p) => inPoly(p, x, y) && edgeDist(p, x, y) >= BODY)
 }
@@ -373,6 +377,7 @@ function signSpot(r, w) {
     const clear = (bx, by, bw, bh) => Math.abs(cx - bx) > (w + bw) / 2 + 6 || Math.abs(cy - by) > (H + bh) / 2 + 6
     if (!r.noPad && !clear(r.px, r.py, PAD_R * 2, PAD_R * 2)) return false
     if (!clear(DESK.x, DESK.y, DESK.w, DESK.h)) return false
+    if (!clear(WHEEL.x, WHEEL.y - 20, WHEEL.w, WHEEL.h + 40)) return false
     for (const m of REF_MACHINES) if (!clear(m.x, m.y - 10, m.w, m.h + 40)) return false
     return true
   }
@@ -426,7 +431,7 @@ export function renderInterior() {
 // Placas que brillan (la del sala que pisas se enciende)
 // others: los demás jugadores que están en la base (online): también abren puertas y encienden placas
 // refine = niveles de las 3 máquinas de la Refinería ([triturador, horno, compresor])
-export function drawInteriorDynamic(g, s, t, pad, diaryNew = 0, others = [], refine = [0, 0, 0]) {
+export function drawInteriorDynamic(g, s, t, pad, diaryNew = 0, others = [], refine = [0, 0, 0], spins = 0) {
   const on = new Set([pad, ...others.map((o) => padAt(o.x, o.y))])
   for (const r of ROOMS) if (!isLocked(r.id) && !r.noPad) {
     if (r.id === 'tolva') drawHopper(g, r, t, on.has(r.id), on.has(r.id) && s.bucket > 0)
@@ -436,6 +441,7 @@ export function drawInteriorDynamic(g, s, t, pad, diaryNew = 0, others = [], ref
   for (const r of ROOMS) if (isLocked(r.id)) lockedRoom(g, r)
   else sign(g, r) // las salas sin comprar no llevan cartel: solo se ven apagadas
   drawDesk(g, t, diaryNew > 0)
+  drawWheel(g, t, spins)
   // puertas automáticas: se abren deprisa al acercarte y se cierran despacio al irte
   const dt = doorT === null ? 0 : Math.min(0.1, Math.max(0, t - doorT))
   doorT = t
@@ -459,7 +465,50 @@ function lockedRoom(g, r) {
   g.restore()
 }
 
+// Máquina de la ruleta: un mueble con una rueda de colores que gira despacio; si tienes tiradas, brilla
+function drawWheel(g, t, spins) {
+  const { x, y, w, h } = WHEEL
+  g.save()
+  g.translate(x, y)
+  if (spins > 0) {
+    const p = 0.5 + 0.5 * Math.sin(t * 4)
+    const glow = g.createRadialGradient(0, 0, 10, 0, 0, 80)
+    glow.addColorStop(0, `rgba(244,114,182,${0.2 + p * 0.25})`); glow.addColorStop(1, 'rgba(244,114,182,0)')
+    g.fillStyle = glow; g.beginPath(); g.arc(0, 0, 80, 0, Math.PI * 2); g.fill()
+  }
+  // mueble
+  g.fillStyle = 'rgba(15,23,42,0.3)'; g.fillRect(-w / 2 + 4, -h / 2 + 6, w, h)
+  g.fillStyle = '#7c2d12'; g.beginPath(); g.roundRect(-w / 2, -h / 2, w, h, 6); g.fill()
+  g.strokeStyle = '#fbbf24'; g.lineWidth = 2; g.stroke()
+  // luces del borde
+  for (let k = 0; k < 10; k++) {
+    const a = (k / 10) * Math.PI * 2
+    g.fillStyle = (Math.floor(t * 6) + k) % 2 ? '#fde047' : '#78350f'
+    g.beginPath(); g.arc(Math.cos(a) * 25, Math.sin(a) * 25, 2.2, 0, Math.PI * 2); g.fill()
+  }
+  // rueda
+  g.save(); g.rotate(t * (spins > 0 ? 1.4 : 0.3))
+  const C = ['#0ea5e9', '#22c55e', '#a855f7', '#f59e0b', '#ef4444', '#334155', '#f0abfc', '#16a34a']
+  for (let k = 0; k < 8; k++) {
+    g.fillStyle = C[k]; g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, 20, (k * Math.PI) / 4, ((k + 1) * Math.PI) / 4); g.closePath(); g.fill()
+  }
+  g.restore()
+  g.fillStyle = '#fde68a'; g.beginPath(); g.arc(0, 0, 4, 0, Math.PI * 2); g.fill()
+  // flecha
+  g.fillStyle = '#f8fafc'; g.beginPath(); g.moveTo(0, -17); g.lineTo(-5, -27); g.lineTo(5, -27); g.closePath(); g.fill()
+  // tiradas que tienes
+  if (spins > 0) {
+    const bob = Math.sin(t * 4) * 3
+    g.fillStyle = '#ec4899'; g.strokeStyle = '#500724'; g.lineWidth = 2
+    g.beginPath(); g.arc(0, -h / 2 - 18 + bob, 11, 0, Math.PI * 2); g.fill(); g.stroke()
+    g.fillStyle = '#fff'; g.font = '700 13px "Chakra Petch", system-ui'; g.textAlign = 'center'
+    g.fillText(String(spins), 0, -h / 2 - 13.5 + bob)
+  }
+  g.restore()
+}
+
 // Mesa del diario: un cuaderno abierto, un flexo y, si hay algo nuevo que leer, una luz que parpadea
+
 function drawDesk(g, t, fresh) {
   const { x, y, w, h } = DESK
   g.save()

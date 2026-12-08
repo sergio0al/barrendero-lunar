@@ -112,7 +112,8 @@ function coinTone(v) {
 }
 
 // ---------------------------------------------------------------- efectos
-const GAP = { bite: 0.12, charge: 0.4, spit: 0.15, bossShot: 0.07, ring: 0.3, warn: 0.25, laser: 0.5, growl: 2.5, pop: 0.08, talk: 0.5, accept: 0.3, questDone: 1, notify: 1, drip: 0, shoot: 0.05, hit: 0.035, crit: 0.06, kill: 0.04, hurt: 0.25, coin: 0.055, sell: 0.055, sweep: 0.16, die: 1.5, mine: 0.12, pick: 0.08, buy: 0.15, zone: 0.6, boom: 0.08, whoosh: 0.3, roar: 1, full: 1.2, quest: 0.4, click: 0.04, step: 0 }
+const GAP = { tick: 0.018, wheelWin: 0.5, jackpot: 1, wheelLose: 0.5, bite: 0.12,
+ charge: 0.4, spit: 0.15, bossShot: 0.07, ring: 0.3, warn: 0.25, laser: 0.5, growl: 2.5, pop: 0.08, talk: 0.5, accept: 0.3, questDone: 1, notify: 1, drip: 0, shoot: 0.05, hit: 0.035, crit: 0.06, kill: 0.04, hurt: 0.25, coin: 0.055, sell: 0.055, sweep: 0.16, die: 1.5, mine: 0.12, pick: 0.08, buy: 0.15, zone: 0.6, boom: 0.08, whoosh: 0.3, roar: 1, full: 1.2, quest: 0.4, click: 0.04, step: 0 }
 const SFX = {
   // disparo: más grave y gordo cuanto mejor es el arma (k = nivel del arma)
   shoot(k = 1) {
@@ -137,6 +138,26 @@ const SFX = {
   },
   // moneda: «cling» brillante; si caen seguidas, cada una sube un poco de tono (racha)
   coin() { coinTone(0.9) },
+  // ruleta: el «clac» de la lengüeta al pasar cada casilla (más agudo cuanto más deprisa gira)
+  tick(speed = 1) {
+    noise(0.025, { v: 0.09, f: 2600 + speed * 1400, type: 'bandpass', q: 3 })
+    tone(1800 + speed * 600, 0.03, { type: 'square', v: 0.025 })
+  },
+  // ruleta: has ganado algo (arpegio que sube y monedas)
+  wheelWin() {
+    ;[523, 659, 784, 1047].forEach((f, i) => tone(f, 0.25, { type: 'triangle', v: 0.09, at: i * 0.08 }))
+    for (let i = 0; i < 4; i++) setTimeout(() => ctx && coinTone(0.8), 320 + i * 90)
+  },
+  // ruleta: ¡premio gordo o la nave! fanfarria larga con acordes y lluvia de monedas
+  jackpot() {
+    const seq = [523, 659, 784, 1047, 784, 1047, 1319, 1568]
+    seq.forEach((f, i) => { tone(f, 0.3, { type: 'square', v: 0.045, at: i * 0.1 }); tone(f / 2, 0.3, { type: 'triangle', v: 0.07, at: i * 0.1 }) })
+    ;[1047, 1319, 1568, 2093].forEach((f) => tone(f, 1.6, { type: 'sine', v: 0.05, at: 0.85, attack: 0.04 }))
+    noise(1.2, { v: 0.05, f: 6000, type: 'highpass', at: 0.85, attack: 0.05 })
+    for (let i = 0; i < 12; i++) setTimeout(() => ctx && coinTone(0.9), 850 + i * 85)
+  },
+  // ruleta: no ha tocado nada (dos notas que bajan, suave)
+  wheelLose() { tone(392, 0.2, { type: 'triangle', v: 0.08 }); tone(294, 0.35, { type: 'triangle', v: 0.08, at: 0.18, slide: 260 }) },
   // tolva: cada venta es una moneda (suena todo el rato mientras vendes) con un brillo extra
   sell() { coinTone(1); if (Math.random() < 0.35) tone(4186 * (1 + Math.random() * 0.05), 0.08, { type: 'sine', v: 0.02, at: 0.03 }) },
   // barrer: un roce de cepillo muy suave y apagado (sin notas), que casi solo se nota

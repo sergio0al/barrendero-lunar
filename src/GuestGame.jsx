@@ -6,6 +6,7 @@ import Minimap from './components/Minimap'
 import TouchControls from './components/TouchControls'
 import SkillTree from './components/SkillTree'
 import Refinery from './components/Refinery'
+import Roulette from './components/Roulette'
 import RoomIntro from './components/RoomIntro'
 import { refineRate } from './game/structures'
 import ToolShop from './components/ToolShop'
@@ -145,6 +146,7 @@ export default function GuestGame({ code, slot, onExit }) {
       if (e.roomIntro && !paused && panelRef.current === null) { setIntro(e.roomIntro); setPanel('roomIntro') }
       // diario (mesa del Dormitorio) y terminales de la estación
       if (e.openDiary) { e.openDiary = false; if (!paused && panelRef.current === null) setPanel('diary') }
+      if (e.openWheel) { e.openWheel = false; if (!paused && panelRef.current === null) setPanel('wheel') }
       if (e.openMachine != null) { const mk = e.openMachine; e.openMachine = null; if (!paused && panelRef.current === null) { setMachine(mk); setPanel('refinery') } }
       if (e.talkTo) { const name = e.talkTo; e.talkTo = null; if (!paused && panelRef.current === null) { setTalk(name); setPanel('quest') } }
       if (e.readNote != null) { const id = e.readNote; e.readNote = null; if (!paused && panelRef.current === null) { setNote(id); setPanel('note') } }
@@ -257,7 +259,9 @@ export default function GuestGame({ code, slot, onExit }) {
       {panelId && snap && (
         <div className="absolute inset-0 z-20" style={{ zoom: k }}>
           {panelId === 'upgrades' && <SkillTree snap={snap} guest onBuy={(id) => send({ t: 'buy', kind: 'skill', id })} onClose={close} />}
-          {panelId === 'refinery' && <Refinery key={machine} snap={snap} machine={machine} onBuy={(k) => send({ t: 'buy', kind: 'refine', id: k })} onClose={close} />}
+          {panelId === 'wheel' && <Roulette snap={snap} onSpin={() => send({ t: 'spin' })} onClose={close} />}
+          {panelId === 'refinery' && <Refinery
+ key={machine} snap={snap} machine={machine} onBuy={(k) => send({ t: 'buy', kind: 'refine', id: k })} onClose={close} />}
           {panelId === 'roomIntro' && <RoomIntro key={intro} room={intro} onClose={close} />}
           {panelId === 'tools' && <ToolShop snap={snap} onBuy={(id) => send({ t: 'buy', kind: 'upgrade', id })} onClose={close} />}
           {panelId === 'weapons' && <Armory snap={snap} onBuy={() => send({ t: 'buy', kind: 'weapon' })} onClose={close} />}

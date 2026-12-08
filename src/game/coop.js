@@ -8,6 +8,7 @@ import { pushOut } from './boulders'
 import { fx, gunOf } from './skills'
 import { BODY_R } from './player'
 import { hasSkill } from './visitors'
+import { rideIdx } from './vehicles'
 
 export const MATE_EDGE = 40 // margen con el borde de la pantalla (compañero local)
 
@@ -167,7 +168,7 @@ function sweepMate(eng, m) {
   m.brush = brush
   // naves de luna del invitado: cepillos de más y drones
   if (m.remote && m.p) {
-    const ex = eng.extraBrushes(p.lv.veh || 0, m.x, m.y, m.a ?? 0)
+    const ex = eng.extraBrushes(rideIdx(p), m.x, m.y, m.a ?? 0)
     ex.forEach((b, k) => { const q = m.extraP?.[k]; if (q && !far(q, b) && (m.moving || b.orbit)) { const got = line(q, b, b.r); if (got > 0) p.total += got } })
     m.extraP = ex
   }
