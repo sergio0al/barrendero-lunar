@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { CREW, drawMember } from '../game/crew'
 import { ROOMS } from '../game/interior'
 import { ROOM_INTRO } from '../game/roomIntro'
-import { tr } from '../i18n'
+import { L, tr } from '../i18n'
+import { sfx } from '../game/audio'
 import { renderFit } from './fitDraw'
 import { btn, Key, panel } from './Hud'
 
@@ -24,6 +25,7 @@ export default function RoomIntro({ room, onClose }) {
   const next = () => (last ? onClose() : setI(i + 1))
   const nextRef = useRef(next)
   useEffect(() => { nextRef.current = next })
+  useEffect(() => { sfx('talk') }, [i]) // «bla-bla» cada vez que sale una burbuja nueva
   useEffect(() => {
     const k = (e) => { if (e.key.toLowerCase() === 'e' || e.key === ' ') { e.preventDefault(); nextRef.current() } }
     window.addEventListener('keydown', k)
@@ -51,7 +53,8 @@ export default function RoomIntro({ room, onClose }) {
             <div className="mt-3 flex items-center justify-between gap-2">
               <span className="flex items-center gap-1.5 text-xs text-slate-400">
                 {info.lines.map((_, k) => <span key={k} className={`size-1.5 rounded-full ${k <= i ? 'bg-white' : 'bg-white/25'}`} />)}
-                <span className="ml-2 flex items-center gap-1"><Key k="E" /> / clic para seguir</span>
+                <span className="ml-2 flex items-center gap-1"><Key k="E" /> {L('/ clic para seguir', '/ click to continue', '/ Klick zum Weiter')}</span>
+
               </span>
               <button onClick={next} className={`${btn} px-5 py-2 ${last ? 'bg-emerald-500 hover:bg-emerald-400' : 'bg-sky-600 hover:bg-sky-500'} text-white`}>
                 {tr(last ? '¡Entendido!' : 'Siguiente')}

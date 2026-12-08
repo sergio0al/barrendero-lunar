@@ -1078,8 +1078,7 @@ export class Engine {
   // Entras solo por la puerta, su astronauta viene hacia ti y te cuenta qué se compra ahí
   // (el diálogo lo enseña la interfaz cuando this.roomIntro tiene la sala; al cerrarlo, endRoomIntro)
   startRoomIntro(id) {
-    sfx('talk')
-    const s = this.s
+    const s = this.s // (el «bla-bla» suena en cada burbuja del diálogo: RoomIntro.jsx)
     const e = roomEntry(id, s.ix, s.iy)
     if (!e) { this.roomIntro = id; return }
     // desde donde estás, hacia dentro: primero te pones en línea con la puerta (de lado, sin retroceder)
@@ -2539,14 +2538,17 @@ export class Engine {
   assignZones() {
     const s = this.s
     const here = zoneAt(s.px, s.py)
-    const free = Array.from({ length: ZONES }, (_, i) => i)
+    if (this.final) { for (const b of s.bays) b.zone = null; return } // en plena pelea con el jefe final tampoco salen
+    const free = Array.from
+({ length: ZONES }, (_, i) => i)
       .filter((i) => !this.isDone(i))
       .sort((a, b) => zoneDist(a, here) - zoneDist(b, here))
     s.bays.forEach((b, i) => {
       if (b.model < 0) return
       if (b.zone != null && !this.isDone(b.zone)) return
       const taken = new Set(s.bays.filter((o, j) => j !== i && o.model >= 0).map((o) => o.zone))
-      b.zone = free.find((z) => !taken.has(z)) ?? free[0] ?? here
+      // luna entera limpia: no les queda nada que barrer y se quedan guardados (antes te seguían por todas partes)
+      b.zone = free.find((z) => !taken.has(z)) ?? free[0] ?? null
     })
   }
 
