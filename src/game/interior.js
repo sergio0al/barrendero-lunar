@@ -14,8 +14,8 @@ export const PAD_R = 44
 export const DESK = { x: 672, y: 950, w: 56, h: 62 }
 export const nearDesk = (x, y) => Math.hypot(x - DESK.x, y - DESK.y) < 78
 // Ruleta de la suerte, en la sala de la Tolva (arriba a la izquierda)
-// (mesa larga pegada a la pared de arriba a la izquierda: a = dirección de la pared; len a lo largo, dep hacia dentro)
-export const WHEEL = { x: 1196, y: 731, len: 132, dep: 46, a: -Math.PI / 3 }
+// (rueda de pie contra la pared de arriba a la izquierda: a = dirección de la pared; len = diámetro, dep = grosor)
+export const WHEEL = { x: 1187, y: 725, len: 118, dep: 16, a: -Math.PI / 3 }
 const wheelLocal = (x, y) => { const dx = x - WHEEL.x, dy = y - WHEEL.y, c = Math.cos(WHEEL.a), n = Math.sin(WHEEL.a); return [dx * c + dy * n, -dx * n + dy * c] }
 export const nearWheel = (x, y) => { const [u, v] = wheelLocal(x, y); return Math.abs(u) < WHEEL.len / 2 + 10 && v > 0 && v < WHEEL.dep / 2 + 64 }
 const BODY = 14 // radio del barrendero para chocar con las paredes
@@ -205,7 +205,7 @@ export function canWalk(x, y) {
     if (along < BODY + 6 && across < DOOR_W / 2 + BODY) return false
   }
   if (Math.abs(x - DESK.x) < DESK.w / 2 + BODY && Math.abs(y - DESK.y) < DESK.h / 2 + BODY) return false
-  { const [u, v] = wheelLocal(x, y); if (Math.abs(u) < WHEEL.len / 2 + BODY && v > -WHEEL.dep / 2 - BODY && v < WHEEL.dep / 2 + 8 + BODY) return false }
+  { const [u, v] = wheelLocal(x, y); if (Math.abs(u) < WHEEL.len / 2 + BODY && v > -WHEEL.dep / 2 - BODY && v < WHEEL.dep / 2 + 10 + BODY) return false }
   for (const m of REF_MACHINES) if (Math.abs(x - m.x) < m.w / 2 + BODY && Math.abs(y - m.y) < m.h / 2 + BODY) return false
   return HALLS.some((h) => inRect(h, x, y)) || SHAPES.some((p) => inPoly(p, x, y) && edgeDist(p, x, y) >= BODY)
 }
@@ -467,77 +467,59 @@ function lockedRoom(g, r) {
   g.restore()
 }
 
-// Mesa de la ruleta, vista desde arriba y pegada a la pared: la rueda tumbada en medio (gira despacio),
-// a un lado la bandeja de monedas y al otro la palanca. Si tienes tiradas, brilla y enseña cuántas
+// Ruleta de pie contra la pared (como las de los casinos): desde arriba solo se ve su canto.
+// El canto es la mitad de arriba de la rueda vista en escorzo: cada casilla en el ángulo θ (desde arriba)
+// sale en u = R·sen θ, así que al girar las casillas se estrechan hacia los extremos. Brillo suave si tienes tiradas
 function drawWheel(g, t, spins) {
   const { x, y, len, dep, a } = WHEEL
-  const L2 = len / 2, D2 = dep / 2, on = spins > 0
+  const R = len / 2, D2 = dep / 2, on = spins > 0
   g.save()
   g.translate(x, y)
   g.rotate(a) // +x a lo largo de la pared, +y hacia dentro de la sala
   if (on) {
-    const p = 0.5 + 0.5 * Math.sin(t * 4)
-    const glow = g.createRadialGradient(0, 6, 10, 0, 6, 110)
-    glow.addColorStop(0, `rgba(244,114,182,${0.22 + p * 0.25})`); glow.addColorStop(1, 'rgba(244,114,182,0)')
-    g.fillStyle = glow; g.beginPath(); g.ellipse(0, 6, 110, 70, 0, 0, Math.PI * 2); g.fill()
+    const p = 0.5 + 0.5 * Math.sin(t * 3)
+    const glow = g.createRadialGradient(0, 10, 6, 0, 10, 80)
+    glow.addColorStop(0, `rgba(244,114,182,${0.1 + p * 0.12})`); glow.addColorStop(1, 'rgba(244,114,182,0)')
+    g.fillStyle = glow; g.beginPath(); g.ellipse(0, 10, 85, 40, 0, 0, Math.PI * 2); g.fill()
   }
-  // sombra y mueble
-  g.fillStyle = 'rgba(15,23,42,0.3)'; g.beginPath(); g.roundRect(-L2 + 3, -D2 + 6, len, dep, 8); g.fill()
-  const wood = g.createLinearGradient(0, -D2, 0, D2)
-  wood.addColorStop(0, '#5b1a0c'); wood.addColorStop(0.5, '#9a3412'); wood.addColorStop(1, '#5b1a0c')
-  g.fillStyle = wood; g.beginPath(); g.roundRect(-L2, -D2, len, dep, 8); g.fill()
-  g.strokeStyle = '#fbbf24'; g.lineWidth = 2.5; g.stroke()
-  // tapete verde
-  g.fillStyle = '#065f46'; g.beginPath(); g.roundRect(-L2 + 6, -D2 + 6, len - 12, dep - 12, 5); g.fill()
-  g.strokeStyle = 'rgba(253,224,71,0.45)'; g.lineWidth = 1; g.stroke()
-  // bombillas del borde (se encienden en carrusel)
-  for (let k = 0; k < 14; k++) {
-    const u = -L2 + 8 + (k * (len - 16)) / 13
-    for (const v of [-D2 + 2.5, D2 - 2.5]) {
-      g.fillStyle = (Math.floor(t * (on ? 8 : 2)) + k + (v > 0 ? 1 : 0)) % 3 === 0 ? '#fde047' : '#78350f'
-      g.beginPath(); g.arc(u, v, 1.8, 0, Math.PI * 2); g.fill()
-    }
-  }
-  // bandeja de monedas (izquierda)
-  g.fillStyle = '#1c1917'; g.beginPath(); g.roundRect(-L2 + 12, -10, 26, 20, 4); g.fill()
-  for (const [cx, cy] of [[-L2 + 19, -3], [-L2 + 27, 2], [-L2 + 31, -5], [-L2 + 21, 5]]) {
-    g.fillStyle = '#fbbf24'; g.beginPath(); g.arc(cx, cy, 3.6, 0, Math.PI * 2); g.fill()
-    g.strokeStyle = '#a16207'; g.lineWidth = 1; g.stroke()
-  }
-  // palanca (derecha): bola roja que se mueve un poco si tienes tiradas
-  const pull = on ? Math.sin(t * 3) * 3 : 0
-  g.fillStyle = '#334155'; g.beginPath(); g.roundRect(L2 - 34, -4, 22, 8, 3); g.fill()
-  g.strokeStyle = '#cbd5e1'; g.lineWidth = 3; g.beginPath(); g.moveTo(L2 - 23, 0); g.lineTo(L2 - 23 + pull, 13); g.stroke()
-  g.fillStyle = '#ef4444'; g.beginPath(); g.arc(L2 - 23 + pull, 14, 4.5, 0, Math.PI * 2); g.fill()
-  g.fillStyle = 'rgba(255,255,255,0.6)'; g.beginPath(); g.arc(L2 - 24.5 + pull, 12.5, 1.5, 0, Math.PI * 2); g.fill()
-  // la rueda, tumbada
-  const R = 27, cy = 3
-  g.fillStyle = 'rgba(0,0,0,0.35)'; g.beginPath(); g.arc(2, cy + 3, R + 3, 0, Math.PI * 2); g.fill()
-  g.fillStyle = '#78350f'; g.beginPath(); g.arc(0, cy, R + 3, 0, Math.PI * 2); g.fill()
-  g.strokeStyle = '#fbbf24'; g.lineWidth = 1.5; g.stroke()
-  g.save(); g.translate(0, cy); g.rotate(t * (on ? 1.6 : 0.35))
+  // pie (asoma un poco por delante) y sombra
+  g.fillStyle = 'rgba(15,23,42,0.22)'; g.beginPath(); g.roundRect(-R + 6, -D2 + 5, len - 8, dep, D2); g.fill()
+  g.fillStyle = '#334155'; g.beginPath(); g.roundRect(-16, -D2, 32, dep + 10, 4); g.fill()
+  g.fillStyle = '#475569'; g.fillRect(-12, D2 + 3, 24, 3)
+  // canto de la rueda: metal, más oscuro en los extremos (es redonda)
+  const rim = g.createLinearGradient(-R, 0, R, 0)
+  rim.addColorStop(0, '#0f172a'); rim.addColorStop(0.5, '#64748b'); rim.addColorStop(1, '#0f172a')
+  g.fillStyle = rim; g.beginPath(); g.roundRect(-R, -D2, len, dep, D2); g.fill()
+  // franja de colores de las casillas, en escorzo
   const C = ['#f0abfc', '#0ea5e9', '#334155', '#22c55e', '#f59e0b', '#0284c7', '#a855f7', '#1e293b', '#16a34a', '#d97706', '#ef4444']
-  for (let k = 0; k < C.length; k++) {
-    const a0 = (k / C.length) * Math.PI * 2, a1 = ((k + 1) / C.length) * Math.PI * 2
-    g.fillStyle = C[k]; g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, R, a0, a1); g.closePath(); g.fill()
-    g.strokeStyle = 'rgba(26,6,20,0.7)'; g.lineWidth = 1; g.stroke()
+  const rot = t * (on ? 1.2 : 0.25), n = C.length, H = Math.PI / 2
+  g.save(); g.beginPath(); g.roundRect(-R + 2, -D2 + 3, len - 4, dep - 6, D2 - 3); g.clip()
+  for (let k = 0; k < n; k++) {
+    let a0 = ((k / n) * Math.PI * 2 + rot) % (Math.PI * 2), a1 = a0 + (Math.PI * 2) / n
+    if (a0 > Math.PI) { a0 -= Math.PI * 2; a1 -= Math.PI * 2 }
+    const s0 = Math.max(-H, a0), s1 = Math.min(H, a1)
+    if (s1 <= s0) continue
+    const u0 = R * Math.sin(s0), u1 = R * Math.sin(s1)
+    const shade = Math.cos((s0 + s1) / 2) // más apagado hacia los extremos
+    g.globalAlpha = 0.35 + 0.55 * shade
+    g.fillStyle = C[k]; g.fillRect(u0, -D2 + 3, u1 - u0, dep - 6)
+    g.globalAlpha = 1
+    if (a0 > -H && a0 < H) { g.fillStyle = '#fde68a'; g.fillRect(R * Math.sin(a0) - 0.75, -D2 + 2, 1.5, dep - 4) } // clavija
   }
   g.restore()
-  const hub = g.createRadialGradient(-1, cy - 1, 1, 0, cy, 6)
-  hub.addColorStop(0, '#fef3c7'); hub.addColorStop(1, '#b45309')
-  g.fillStyle = hub; g.beginPath(); g.arc(0, cy, 6, 0, Math.PI * 2); g.fill()
-  // flecha (del lado de la pared, apuntando a la rueda)
-  g.fillStyle = '#f8fafc'; g.strokeStyle = '#7f1d1d'; g.lineWidth = 1.5
-  g.beginPath(); g.moveTo(0, cy - R + 7); g.lineTo(-5, -D2 + 1); g.lineTo(5, -D2 + 1); g.closePath(); g.fill(); g.stroke()
+  g.strokeStyle = 'rgba(251,191,36,0.75)'; g.lineWidth = 1.2; g.beginPath(); g.roundRect(-R, -D2, len, dep, D2); g.stroke()
+  // flecha arriba de la rueda (en el centro, del lado de la pared)
+  g.fillStyle = '#f8fafc'; g.strokeStyle = '#7f1d1d'; g.lineWidth = 1
+  g.beginPath(); g.moveTo(0, D2 - 3); g.lineTo(-4, -D2 - 3); g.lineTo(4, -D2 - 3); g.closePath(); g.fill(); g.stroke()
   g.restore()
-  // tiradas que tienes (globo derecho, hacia la sala)
+  // tiradas que tienes (globo pequeño, hacia la sala)
   if (on) {
-    const bob = Math.sin(t * 4) * 3
-    const u = L2 - 10, v = D2 + 14, bx = x + u * Math.cos(a) - v * Math.sin(a), by = y + u * Math.sin(a) + v * Math.cos(a)
-    g.fillStyle = '#ec4899'; g.strokeStyle = '#500724'; g.lineWidth = 2
-    g.beginPath(); g.arc(bx, by + bob, 11, 0, Math.PI * 2); g.fill(); g.stroke()
-    g.fillStyle = '#fff'; g.font = '700 13px "Chakra Petch", system-ui'; g.textAlign = 'center'
-    g.fillText(String(spins), bx, by + 4.5 + bob)
+    const bob = Math.sin(t * 4) * 2
+    const u = R - 8, v = D2 + 14, bx = x + u * Math.cos(a) - v * Math.sin(a), by = y + u * Math.sin(a) + v * Math.cos(a)
+    g.fillStyle = '#ec4899'; g.strokeStyle = '#500724'; g.lineWidth = 1.5
+    g.beginPath(); g.arc(bx, by + bob, 9, 0, Math.PI * 2); g.fill(); g.stroke()
+    g.fillStyle = '#fff'; g.font = '700 11px "Chakra Petch", system-ui'; g.textAlign = 'center'
+    g.fillText(String(spins), bx, by + 4 + bob)
   }
 }
 
