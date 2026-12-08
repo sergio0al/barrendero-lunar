@@ -2277,6 +2277,8 @@ export class Engine {
     s.finalLock = false
     s.lavaRock = null
     s.hp = this.maxHp(s)
+    s.moonTimes = { ...(s.moonTimes ?? {}), [s.moon]: s.moonTime ?? 0 } // lo que has tardado en limpiar esta luna
+    s.moonTime = 0
     s.moon++
     s.done = []
     this.newMoon()
@@ -2684,6 +2686,7 @@ export class Engine {
   update(dt) {
     const s = this.s
     this.tickMoonTrans(dt)
+    if (!this.moonTrans) s.moonTime = (s.moonTime ?? 0) + dt // cronómetro: lo que llevas en esta luna (sin contar el viaje)
     // cámara lenta (cambios de fase del jefe final)
     if (this.slow > 0) { this.slow -= dt; dt *= 0.3 }
     // el jefe final solo existe en la superficie (p. ej. si el admin te lleva a otro sitio)

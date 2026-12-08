@@ -9,7 +9,34 @@ import { vehicle } from '../game/vehicles'
 import { Coin } from './Icons'
 import { QUESTS, questDone, questProgress } from '../game/quests'
 import { teamGoal } from '../game/coop'
-import { t } from '../i18n'
+import { L, t, tr } from '../i18n'
+
+// Tiempo como «12:05» o «1:02:33»
+const clock = (sec) => {
+  const t = Math.floor(sec || 0), h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60
+  const p = (n) => String(n).padStart(2, '0')
+  return h ? `${h}:${p(m)}:${p(s)}` : `${p(m)}:${p(s)}`
+}
+
+// Cronómetro de la luna: cuánto llevas limpiando esta luna, y lo que tardaste en la anterior
+function MoonTimer({ time, times, moonIdx }) {
+  const prev = times?.[moonIdx - 1]
+  return (
+    <div className={`${panel} moon-glow px-4 pt-2.5 pb-3`}>
+      <div className="flex items-center justify-between">
+        <span className="ui-label">{L('Tiempo en esta luna', 'Time on this moon', 'Zeit auf diesem Mond')}</span>
+        <span className="text-slate-300 text-base leading-none">☾</span>
+      </div>
+      <div className="moon-font mt-1 text-[34px] leading-none text-center">{clock(time)}</div>
+      {prev != null && (
+        <div className="mt-1.5 flex items-center justify-between text-[11px] font-semibold text-slate-400">
+          <span>{L('Luna anterior', 'Previous moon', 'Voriger Mond')}</span>
+          <span className="moon-font text-[12px]">{clock(prev)}</span>
+        </div>
+      )}
+    </div>
+  )
+}
 
 // Contador del equipo (cooperativo): kg barridos entre todos y la próxima meta, igual para todos
 function TeamCounter({ kg, goalIdx, party }) {
@@ -126,7 +153,7 @@ export default function Hud({ snap, touch = false }) {
   const st = snap.stamina ?? MAX_STAMINA
   const party = snap.party ?? 1
   const station = snap.scene === 'cave' && snap.cave === 'station'
-  const where = station ? 'ESTACIÓN' : snap.scene === 'cave' ? 'CUEVA' : snap.scene === 'base' ? 'BASE' : `SECTOR ${String(snap.sector).padStart(3, '0')}`
+  const where = station ? L('ESTACIÓN', 'STATION', 'STATION') : snap.scene === 'cave' ? L('CUEVA', 'CAVE', 'HÖHLE') : snap.scene === 'base' ? 'BASE' : `SEKTOR ${String(snap.sector).padStart(3, '0')}`.replace('SEKTOR', L('SECTOR', 'SECTOR', 'SEKTOR'))
 
   // jefe final: solo queda tu vida (abajo, en el centro); la barra del jefe la pinta el motor arriba
   if (snap.final) {
@@ -140,7 +167,7 @@ export default function Hud({ snap, touch = false }) {
           <div className="mt-1.5">
             <Segments value={hp} max={MAX_HP} n={16} color={hp < 30 ? '#ef4444' : '#f97316'} low={hp < 30} />
           </div>
-          <div className="mt-1.5 text-[11px] font-semibold text-slate-400">Sin curación · a pie · {weapon(snap.lv.gun).name}</div>
+          <div className="mt-1.5 text-[11px] font-semibold text-slate-400">{L('Sin curación · a pie', 'No healing · on foot', 'Keine Heilung · zu Fuß')} · {tr(weapon(snap.lv.gun).name)}</div>
         </div>
       </div>
     )
@@ -173,8 +200,8 @@ export default function Hud({ snap, touch = false }) {
           <div className="mt-3 flex flex-col gap-1 border-t border-white/5 pt-2">
             {snap.refineRate > 0 && <Row label={t('hud.refinery')}>+{fmt(snap.refineRate)}/s</Row>}
             {party > 1 && <Row label={t('hud.difficulty')}>{t('hud.diffVal', { hp: partyHp(party).toFixed(1), dmg: partyDmg(party).toFixed(1), n: party })}</Row>}
-            <Row label={t('hud.weapon')}>{weapon(snap.lv.gun).name}</Row>
-            <Row label={t('hud.vehicle')}>{vehicle(snap.lv.veh || 0).name}</Row>
+            <Row label={t('hud.weapon')}>{tr(weapon(snap.lv.gun).name)}</Row>
+            <Row label={t('hud.vehicle')}>{tr(vehicle(snap.lv.veh || 0).name)}</Row>
             <Row label={t('hud.parts')}>{snap.superShip ? t('hud.built') : `${snap.parts?.length ?? 0} / ${PARTS.length}`}</Row>
             <Row label={t('hud.ach')}>
               {snap.ach?.length ?? 0} / {ACHIEVEMENTS.length}
@@ -187,15 +214,23 @@ export default function Hud({ snap, touch = false }) {
           <span className="ui-label block mb-1">{t('hud.help')}</span>
 
           {station ? (
-            snap.stationOn ? <>Estación reactivada. Lee los terminales que te falten y sal por la puerta con <Key k="E" />.</>
-              : <>Robots averiados y terminales con <b className="text-emerald-300">notas</b>. Llega a la <b className="text-sky-300">sala de control</b> (al norte) y reactívala con <Key k="E" />.</>
-          ) : snap.scene === 'cave' ? (
-            <>Cofres, enemigos y un <b className="text-red-400">jefe</b> al fondo que suelta una pieza. Sal por la entrada con <Key k="E" />.</>
-          ) : snap.scene === 'base' ? (
-            <>Pisa la placa de cada sala para comprar. <b className="text-sky-300">Tolva</b>: descargar. <b className="text-green-400">Dormitorio</b>: curarte. Salas con <b className="text-amber-300">candado</b>: <Key k="E" /> en su puerta para comprarlas. Salida abajo.</>
+            snap.stationOn ? L(<>Estación reactivada. Lee los terminales que te falten y sal por la puerta con <Key k="E" />.</>,
+              <>Station reactivated. Read the remaining terminals and leave through the door with <Key k="E" />.</>,
+              <>Station reaktiviert. Lies die restlichen Terminals und geh mit <Key k="E" /> durch die Tür.</>)
+              : L(<>Robots averiados y terminales con <b className="text-emerald-300">notas</b>. Llega a la <b className="text-sky-300">sala de control</b> (al norte) y reactívala con <Key k="E" />.</>,
+                <>Broken robots and terminals with <b className="text-emerald-300">notes</b>. Reach the <b className="text-sky-300">control room</b> (north) and reactivate it with <Key k="E" />.</>,
+                <>Kaputte Roboter und Terminals mit <b className="text-emerald-300">Notizen</b>. Erreiche den <b className="text-sky-300">Kontrollraum</b> (im Norden) und reaktiviere ihn mit <Key k="E" />.</>)
+          ) : snap.scene === 'cave' ? L(
+            <>Cofres, enemigos y un <b className="text-red-400">jefe</b> al fondo que suelta una pieza. Sal por la entrada con <Key k="E" />.</>,
+            <>Chests, enemies and a <b className="text-red-400">boss</b> at the end that drops a part. Leave through the entrance with <Key k="E" />.</>,
+            <>Truhen, Gegner und ein <b className="text-red-400">Boss</b> am Ende, der ein Teil fallen lässt. Verlass die Höhle am Eingang mit <Key k="E" />.</>
+          ) : snap.scene === 'base' ? L(
+            <>Pisa la placa de cada sala para comprar. <b className="text-sky-300">Tolva</b>: descargar. <b className="text-green-400">Dormitorio</b>: curarte. Salas con <b className="text-amber-300">candado</b>: <Key k="E" /> en su puerta para comprarlas. Salida abajo.</>,
+            <>Step on each room's pad to buy. <b className="text-sky-300">Hopper</b>: unload. <b className="text-green-400">Dormitory</b>: heal. Rooms with a <b className="text-amber-300">padlock</b>: <Key k="E" /> at the door to buy them. Exit at the bottom.</>,
+            <>Stell dich auf die Platte eines Raums, um zu kaufen. <b className="text-sky-300">Trichter</b>: abladen. <b className="text-green-400">Schlafsaal</b>: heilen. Räume mit <b className="text-amber-300">Schloss</b>: <Key k="E" /> an der Tür zum Kaufen. Ausgang unten.</>
           ) : (
             <span className="flex flex-wrap items-center gap-1">
-              <Key k="W" /><Key k="A" /><Key k="S" /><Key k="D" /> mover · <Key k="Shift" /> correr · <Key k="Espacio" /> disparar · <Key k="L" /> logros. Vende en la <b className="text-sky-300">base</b>.
+              <Key k="W" /><Key k="A" /><Key k="S" /><Key k="D" /> {L('mover', 'move', 'laufen')} · <Key k="Shift" /> {L('correr', 'run', 'rennen')} · <Key k={L('Espacio', 'Space', 'Leertaste')} /> {L('disparar', 'shoot', 'schießen')} · <Key k="L" /> {L('logros', 'achievements', 'Erfolge')}. {L('Vende en la', 'Sell at the', 'Verkaufe in der')} <b className="text-sky-300">{L('base', 'base', 'Basis')}</b>.
             </span>
           )}
         </div>}
@@ -204,11 +239,11 @@ export default function Hud({ snap, touch = false }) {
       {/* Arriba centro: orden de trabajo */}
       <div className={`absolute top-4 left-1/2 -translate-x-1/2 w-[min(460px,46%)] ${panel} px-4 py-2.5`}>
         <div className="flex items-center justify-between">
-          <span className="ui-label">Orden de trabajo nº {snap.goal + 1}</span>
-          <span className="text-xs font-bold text-emerald-300">Pago +{fmt(g.reward)}</span>
+          <span className="ui-label">{L('Orden de trabajo nº', 'Work order no.', 'Arbeitsauftrag Nr.')} {snap.goal + 1}</span>
+          <span className="text-xs font-bold text-emerald-300">{L('Pago', 'Pay', 'Lohn')} +{fmt(g.reward)}</span>
         </div>
         <div className="mt-1 flex items-baseline justify-between gap-2">
-          <span className="font-bold truncate">Barrer {fmt(g.target)} kg de polvo</span>
+          <span className="font-bold truncate">{L(`Barrer ${fmt(g.target)} kg de polvo`, `Sweep ${fmt(g.target)} kg of dust`, `${fmt(g.target)} kg Staub fegen`)}</span>
           <span className="text-sm font-bold text-slate-300 tabular-nums whitespace-nowrap">
             {fmt(snap.total)} / {fmt(g.target)}
           </span>
@@ -226,7 +261,7 @@ export default function Hud({ snap, touch = false }) {
             return (
               <div key={id} className={`${panel} flex items-center gap-2 px-3 py-1.5`} style={{ borderColor: k.color }}>
                 <span className="size-2.5 rotate-45 animate-pulse" style={{ background: k.color }} />
-                <span className="font-bold text-sm">{k.name}</span>
+                <span className="font-bold text-sm">{tr(k.name)}</span>
                 <span className="text-sm font-bold tabular-nums" style={{ color: k.color }}>
                   {Math.ceil(left)}s
                 </span>
@@ -240,11 +275,11 @@ export default function Hud({ snap, touch = false }) {
       {snap.quest && (() => {
         const q = snap.quest, Q = QUESTS[q.type], done = questDone(snap, q), p = questProgress(snap, q)
         return (
-          <div className={`absolute top-[8.6rem] right-4 w-52 ${panel} px-4 py-2.5 border-l-4`} style={{ borderLeftColor: done ? '#4ade80' : '#facc15' }}>
-            <span className="ui-label">Encargo de {q.npc}</span>
+          <div className={`absolute top-[15.4rem] right-4 w-52 ${panel} px-4 py-2.5 border-l-4`} style={{ borderLeftColor: done ? '#4ade80' : '#facc15' }}>
+            <span className="ui-label">{L(`Encargo de ${q.npc}`, `${q.npc}'s job`, `Auftrag von ${q.npc}`)}</span>
             <div className="mt-0.5 text-sm font-bold leading-tight">{Q.short(fmt(q.target))}</div>
             {done ? (
-              <div className="mt-1 text-xs font-bold text-emerald-300">¡Hecho! Habla con {q.npc} en la base</div>
+              <div className="mt-1 text-xs font-bold text-emerald-300">{L(`¡Hecho! Habla con ${q.npc} en la base`, `Done! Talk to ${q.npc} at the base`, `Erledigt! Sprich mit ${q.npc} in der Basis`)}</div>
             ) : (
               <>
                 <div className="mt-1.5 h-2 bg-slate-950 border border-slate-700 overflow-hidden">
@@ -259,19 +294,24 @@ export default function Hud({ snap, touch = false }) {
 
       {/* Arriba derecha: luna actual + % limpio */}
       <div className={`absolute top-4 right-4 w-52 ${panel} px-4 py-2.5`}>
-        <span className="ui-label">Satélite</span>
+        <span className="ui-label">{L('Satélite', 'Moon', 'Mond')}</span>
         <div className="flex items-baseline justify-between">
-          <span className="font-bold" style={{ color: m.accent }}>{m.name}</span>
-          <span className="text-xs font-bold text-emerald-300">polvo ×{fmt(m.mult)}</span>
+          <span className="font-bold" style={{ color: m.accent }}>{tr(m.name)}</span>
+          <span className="text-xs font-bold text-emerald-300">{L('polvo', 'dust', 'Staub')} ×{fmt(m.mult)}</span>
         </div>
         <div className="mt-2 flex items-end justify-between">
-          <span className="ui-label">Sector limpio</span>
+          <span className="ui-label">{L('Sector limpio', 'Sector clean', 'Sektor sauber')}</span>
+
           <span className="text-2xl font-bold tabular-nums leading-none text-[var(--color-readout)]">{Math.floor(snap.clean * 100)}%</span>
         </div>
         <div className="mt-1">
           <Segments value={snap.clean} max={1} n={10} color="#5eead4" />
         </div>
       </div>
+      <div className="absolute top-[8.6rem] right-4 w-52">
+        <MoonTimer time={snap.moonTime} times={snap.moonTimes} moonIdx={snap.moon} />
+      </div>
+
     </div>
   )
 }

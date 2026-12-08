@@ -3,6 +3,7 @@
 // si a un idioma le falta una clave, sale en español.
 import { useEffect, useState } from 'react'
 import { onSettings, settings } from './settings'
+import { translate } from './i18n-texts'
 
 export const LANGS = [
   { id: 'es', name: 'Español' },
@@ -110,4 +111,35 @@ export function useLang() {
   const [, setL] = useState(lang())
   useEffect(() => onSettings((v) => setL(v.lang)), [])
   return t
+}
+
+// Textos del juego escritos en español en los datos (salas, armas, avisos…) → idioma elegido
+export const tr = (s) => (lang() === 'es' ? s : translate(s, lang() === 'en' ? 0 : 1))
+// Texto con números en los tres idiomas a la vez: L(`Barre ${n} kg`, `Sweep ${n} kg`, `Fege ${n} kg`)
+export const L = (es, en, de) => ({ es, en, de })[lang()]
+
+// Texto dibujado en el canvas (rótulos de salas, tripulación, salidas, avisos en pantalla…): se traduce
+// al dibujarlo, con caché, así no hace falta tocar cada dibujo. En español no hace nada.
+const cache = new Map()
+function trCanvas(s) {
+  if (lang() === 'es' || typeof s !== 'string') return s
+  const k = lang() + s
+  let v = cache.get(k)
+  if (v === undefined) {
+    if (cache.size > 4000) cache.clear()
+    v = tr(s)
+    cache.set(k, v)
+  }
+  return v
+}
+if (typeof CanvasRenderingContext2D !== 'undefined' && !CanvasRenderingContext2D.prototype.__tr) {
+  for (const C of [CanvasRenderingContext2D, typeof OffscreenCanvasRenderingContext2D !== 'undefined' ? OffscreenCanvasRenderingContext2D : null]) {
+    if (!C) continue
+    const P = C.prototype
+    P.__tr = true
+    for (const f of ['fillText', 'strokeText', 'measureText']) {
+      const orig = P[f]
+      P[f] = function (text, ...rest) { return orig.call(this, trCanvas(text), ...rest) }
+    }
+  }
 }

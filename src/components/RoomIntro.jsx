@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { CREW, drawMember } from '../game/crew'
 import { ROOMS } from '../game/interior'
 import { ROOM_INTRO } from '../game/roomIntro'
+import { tr } from '../i18n'
 import { renderFit } from './fitDraw'
 import { btn, Key, panel } from './Hud'
 
@@ -37,13 +38,13 @@ export default function RoomIntro({ room, onClose }) {
           <div className="flex-1 min-w-0">
             <div className="flex items-baseline justify-between gap-3">
               <span className="text-xl font-bold">{m?.name ?? r.name}</span>
-              <span className="ui-label" style={{ color: r.color }}>{r.name} · {r.sub}</span>
+              <span className="ui-label" style={{ color: r.color }}>{tr(r.name)} · {tr(r.sub)}</span>
             </div>
-            <p key={i} className="mt-1.5 text-[15px] leading-snug text-slate-200">«{info.lines[i]}»</p>
+            <p key={i} className="mt-1.5 text-[15px] leading-snug text-slate-200">«{tr(info.lines[i])}»</p>
             {last && (
               <ul className="mt-2.5 space-y-1 text-sm text-slate-300">
                 {info.buys.map((b) => (
-                  <li key={b} className="flex gap-2"><span style={{ color: r.color }}>▸</span>{b}</li>
+                  <li key={b} className="flex gap-2"><span style={{ color: r.color }}>▸</span>{tr(b)}</li>
                 ))}
               </ul>
             )}
@@ -53,7 +54,7 @@ export default function RoomIntro({ room, onClose }) {
                 <span className="ml-2 flex items-center gap-1"><Key k="E" /> / clic para seguir</span>
               </span>
               <button onClick={next} className={`${btn} px-5 py-2 ${last ? 'bg-emerald-500 hover:bg-emerald-400' : 'bg-sky-600 hover:bg-sky-500'} text-white`}>
-                {last ? '¡Entendido!' : 'Siguiente'}
+                {tr(last ? '¡Entendido!' : 'Siguiente')}
               </button>
             </div>
           </div>

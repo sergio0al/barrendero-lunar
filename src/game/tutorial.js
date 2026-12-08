@@ -3,6 +3,7 @@
 import { BASE, ZONES } from './map'
 import { DESK, IH, ROOMS } from './interior'
 import { SKILLS } from './skills'
+import { L } from '../i18n'
 
 const pad = (id) => {
   const r = ROOMS.find((q) => q.id === id)
@@ -17,7 +18,11 @@ export const STEPS = [
     id: 'intro',
     title: 'Bienvenido, operario B-07',
     text: 'Tu nave se estrelló en una luna cubierta de polvo. Tu trabajo es dejarla limpia.',
-    get goal() { return `Objetivo: barre los ${ZONES} sectores de la luna (el radar de abajo a la derecha los muestra) para pasar a la siguiente. El polvo se vende por monedas, y con ellas compras salas y mejoras para limpiar cada vez más rápido.` }, // 225 o 441 según el mapa
+    get goal() { // 225 o 441 según el mapa
+      return L(`Objetivo: barre los ${ZONES} sectores de la luna (el radar de abajo a la derecha los muestra) para pasar a la siguiente. El polvo se vende por monedas, y con ellas compras salas y mejoras para limpiar cada vez más rápido.`,
+        `Goal: sweep the moon's ${ZONES} sectors (the radar at the bottom right shows them) to move on to the next one. Dust sells for coins, and with them you buy rooms and upgrades to clean faster and faster.`,
+        `Ziel: Fege die ${ZONES} Sektoren des Mondes (das Radar unten rechts zeigt sie), um zum nächsten zu kommen. Staub wird gegen Münzen verkauft, damit kaufst du Räume und Verbesserungen, um immer schneller zu putzen.`)
+    },
     modal: true,
   },
   {
@@ -44,7 +49,11 @@ export const STEPS = [
   {
     id: 'sweep',
     title: 'Barre el polvo',
-    text: `El pincel que llevas delante recoge el polvo al andar y lo guarda en tu bidón (los kg que salen debajo de ti). Llénalo hasta ${SWEEP_KG} kg.`,
+    get text() {
+      return L(`El pincel que llevas delante recoge el polvo al andar y lo guarda en tu bidón (los kg que salen debajo de ti). Llénalo hasta ${SWEEP_KG} kg.`,
+        `The brush in front of you picks up dust as you walk and stores it in your bucket (the kg shown under you). Fill it up to ${SWEEP_KG} kg.`,
+        `Die Bürste vor dir sammelt beim Gehen Staub und füllt ihn in deinen Behälter (die kg unter dir). Füll ihn bis ${SWEEP_KG} kg.`)
+    },
     progress: (s) => `${Math.floor(Math.min(s.bucket, SWEEP_KG))} / ${SWEEP_KG} kg`,
     done: (s, e) => s.bucket >= Math.min(SWEEP_KG, (e?.capacity() ?? 60) * 0.95),
   },
@@ -60,7 +69,7 @@ export const STEPS = [
     title: 'Descarga en la Tolva',
     text: 'Pisa la placa de la Tolva y quédate encima hasta vaciar el bidón: cada kg son monedas.',
     guide: () => pad('tolva'),
-    progress: (s) => `Bidón: ${Math.ceil(s.bucket)} kg`,
+    progress: (s) => `${L('Bidón', 'Bucket', 'Behälter')}: ${Math.ceil(s.bucket)} kg`,
     done: (s) => s.scene === 'base' && s.bucket < 0.5,
   },
   {

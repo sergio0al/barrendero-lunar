@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import GameCanvas from './components/GameCanvas'
 import Hud from './components/Hud'
+import { tr } from './i18n'
 import SkillTree from './components/SkillTree'
 import Refinery from './components/Refinery'
 import RoomIntro from './components/RoomIntro'
@@ -491,7 +492,7 @@ export default function Game({ slot, onExit }) {
             className="pointer-events-none absolute top-[6.5rem] left-1/2 -translate-x-1/2 z-30 font-game flex items-stretch shadow-lg shadow-black/40"
           >
             <span className="ui-hazard w-3" />
-            <span className="bg-slate-900/95 border-y border-r border-amber-400/60 px-4 py-2 text-[15px] font-bold text-amber-50 tracking-wide">{toast.text}</span>
+            <span className="bg-slate-900/95 border-y border-r border-amber-400/60 px-4 py-2 text-[15px] font-bold text-amber-50 tracking-wide">{tr(toast.text)}</span>
           </div>
         )}
         {tip && shop === null && !snap.final && <TipCard tip={tip} onClose={closeTip} />}

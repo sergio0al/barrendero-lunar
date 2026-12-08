@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import GameCanvas from './components/GameCanvas'
 import Hud, { btn, Key, panel } from './components/Hud'
+import { tr } from './i18n'
 import Minimap from './components/Minimap'
 import TouchControls from './components/TouchControls'
 import SkillTree from './components/SkillTree'
@@ -247,7 +248,8 @@ export default function GuestGame({ code, slot, onExit }) {
         {toast && (
           <div key={toast.id} className="absolute top-[6.5rem] left-1/2 -translate-x-1/2 z-30 font-game flex items-stretch shadow-lg shadow-black/40">
             <span className="ui-hazard w-3" />
-            <span className="bg-slate-900/95 border-y border-r border-amber-400/60 px-4 py-2 text-[15px] font-bold text-amber-50 tracking-wide">{toast.text}</span>
+            <span className="bg-slate-900/95 border-y border-r border-amber-400/60 px-4 py-2 text-[15px] font-bold text-amber-50 tracking-wide">{tr(toast.text)}</span>
+
           </div>
         )}
       </div>

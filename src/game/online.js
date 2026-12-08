@@ -473,6 +473,7 @@ export class HostLink {
       final: this.finalOf(),
       lavaRock: s.lavaRock ?? null,
       team: { kg: s.teamKg ?? 0, goal: s.teamGoal ?? 0, coins: s.teamCoins ?? 0 }, // contador del equipo
+      moonTime: s.moonTime ?? 0, moonTimes: s.moonTimes ?? {}, // cronómetro de la luna (el del anfitrión: es la misma luna)
       lost: s.lost ? { id: s.lost.id, x: s.lost.x, y: s.lost.y, a: s.lost.a, walk: s.lost.walk, moving: s.lost.moving, follow: !!s.lost.follow, by: s.lost.by ?? null } : null,
     }
     for (const g of this.guests.values()) {
@@ -639,6 +640,8 @@ export class GuestEngine extends Engine {
     // piedra de lava: si acaba de caer, también ves la caída (si ya estaba al entrar, no)
     if (d.lavaRock && !s.lavaRock && this.rockKnown && !d.final) this.rockFall = { x: d.lavaRock.x, y: d.lavaRock.y, t: 0, hit: false }
     s.lavaRock = d.lavaRock
+    s.moonTime = d.moonTime
+    s.moonTimes = d.moonTimes
     // contador del equipo: lo lleva el anfitrión; si se ha cumplido una meta, el aviso sale en tu idioma
     if (d.team) {
       if (this.teamSeen != null && d.team.goal > this.teamSeen) this.notices.push(t('team.reached', { g: fmt(teamGoal(d.team.goal - 1)), c: fmt(d.team.coins) }))
@@ -761,6 +764,8 @@ export class GuestEngine extends Engine {
   update(dt) {
     const s = this.s
     this.tickMoonTrans(dt)
+    if (!this.moonTrans) s.moonTime = (s.moonTime ?? 0) + dt // corre suave entre foto y foto del anfitrión
+
     if (this.trans) this.walkTrans(dt) // entrando o saliendo de la base (llama a enterBase / exitBase)
     else if (this.cut && s.scene === 'base') { this.walkCut(dt); this.crewStep(dt) } // acabas de abrir una sala
     else if (this.moonTrans) this.pl.moving = false
