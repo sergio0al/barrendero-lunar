@@ -1749,7 +1749,7 @@ export class Engine {
         this.fireCd = 1 / gun.rate
         for (let i = 0; i < gun.shots; i++) {
           const a = this.aimA + (gun.shots > 1 ? (i / (gun.shots - 1) - 0.5) * gun.spread * 2 : 0)
-          this.bullets.push({ x: sp.px + Math.cos(a) * 20, y: sp.py + Math.sin(a) * 20, a, life: 1.1, dmg: gun.dmg, pierce: gun.pierce, hits: new Set(), color: gun.color, speed: gun.speed, crit: fx.crit(s) })
+          this.bullets.push({ x: sp.px + Math.cos(a) * 20, y: sp.py + Math.sin(a) * 20, sx: sp.px, sy: sp.py, a, life: 1.1, dmg: gun.dmg, pierce: gun.pierce, hits: new Set(), color: gun.color, speed: gun.speed, crit: fx.crit(s) })
         }
         if (gun.shots) sfx('shoot', s.lv.gun)
       }
@@ -1758,27 +1758,39 @@ export class Engine {
       this.notices.push('No tienes arma: cómprala en la Armería de la base')
     }
     for (const b of this.bullets) {
+      // tramo que recorre la bala en este fotograma (el primero empieza en el cuerpo del que dispara: así le das
+      // también a un bicho pegado a ti, y una bala rápida no se salta a uno pequeño entre fotograma y fotograma)
+      const ox = b.sx ?? b.x, oy = b.sy ?? b.y
+      b.sx = b.sy = undefined
       ;[b.x, b.y] = sp.fix(b.x + Math.cos(b.a) * b.speed * dt, b.y + Math.sin(b.a) * b.speed * dt)
       b.life -= dt
-      if (s.scene === 'cave' && !caveWalk(this.cave, b.x, b.y, 0)) { b.life = 0; continue }
-      if (s.scene === 'moon' && hitsBoulder(b.x, b.y, 2)) { b.life = 0; continue }
+      const [vx, vy] = sp.d(ox, oy, b.x, b.y), len = Math.hypot(vx, vy)
+      const ux = len ? vx / len : Math.cos(b.a), uy = len ? vy / len : Math.sin(b.a)
+      // distancia de (x, y) al tramo y en qué punto del tramo queda (para darle primero al más cercano)
+      const seg = (x, y) => { const [dx, dy] = sp.d(ox, oy, x, y), t = Math.max(0, Math.min(len, dx * ux + dy * uy)); return [Math.hypot(dx - ux * t, dy - uy * t), t] }
+      const near = []
       for (const e of this.enemies) {
         if (e.hp <= 0 || b.hits.has(e)) continue
-        const [dx, dy] = sp.d(b.x, b.y, e.x, e.y)
-        if (Math.hypot(dx, dy) < ENEMIES[e.type].r + 4) {
-          const crit = Math.random() < (b.crit ?? CRIT_CHANCE)
-          const dmg = b.dmg * (crit ? CRIT_MULT : 1)
-          e.hp -= dmg
-          this.dmgFloat(e.x, e.y - ENEMIES[e.type].r, dmg, crit)
-          e.hit = 0.15
-          b.hits.add(e)
-          if (e.hp <= 0.001) this.killEnemy(e, b.owner ?? s)
-          if (!b.pierce) { b.life = 0; break }
-        }
+        const [d, t] = seg(e.x, e.y)
+        if (d < ENEMIES[e.type].r + 4) near.push([t, e])
+      }
+      near.sort((p, q) => p[0] - q[0])
+      if (s.scene === 'cave' && !caveWalk(this.cave, b.x, b.y, 0)) b.life = 0
+      if (s.scene === 'moon' && hitsBoulder(b.x, b.y, 2)) b.life = 0
+      if (b.life <= 0 && !near.length) continue // contra la pared sin haber tocado a nadie
+      for (const [, e] of near) {
+        const crit = Math.random() < (b.crit ?? CRIT_CHANCE)
+        const dmg = b.dmg * (crit ? CRIT_MULT : 1)
+        e.hp -= dmg
+        this.dmgFloat(e.x, e.y - ENEMIES[e.type].r, dmg, crit)
+        e.hit = 0.15
+        b.hits.add(e)
+        if (e.hp <= 0.001) this.killEnemy(e, b.owner ?? s)
+        if (!b.pierce) { b.life = 0; break }
       }
       if (b.life > 0 && this.final) this.bulletFinal(b, sp)
       const boss = this.boss
-      if (b.life > 0 && boss && !b.hits.has(boss) && Math.hypot(boss.x - b.x, boss.y - b.y) < BOSSES[boss.i].r + 4) {
+      if (b.life > 0 && boss && !b.hits.has(boss) && seg(boss.x, boss.y)[0] < BOSSES[boss.i].r + 4) {
         if (!(boss.shield > 0)) { // con el escudo de fase no le haces nada
           const crit = Math.random() < (b.crit ?? CRIT_CHANCE)
           const dmg = b.dmg * (crit ? CRIT_MULT : 1)
