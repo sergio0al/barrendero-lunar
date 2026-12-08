@@ -40,6 +40,14 @@ const icons = {
       <circle cx="8" cy="8" r="2.4" fill={on ? '#0f172a' : '#ef4444'} />
     </svg>
   ),
+  // cristal glacial (jefe final de la Luna Glacial): pilar de hielo azul que late
+  crystal: (
+    <svg viewBox="0 0 16 16" className="size-5 animate-pulse">
+      <circle cx="8" cy="8" r="7.5" fill="rgba(56,189,248,0.35)" />
+      <path d="M8 1.5 L11 6 L10 13.5 L6 13.5 L5 6 Z" fill="#e0f2fe" stroke="#0369a1" strokeWidth="1.2" />
+      <path d="M8 1.5 L8 13.5" stroke="#7dd3fc" strokeWidth="1" />
+    </svg>
+  ),
   // piedra de lava (jefe final): roca oscura con grietas naranjas que late
   lava: (
     <svg viewBox="0 0 16 16" className="size-5 animate-pulse">
@@ -148,7 +156,8 @@ export default function Minimap({ snap }) {
         })}
         {snap.lavaRock && (() => {
           const L = snap.lavaRock, cx = Math.floor(L.x / ZW), cy = Math.floor(L.y / ZH)
-          return mark('lava', pos(cy * MAP_W + cx, L.x / ZW - cx, L.y / ZH - cy), icons.lava, 'Piedra de lava: pulsa E junto a ella para despertar al Núcleo Lunar')
+          return mark('lava', pos(cy * MAP_W + cx, L.x / ZW - cx, L.y / ZH - cy), P.ice ? icons.crystal : icons.lava, P.ice ? 'Cristal glacial: pulsa E junto a él para despertar al Glaciar Vivo' : 'Piedra de lava: pulsa E junto a ella para despertar al Núcleo Lunar')
+
         })()}
         {mark('base', pos(START_ZONE), icons.base, 'Base lunar')}
         {mark('me', pos(snap.sector, (snap.px % ZW) / ZW || 0, (snap.py % ZH) / ZH || 0), icons.me(snap.facing ?? -Math.PI / 2), 'Tú')}

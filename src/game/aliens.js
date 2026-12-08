@@ -48,7 +48,19 @@ export const ENEMIES = {
   crystalid: { name: 'Cristálido', hp: 6, dmg: 24, hitCd: 1, v: 68, r: 19, coins: 48, armor: 0.35, burst: 34 },
   // casi invisible en la ventisca: de lejos solo se ve su sombra
   moth: { name: 'Polilla de nieve', hp: 1.5, dmg: 14, hitCd: 0.6, v: 215, r: 10, coins: 22, hidden: true, chill: 12 },
+  // los de la Luna Glacial sustituyen a TODOS los de la primera luna y son más duros que ellos
+  // (en vez del bruto) yeti: aguanta mucho, pega fuerte y te enfría
+  yeti: { name: 'Yeti', hp: 6, dmg: 40, hitCd: 0.9, v: 110, r: 21, coins: 40, chill: 16 },
+  // (en vez del escupidor) escupe bolas de hielo que te enfrían; dispara más a menudo que el escupidor
+  icespitter: { name: 'Escupehielo', hp: 3, dmg: 14, hitCd: 0.8, v: 125, r: 14, coins: 26, ranged: true, shotCd: 1.6, shotV: 380, shotColor: '#7dd3fc', shotChill: 14 },
+  // (en vez de la chispa) bola de escarcha que rueda hacia ti y revienta: daña y te deja helado
+  shardbomb: { name: 'Bola de escarcha', hp: 1.5, dmg: 0, hitCd: 9, v: 285, r: 12, coins: 18, bomb: true, chill: 45 },
+  // (en vez del titán) gigante con armadura de hielo: al morir revienta en escarcha
+  frostgiant: { name: 'Gigante de hielo', hp: 18, dmg: 60, hitCd: 1.1, v: 52, r: 32, coins: 150, armor: 0.5, chill: 22, burst: 40 },
 }
+// Luna Glacial: qué sale en lugar de cada bicho de la primera luna (cuevas y refuerzos de los jefes)
+export const ICE_SWAP = { runner: 'frostling', brute: 'yeti', titan: 'frostgiant', spitter: 'icespitter', bomber: 'shardbomb', ravager: 'seal' }
+export const iceType = (type, moon) => (moon === 1 ? ICE_SWAP[type] ?? type : type)
 
 // Dificultad según cuántos jugadores hay en la partida (solo los bichos y los jefes; la economía no
 // cambia): con 2 los enemigos aguantan ×1,75, con 3 ×2,5… y pegan un 25 % más por cada jugador de más
@@ -234,6 +246,52 @@ designs.seal = (g, r, t, hit, e) => {
   g.fillStyle = 'rgba(15,23,42,0.35)'; for (const [x, y] of [[-r * 0.5, -r * 0.2], [-r * 0.1, r * 0.25], [r * 0.3, -r * 0.15]]) { circle(g, x, y, r * 0.1); g.fill() }
   g.fillStyle = charging ? '#ef4444' : '#0f172a'; for (const s of [-1, 1]) { circle(g, r * 0.95, s * r * 0.22, 2.4); g.fill() }
   g.strokeStyle = '#e2e8f0'; g.lineWidth = 1; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(r * 1.2, s * 2); g.lineTo(r * 1.6, s * 6); g.stroke() }
+}
+// Yeti: bola de pelo blanco con brazos largos, cara azul y colmillos
+designs.yeti = (g, r, t, hit) => {
+  const sw = Math.sin(t * 7) * 0.35
+  g.fillStyle = hit ? '#fecaca' : '#e2e8f0'
+  for (const s of [-1, 1]) { g.save(); g.rotate(s * (0.9 + sw * s)); g.beginPath(); g.ellipse(r * 0.7, 0, r * 0.65, r * 0.26, 0, 0, Math.PI * 2); g.fill(); g.restore() }
+  g.fillStyle = hit ? '#fee2e2' : '#f8fafc'
+  for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; circle(g, Math.cos(a) * r * 0.75, Math.sin(a) * r * 0.75, r * 0.36); g.fill() }
+  circle(g, 0, 0, r * 0.85); g.fill()
+  g.fillStyle = '#7dd3fc'; g.beginPath(); g.ellipse(r * 0.45, 0, r * 0.38, r * 0.48, 0, 0, Math.PI * 2); g.fill()
+  g.fillStyle = '#0c4a6e'; for (const s of [-1, 1]) { circle(g, r * 0.55, s * r * 0.2, 2.6); g.fill() }
+  g.fillStyle = '#fff'; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(r * 0.72, s * r * 0.12); g.lineTo(r * 0.98, s * r * 0.18); g.lineTo(r * 0.75, s * r * 0.26); g.closePath(); g.fill() }
+}
+// Escupehielo: caracol de hielo con una boca-cañón que se carga de azul antes de disparar
+designs.icespitter = (g, r, t, hit, e) => {
+  const charge = e ? Math.max(0, 1 - Math.max(0, e.cd) / 0.6) : 0
+  g.fillStyle = hit ? '#fecaca' : '#64748b'; g.beginPath(); g.ellipse(-r * 0.2, 0, r * 0.95, r * 0.75, 0, 0, Math.PI * 2); g.fill()
+  g.strokeStyle = '#bae6fd'; g.lineWidth = 2.5
+  g.beginPath(); for (let i = 0; i <= 24; i++) { const a = i * 0.45, rr = r * 0.12 + i * r * 0.028; g[i ? 'lineTo' : 'moveTo'](-r * 0.25 + Math.cos(a) * rr, Math.sin(a) * rr) } g.stroke()
+  g.fillStyle = hit ? '#fee2e2' : '#94a3b8'; g.fillRect(r * 0.3, -r * 0.28, r * 0.85, r * 0.56)
+  g.fillStyle = `rgba(125,211,252,${0.4 + charge * 0.6})`; circle(g, r * 1.15, 0, r * (0.22 + charge * 0.18)); g.fill()
+  g.fillStyle = '#0f172a'; for (const s of [-1, 1]) { circle(g, r * 0.35, s * r * 0.55, 2.2); g.fill() }
+}
+// Bola de escarcha: bola de nieve con pinchos de hielo que rueda; parpadea antes de reventar
+designs.shardbomb = (g, r, t, hit, e) => {
+  const fuse = e?.fuse != null, blink = fuse && Math.floor(t * 20) % 2
+  g.save(); g.rotate(t * 9)
+  g.fillStyle = '#7dd3fc'
+  for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; g.beginPath(); g.moveTo(Math.cos(a - 0.2) * r * 0.8, Math.sin(a - 0.2) * r * 0.8); g.lineTo(Math.cos(a) * r * 1.35, Math.sin(a) * r * 1.35); g.lineTo(Math.cos(a + 0.2) * r * 0.8, Math.sin(a + 0.2) * r * 0.8); g.closePath(); g.fill() }
+  g.fillStyle = hit || blink ? '#ffffff' : '#e0f2fe'; circle(g, 0, 0, r * 0.9); g.fill()
+  g.strokeStyle = '#38bdf8'; g.lineWidth = 2; g.stroke()
+  g.restore()
+  g.fillStyle = fuse ? '#ef4444' : '#0369a1'; for (const s of [-1, 1]) { circle(g, r * 0.35, s * r * 0.25, 2.2); g.fill() }
+}
+// Gigante de hielo: coloso de bloques de hielo con un núcleo azul y hombreras de escarcha
+designs.frostgiant = (g, r, t, hit) => {
+  const sw = Math.sin(t * 3) * 0.2
+  g.fillStyle = hit ? '#fecaca' : '#0369a1'
+  for (const s of [-1, 1]) { g.save(); g.rotate(s * (1.05 + sw * s)); g.fillRect(r * 0.5, -r * 0.22, r * 0.8, r * 0.44); g.fillStyle = hit ? '#fee2e2' : '#bae6fd'; g.fillRect(r * 1.15, -r * 0.3, r * 0.35, r * 0.6); g.fillStyle = hit ? '#fecaca' : '#0369a1'; g.restore() }
+  g.fillStyle = hit ? '#fee2e2' : '#7dd3fc'
+  g.beginPath(); for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2 + 0.2, rr = r * (i % 2 ? 0.95 : 0.8); g[i ? 'lineTo' : 'moveTo'](Math.cos(a) * rr, Math.sin(a) * rr) } g.closePath(); g.fill()
+  g.strokeStyle = '#075985'; g.lineWidth = 3; g.stroke()
+  g.fillStyle = 'rgba(255,255,255,0.45)'; g.beginPath(); g.moveTo(-r * 0.5, -r * 0.5); g.lineTo(-r * 0.1, -r * 0.65); g.lineTo(-r * 0.3, -r * 0.2); g.closePath(); g.fill()
+  const p = 0.6 + 0.4 * Math.sin(t * 4)
+  g.fillStyle = `rgba(14,165,233,${p})`; circle(g, 0, 0, r * 0.32); g.fill()
+  g.fillStyle = '#ecfeff'; for (const s of [-1, 1]) { circle(g, r * 0.55, s * r * 0.25, 3.2); g.fill() }
 }
 // Cristálido: bicho acorazado con placas de hielo transparentes; el núcleo azul late dentro
 designs.crystalid = (g, r, t, hit) => {

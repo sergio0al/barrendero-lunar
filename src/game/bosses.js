@@ -15,7 +15,15 @@ export const BOSSES = [
   { id: 'golem', name: 'Golem de Cristal', hp: 60, r: 56, v: 42, color: '#22d3ee', part: 'wings' },
   { id: 'eye', name: 'Ojo Abisal', hp: 780, r: 44, v: 80, color: '#f43f5e', part: 'cockpit', hard: true, contact: 60, dmgK: 1.3 },
   { id: 'king', name: 'Rey Alien', hp: 100, r: 60, v: 70, color: '#a855f7', part: 'core' },
+  // Luna Glacial: cada cueva tiene su jefe de hielo (base = el jefe al que sustituye; guarda la misma pieza).
+  // Son más duros que los de la primera luna y sus golpes te enfrían
+  { id: 'yeti', name: 'Yeti Colosal', hp: 70, r: 56, v: 85, color: '#bae6fd', part: 'engine', ice: true, base: 0 },
+  { id: 'hydra', name: 'Hidra de Escarcha', hp: 90, r: 52, v: 45, color: '#38bdf8', part: 'wings', ice: true, base: 1 },
+  { id: 'wraith', name: 'Espectro Gélido', hp: 900, r: 44, v: 90, color: '#a5f3fc', part: 'cockpit', hard: true, contact: 60, dmgK: 1.35, ice: true, base: 2 },
+  { id: 'mammoth', name: 'Mamut Glacial', hp: 130, r: 62, v: 75, color: '#7dd3fc', part: 'core', ice: true, base: 3 },
 ]
+// Jefe de la cueva según la luna (en la Luna Glacial salen los de hielo)
+export const caveBossFor = (base, moon) => (moon === 1 ? BOSSES.findIndex((B) => B.base === base) : base)
 export const CONTACT_DMG = 45
 export const BOSS_DMG = 1.6 // multiplicador del daño de los ataques de los jefes
 
@@ -66,7 +74,9 @@ export function updateBoss(b, dt, ctx0) {
     b.burst = 0
     ctx.ring(b.x, b.y, ctx.arena.r * 1.6, 340, 30, B.color)
     ringShots(ctx, b, 24, Math.random(), 260, 10, 15, B.color)
-    const adds = ph === 2 ? ['spitter', 'spitter', 'bomber', 'bomber'] : ['spitter', 'spitter', 'bomber']
+    const adds = B.ice
+      ? ph === 2 ? ['icespitter', 'icespitter', 'shardbomb', 'shardbomb', 'moth'] : ['icespitter', 'shardbomb', 'moth']
+      : ph === 2 ? ['spitter', 'spitter', 'bomber', 'bomber'] : ['spitter', 'spitter', 'bomber']
     for (const type of adds) {
       const a = Math.random() * Math.PI * 2
       ctx.spawn(type, b.x + Math.cos(a) * (B.r + 60), b.y + Math.sin(a) * (B.r + 60))
@@ -103,8 +113,9 @@ export function updateBoss(b, dt, ctx0) {
     if (b.burstCd <= 0) {
       b.burstCd = B.hard ? (frenzy ? 0.1 : 0.14) : 0.18
       b.burst--
-      if (B.hard) fan(ctx, b, aimAt(b, ctx), frenzy ? 5 : rage ? 3 : 2, 0.4, 420, 8, 15, '#fb7185')
-      else fan(ctx, b, aimAt(b, ctx), rage ? 3 : 1, 0.3, 380, 8, 15, '#fb7185')
+      const bc = B.ice ? '#e0f2fe' : '#fb7185'
+      if (B.hard) fan(ctx, b, aimAt(b, ctx), frenzy ? 5 : rage ? 3 : 2, 0.4, 420, 8, 15, bc)
+      else fan(ctx, b, aimAt(b, ctx), rage ? 3 : 1, 0.3, 380, 8, 15, bc)
     }
   }
   // giro de espiral en curso
@@ -121,14 +132,59 @@ export function updateBoss(b, dt, ctx0) {
   }
   // andar hacia ti (sin pegarse del todo, salvo la larva y el rey)
   const d = Math.hypot(ctx.px - b.x, ctx.py - b.y)
-  const want = b.id === 'eye' || b.id === 'golem' ? 260 : 0
+  const want = b.id === 'eye' || b.id === 'golem' || b.id === 'wraith' ? 260 : b.id === 'hydra' ? 300 : 0
   if (d > want) { b.x += Math.cos(b.a) * B.v * k * dt; b.y += Math.sin(b.a) * B.v * k * dt }
   keepIn()
   if (b.id === 'larva') { b.trail.unshift([b.x, b.y]); b.trail.length = Math.min(b.trail.length, 40) }
   b.next -= dt
   if (b.next > 0) return
   const pick = (n) => Math.floor(Math.random() * n)
-  if (b.id === 'larva') {
+  if (b.id === 'yeti') {
+    // embestida, bolas de nieve gordas, alud en línea hacia ti o llama a sus crías
+    const a = pick(4)
+    const aim = aimAt(b, ctx)
+    if (a === 0) b.dash = { a: aim, t: 1.3, run: 0.7 }
+    else if (a === 1) for (let v = 0; v < (rage ? 3 : 2); v++) fan(ctx, b, aim + v * 0.12, rage ? 7 : 5, 1.1, 230 + v * 40, 14, 18, '#f8fafc')
+    else if (a === 2) for (let k = 1; k <= (rage ? 11 : 8); k++) ctx.mark(b.x + Math.cos(aim) * k * 70, b.y + Math.sin(aim) * k * 70, 50, 0.6 + k * 0.07, 24, '#e0f2fe')
+    else for (const type of rage ? ['frostling', 'frostling', 'yeti'] : ['frostling', 'frostling', 'frostling']) ctx.spawn(type, b.x + (Math.random() - 0.5) * 140, b.y + (Math.random() - 0.5) * 140)
+    if (rage && a !== 3) ctx.ring(b.x, b.y, 300, 280, 18, '#bae6fd') // furioso: cada ataque viene con un rugido helado
+    b.next = (a === 0 ? 2 : 1.7) / k
+  } else if (b.id === 'hydra') {
+    // tres cabezas: tres abanicos a la vez, onda helada, carámbanos sobre ti o (furiosa) espiral
+    const a = pick(rage ? 4 : 3)
+    const aim = aimAt(b, ctx)
+    if (a === 0) for (const off of [-0.55, 0, 0.55]) fan(ctx, b, aim + off, rage ? 4 : 3, 0.35, 300, 9, 16, '#7dd3fc')
+    else if (a === 1) { ctx.ring(b.x, b.y, rage ? 520 : 420, 300, 24, '#38bdf8'); if (rage) ringShots(ctx, b, 18, Math.random(), 210, 9, 15, '#e0f2fe') }
+    else if (a === 2) for (let s = 0; s < (rage ? 9 : 6); s++) ctx.mark(ctx.px + (Math.random() - 0.5) * (s ? 320 : 0), ctx.py + (Math.random() - 0.5) * (s ? 320 : 0), 46, 1, 22, '#a5f3fc')
+    else { b.spin = 2.4; b.spinDir = Math.random() < 0.5 ? 1 : -1 }
+    b.next = (a === 3 ? 2.6 : 2) / k
+  } else if (b.id === 'wraith') {
+    // espectro (difícil): ráfagas, se desvanece y aparece en otro sitio, espiral y, en la fase 3, ventisca
+    const aim = aimAt(b, ctx)
+    const a = pick(frenzy ? 4 : 3)
+    if (a === 0) { b.burst = frenzy ? 8 : rage ? 6 : 4; b.burstCd = 0 }
+    else if (a === 1) {
+      const ang = Math.random() * Math.PI * 2, rr = Math.random() * (ctx.arena.r - 120)
+      b.x = ctx.arena.x + Math.cos(ang) * rr; b.y = ctx.arena.y + Math.sin(ang) * rr; b.fade = 0
+      ringShots(ctx, b, frenzy ? 22 : rage ? 16 : 10, Math.random(), 230, 9, 15, '#a5f3fc')
+    } else if (a === 2) { b.spin = 2.4; b.spinDir = Math.random() < 0.5 ? 1 : -1 }
+    else { // ventisca: tres ondas seguidas y carámbanos alrededor de ti
+      for (let i = 0; i < 3; i++) ctx.ring(b.x, b.y, ctx.arena.r * 1.5, 260 + i * 40, 20, '#e0f2fe')
+      for (let s = 0; s < 8; s++) { const an = (s / 8) * Math.PI * 2; ctx.mark(ctx.px + Math.cos(an) * 110, ctx.py + Math.sin(an) * 110, 50, 0.9, 24, '#a5f3fc') }
+      ctx.mark(ctx.px, ctx.py, 60, 1.2, 28, '#38bdf8')
+      fan(ctx, b, aim, 9, 1.4, 330, 8, 15, '#e0f2fe')
+    }
+    b.next = (a === 2 ? 2.6 : 1.2) / k
+  } else if (b.id === 'mammoth') {
+    // embestida, pisotón (onda + corona de hielo), llama focas o colmillos en cruz
+    const a = pick(4)
+    const aim = aimAt(b, ctx)
+    if (a === 0) b.dash = { a: aim, t: 1.3, run: 0.8 }
+    else if (a === 1) { ctx.ring(b.x, b.y, rage ? 480 : 380, 320, 26, '#7dd3fc'); ringShots(ctx, b, rage ? 20 : 14, Math.random(), 220, 11, 18, '#e0f2fe') }
+    else if (a === 2) for (let s = 0; s < (rage ? 3 : 2); s++) ctx.spawn('seal', b.x + (Math.random() - 0.5) * 160, b.y + (Math.random() - 0.5) * 160)
+    else { fan(ctx, b, aim - 0.35, rage ? 6 : 4, 0.5, 340, 10, 17, '#f0f9ff'); fan(ctx, b, aim + 0.35, rage ? 6 : 4, 0.5, 340, 10, 17, '#f0f9ff') }
+    b.next = 1.9 / k
+  } else if (b.id === 'larva') {
     const a = pick(3)
     if (a === 0) b.dash = { a: aimAt(b, ctx), t: 1.6, run: 0.8 } // aviso 0,8 s y carrera 0,8 s
     else if (a === 1) fan(ctx, b, aimAt(b, ctx), rage ? 7 : 5, 1.0, 260, 9, 15, '#bef264')
@@ -245,6 +301,72 @@ export function drawBoss(g, b, x, y, t, toScreen) {
     g.fillStyle = '#e11d48'; circle(g, r * 0.35, 0, r * 0.45); g.fill()
     g.fillStyle = '#000'; circle(g, r * 0.45, 0, r * 0.2); g.fill()
     g.fillStyle = '#fff'; circle(g, r * 0.32, -r * 0.15, r * 0.08); g.fill()
+  } else if (b.id === 'yeti') {
+    // Yeti Colosal: brazos enormes, pelo blanco, cara azul con colmillos y cuernos de hielo
+    const sw = Math.sin(t * 6) * 0.3
+    g.fillStyle = hit ? '#fecaca' : '#e2e8f0'
+    for (const s of [-1, 1]) { g.save(); g.rotate(s * (1 + sw * s)); g.beginPath(); g.ellipse(r * 0.85, 0, r * 0.7, r * 0.28, 0, 0, Math.PI * 2); g.fill(); g.fillStyle = '#7dd3fc'; circle(g, r * 1.5, 0, r * 0.22); g.fill(); g.restore(); g.fillStyle = hit ? '#fecaca' : '#e2e8f0' }
+    g.fillStyle = hit ? '#fee2e2' : '#f8fafc'
+    for (let i = 0; i < 14; i++) { const a = (i / 14) * Math.PI * 2; circle(g, Math.cos(a) * r * 0.78, Math.sin(a) * r * 0.78, r * 0.32); g.fill() }
+    circle(g, 0, 0, r * 0.88); g.fill()
+    g.fillStyle = '#38bdf8'; g.beginPath(); g.ellipse(r * 0.45, 0, r * 0.38, r * 0.5, 0, 0, Math.PI * 2); g.fill()
+    for (const s of [-1, 1]) { g.fillStyle = '#082f49'; circle(g, r * 0.55, s * r * 0.2, r * 0.08); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(r * 0.75, s * r * 0.1); g.lineTo(r * 1.05, s * r * 0.2); g.lineTo(r * 0.78, s * r * 0.28); g.closePath(); g.fill() }
+    g.fillStyle = '#e0f2fe'; g.strokeStyle = '#0369a1'; g.lineWidth = 2
+    for (const s of [-1, 1]) { g.beginPath(); g.moveTo(-r * 0.1, s * r * 0.55); g.lineTo(-r * 0.7, s * r * 1.15); g.lineTo(-r * 0.35, s * r * 0.45); g.closePath(); g.fill(); g.stroke() }
+  } else if (b.id === 'hydra') {
+    // Hidra de Escarcha: cuerpo de hielo y tres cuellos con cabeza que se balancean
+    g.fillStyle = hit ? '#fecaca' : '#0369a1'
+    g.beginPath(); g.ellipse(-r * 0.15, 0, r * 0.9, r * 0.75, 0, 0, Math.PI * 2); g.fill()
+    g.strokeStyle = '#082f49'; g.lineWidth = 3; g.stroke()
+    for (const [i, off] of [[0, -0.6], [1, 0], [2, 0.6]]) {
+      const w = Math.sin(t * 4 + i * 2) * 0.15, a = off + w
+      const hx = Math.cos(a) * r * 1.25, hy = Math.sin(a) * r * 1.25
+      g.strokeStyle = hit ? '#fecaca' : '#0ea5e9'; g.lineWidth = r * 0.28; g.lineCap = 'round'
+      g.beginPath(); g.moveTo(r * 0.2, Math.sin(off) * r * 0.3); g.quadraticCurveTo(Math.cos(a) * r * 0.8, Math.sin(a) * r * 0.9 + w * 20, hx, hy); g.stroke()
+      g.lineCap = 'butt'
+      g.save(); g.translate(hx, hy); g.rotate(a)
+      g.fillStyle = hit ? '#fee2e2' : '#7dd3fc'; g.beginPath(); g.ellipse(0, 0, r * 0.32, r * 0.22, 0, 0, Math.PI * 2); g.fill()
+      g.fillStyle = '#ecfeff'; g.beginPath(); g.moveTo(r * 0.2, -r * 0.12); g.lineTo(r * 0.5, 0); g.lineTo(r * 0.2, r * 0.12); g.closePath(); g.fill()
+      g.fillStyle = '#082f49'; for (const s of [-1, 1]) { circle(g, r * 0.08, s * r * 0.1, r * 0.05); g.fill() }
+      g.restore()
+    }
+    g.fillStyle = 'rgba(224,242,254,0.8)'
+    for (let i = 0; i < 5; i++) { const x = -r * 0.8 + i * r * 0.3; g.beginPath(); g.moveTo(x, -r * 0.55); g.lineTo(x + r * 0.12, -r * 0.95); g.lineTo(x + r * 0.24, -r * 0.55); g.closePath(); g.fill() }
+  } else if (b.id === 'wraith') {
+    // Espectro Gélido: capa de niebla helada que ondea, cara de hielo con ojos blancos y corona de carámbanos
+    for (let i = 0; i < 7; i++) {
+      const a = Math.PI * 0.65 + (i / 6) * Math.PI * 0.7, w = Math.sin(t * 3 + i) * 0.25
+      g.fillStyle = `rgba(165,243,252,${0.25 + (i % 2) * 0.15})`
+      g.beginPath(); g.moveTo(Math.cos(a - 0.2) * r * 0.7, Math.sin(a - 0.2) * r * 0.7)
+      g.quadraticCurveTo(Math.cos(a + w) * r * 1.6, Math.sin(a + w) * r * 1.6, Math.cos(a + w * 2) * r * 2.1, Math.sin(a + w * 2) * r * 2.1)
+      g.lineTo(Math.cos(a + 0.2) * r * 0.7, Math.sin(a + 0.2) * r * 0.7); g.closePath(); g.fill()
+    }
+    const body = g.createRadialGradient(r * 0.2, -r * 0.2, 3, 0, 0, r)
+    body.addColorStop(0, hit ? '#ffffff' : '#ecfeff'); body.addColorStop(1, hit ? '#f87171' : '#0e7490')
+    g.fillStyle = body; circle(g, 0, 0, r); g.fill()
+    g.strokeStyle = '#164e63'; g.lineWidth = 3; g.stroke()
+    const glow = 0.6 + 0.4 * Math.sin(t * 8)
+    for (const s of [-1, 1]) { g.fillStyle = '#082f49'; g.beginPath(); g.ellipse(r * 0.4, s * r * 0.28, r * 0.2, r * 0.13, s * 0.4, 0, Math.PI * 2); g.fill(); g.fillStyle = `rgba(255,255,255,${glow})`; circle(g, r * 0.44, s * r * 0.28, r * 0.08); g.fill() }
+    g.fillStyle = '#e0f2fe'; g.strokeStyle = '#0369a1'; g.lineWidth = 1.5
+    for (let i = 0; i < 5; i++) { const a = Math.PI + (i - 2) * 0.35; g.beginPath(); g.moveTo(Math.cos(a - 0.12) * r * 0.85, Math.sin(a - 0.12) * r * 0.85); g.lineTo(Math.cos(a) * r * 1.45, Math.sin(a) * r * 1.45); g.lineTo(Math.cos(a + 0.12) * r * 0.85, Math.sin(a + 0.12) * r * 0.85); g.closePath(); g.fill(); g.stroke() }
+  } else if (b.id === 'mammoth') {
+    // Mamut Glacial: cuerpo enorme de pelo azulado, trompa, colmillos de hielo y lomo con carámbanos
+    g.fillStyle = hit ? '#fecaca' : '#475569'
+    for (const [lx, ly] of [[r * 0.45, -r * 0.75], [r * 0.45, r * 0.75], [-r * 0.5, -r * 0.75], [-r * 0.5, r * 0.75]]) { circle(g, lx + Math.sin(t * 6 + lx) * 3, ly, r * 0.22); g.fill() }
+    const body = g.createRadialGradient(-r * 0.2, -r * 0.3, 4, 0, 0, r)
+    body.addColorStop(0, hit ? '#fee2e2' : '#94a3b8'); body.addColorStop(1, hit ? '#dc2626' : '#334155')
+    g.fillStyle = body; g.beginPath(); g.ellipse(0, 0, r, r * 0.8, 0, 0, Math.PI * 2); g.fill()
+    g.strokeStyle = '#1e293b'; g.lineWidth = 3; g.stroke()
+    g.fillStyle = '#e0f2fe'
+    for (let i = 0; i < 6; i++) { const x = -r * 0.75 + i * r * 0.25; g.beginPath(); g.moveTo(x, -r * 0.1); g.lineTo(x + r * 0.1, -r * 0.45); g.lineTo(x + r * 0.2, -r * 0.1); g.closePath(); g.fill() }
+    g.fillStyle = hit ? '#fecaca' : '#64748b'; g.beginPath(); g.ellipse(r * 0.85, 0, r * 0.38, r * 0.42, 0, 0, Math.PI * 2); g.fill()
+    g.strokeStyle = hit ? '#fecaca' : '#64748b'; g.lineWidth = r * 0.16; g.lineCap = 'round'
+    const tr = Math.sin(t * 3) * 0.3
+    g.beginPath(); g.moveTo(r * 1.1, 0); g.quadraticCurveTo(r * 1.55, tr * r, r * 1.45, r * (0.35 + tr)); g.stroke()
+    g.strokeStyle = '#f0f9ff'; g.lineWidth = r * 0.1
+    for (const s of [-1, 1]) { g.beginPath(); g.moveTo(r * 1.0, s * r * 0.25); g.quadraticCurveTo(r * 1.6, s * r * 0.45, r * 1.5, s * r * 0.05); g.stroke() }
+    g.lineCap = 'butt'
+    g.fillStyle = '#0f172a'; for (const s of [-1, 1]) { circle(g, r * 0.9, s * r * 0.22, r * 0.06); g.fill() }
   } else {
     // rey alien: cuatro brazos, cuerpo morado y corona dorada
     g.strokeStyle = '#3b0764'; g.lineWidth = 10; g.lineCap = 'round'

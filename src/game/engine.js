@@ -10,8 +10,8 @@ import { atBaseDoor, drawBase, pushBase, underBase } from './station'
 import { SUPER, brushOffset, drawVehicle, rideIdx, vehicle, vehicleExtras } from './vehicles'
 import { SPIN_MOON, SPIN_NEW, addSpin, spin, tickSpins, wheelPrompt } from './roulette'
 import { ENTRY, IH, IW, ROOMS, canWalk, drawInteriorDynamic, isExit, isLocked, lockedDoorNear, machineNear, nearDesk, nearWheel, padAt, renderInterior, roomEntry, setUnlocked } from './interior'
-import { ENEMIES, MAX_HP, WEAPONS, drawBlast, drawBullet, drawChest, drawCrystal, drawEnemy, drawOrb, drawWeapon, makeEnemy, moonDmg, moonK, partyDmg, partyHp, weapon } from './aliens'
-import { BOSSES, BOSS_DMG, CONTACT_DMG, PHASE_NAMES, drawBoss, makeBoss, phaseOf, updateBoss } from './bosses'
+import { ENEMIES, MAX_HP, WEAPONS, drawBlast, drawBullet, drawChest, drawCrystal, drawEnemy, drawOrb, drawWeapon, iceType, makeEnemy, moonDmg, moonK, partyDmg, partyHp, weapon } from './aliens'
+import { BOSSES, BOSS_DMG, caveBossFor, CONTACT_DMG, PHASE_NAMES, drawBoss, makeBoss, phaseOf, updateBoss } from './bosses'
 import { drawPart } from './parts'
 import { PARTS } from './parts'
 import { moonUnlocks } from './unlocks'
@@ -1456,10 +1456,11 @@ export class Engine {
     const armed = ((at?.p ?? s).lv.gun || 0) >= 1
     let type = r < 0.07 ? 'titan' : armed && r < 0.2 ? 'spitter' : armed && r < 0.32 ? 'bomber' : r < 0.6 ? 'brute' : 'runner'
     if (s.moon >= 1 && armed && type === 'brute' && Math.random() < 0.4) type = 'ravager' // desde la segunda luna
-    // Luna Glacial: 6 de cada 10 son bichos del hielo (las focas y los cristálidos, solo si ya tienes arma)
-    if (isIce(s.moon) && Math.random() < 0.6) {
+    // Luna Glacial: SOLO bichos del hielo (los que disparan, embisten o llevan armadura, solo si ya tienes arma)
+    if (isIce(s.moon)) {
       const q = Math.random()
-      type = q < 0.4 || !armed ? (q < 0.75 || !armed ? 'frostling' : 'moth') : q < 0.65 ? 'seal' : q < 0.85 ? 'crystalid' : 'moth'
+      type = !armed ? (q < 0.7 ? 'frostling' : 'yeti')
+        : q < 0.2 ? 'frostling' : q < 0.32 ? 'moth' : q < 0.46 ? 'yeti' : q < 0.58 ? 'seal' : q < 0.7 ? 'icespitter' : q < 0.8 ? 'crystalid' : q < 0.9 ? 'shardbomb' : q < 0.96 ? 'frostgiant' : 'yeti'
     }
     const a = Math.random() * Math.PI * 2, d = 650 + Math.random() * 300
     const x = mod(c.x + Math.cos(a) * d, WORLD_W), y = mod(c.y + Math.sin(a) * d, WORLD_H)
@@ -1583,8 +1584,11 @@ export class Engine {
     this.orbs = []
     this.rings = []
     this.marks = []
-    if (!(s.bosses || []).includes(b.i)) s.bosses = [...(s.bosses || []), b.i]
-    this.dropAt = { x: b.x, y: b.y } // la pieza cae donde muere el jefe: hay que ir a cogerla
+    const base = B.base ?? b.i // jefes de hielo: cuentan como el de su cueva
+    for (const id of [base, b.i]) if (!(s.bosses || []).includes(id)) s.bosses = [...(s.bosses || []), id]
+    if (B.ice && !(s.iceBosses ||= []).includes(base)) s.iceBosses.push(base)
+    const wantPart = this.partWanted()
+    if (wantPart) this.dropAt = { x: b.x, y: b.y } // la pieza cae donde muere el jefe: hay que ir a cogerla
     // cobra cada uno de los que están en la cueva (online: también los invitados, con su ficha)
     let shown = 0
     for (const pl of this.cavePlayers()) {
@@ -1595,7 +1599,7 @@ export class Engine {
     }
     if (!this.ghost) this.stat('bossKills')
     this.floats.push({ cave: true, x: b.x, y: b.y - 40, t: 0, text: `+${shown}` })
-    this.caveNotice(`¡${B.name} derrotado! Ha soltado una pieza de la nave: la recoge uno que no la tenga`, true)
+    this.caveNotice(wantPart ? `¡${B.name} derrotado! Ha soltado una pieza de la nave: la recoge uno que no la tenga` : `¡${B.name} derrotado! +${fmt(shown)} monedas`, true)
   }
 
   // Jugadores en la cueva en la que se está jugando: tú (si estás) y los invitados que hay dentro
@@ -1670,7 +1674,8 @@ export class Engine {
         if (this.boss || this.caveSpawned.has(k) || !players.some((q) => Math.hypot(p.x - q.x, p.y - q.y) <= 650)) return
         this.caveSpawned.add(k)
         // desde la segunda luna, uno de cada tres brutos de las cuevas es un devastador
-        const type = s.moon >= 1 && p.type === 'brute' && k % 3 === 0 ? 'ravager' : p.type
+        let type = s.moon >= 1 && p.type === 'brute' && k % 3 === 0 ? 'ravager' : p.type
+        if (isIce(s.moon)) type = k % 4 === 1 && type === 'runner' ? 'moth' : k % 5 === 2 && type === 'brute' ? 'crystalid' : iceType(type, s.moon) // cuevas de hielo: solo bichos del hielo
         this.enemies.push(makeEnemy(type, p.x, p.y, s.moon, this.party()))
       })
     }
@@ -1694,8 +1699,8 @@ export class Engine {
           e.fuse -= dt
           if (e.fuse <= 0) {
             e.hp = 0 // explota sola: no da monedas
-            this.blasts.push({ x: e.x, y: e.y, r: 90, t: 0, cave: s.scene === 'cave', color: '#f97316' })
-            if (d < 90 + BODY_R) this.hurt(30, tgt)
+            this.blasts.push({ x: e.x, y: e.y, r: 90, t: 0, cave: s.scene === 'cave', color: T.chill ? '#bae6fd' : '#f97316' })
+            if (d < 90 + BODY_R) { this.hurt(30, tgt); if (T.chill) this.chill(tgt, T.chill) } // bola de escarcha: además te deja helado
           }
           continue
         }
@@ -1728,9 +1733,9 @@ export class Engine {
         e.side ||= Math.random() < 0.5 ? 1 : -1
         dir = d > 400 ? 0 : d < 250 ? Math.PI : (Math.PI / 2) * e.side
         if (d < 560 && e.cd <= 0) {
-          e.cd = 2.2
-          const a = e.a + (Math.random() - 0.5) * 0.12
-          this.orbs.push({ x: e.x + Math.cos(a) * T.r, y: e.y + Math.sin(a) * T.r, vx: Math.cos(a) * 320, vy: Math.sin(a) * 320, r: 7, dmg: T.dmg, color: '#a3e635', life: 2.5 })
+          e.cd = T.shotCd ?? 2.2
+          const a = e.a + (Math.random() - 0.5) * 0.12, v = T.shotV ?? 320
+          this.orbs.push({ x: e.x + Math.cos(a) * T.r, y: e.y + Math.sin(a) * T.r, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: 7, dmg: T.dmg, color: T.shotColor ?? '#a3e635', life: 2.5, chill: T.shotChill })
         }
       }
       if (d < 1600 && (d > T.r + BODY_R - 4 || T.ranged)) {
@@ -1754,8 +1759,8 @@ export class Engine {
       for (const q of players) if (Math.hypot(q.x - b.x, q.y - b.y) < Math.hypot(tg.x - b.x, tg.y - b.y)) tg = q
       updateBoss(b, dt, {
         px: tg.x, py: tg.y, arena: A,
-        shoot: (x, y, a, speed, r, dmg, color) => this.orbs.push({ x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, r, dmg: dmg * BOSS_DMG, color, life: 4 }),
-        ring: (x, y, max, speed, dmg, color) => this.rings.push({ x, y, r: 10, max, speed, dmg: dmg * BOSS_DMG, color, hit: false }),
+        shoot: (x, y, a, speed, r, dmg, color) => this.orbs.push({ x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, r, dmg: dmg * BOSS_DMG, color, life: 4, chill: BOSSES[b.i].ice ? 6 : 0 }),
+        ring: (x, y, max, speed, dmg, color) => this.rings.push({ x, y, r: 10, max, speed, dmg: dmg * BOSS_DMG, color, hit: false, chill: BOSSES[b.i].ice ? 14 : 0 }),
         mark: (x, y, r, delay, dmg, color) => this.marks.push({ x, y, r, t: delay, total: delay, dmg: dmg * BOSS_DMG, color }),
         spawn: (type, x, y) => { if (this.enemies.length < 12 && caveWalk(this.cave, x, y, 12)) this.enemies.push(makeEnemy(type, x, y, s.moon, this.party())) },
       })
@@ -1771,7 +1776,8 @@ export class Engine {
       if (blocked) o.life = 0
       else {
         const pl = players.find((q) => Math.hypot(...sp.d(o.x, o.y, q.x, q.y)) < o.r + BODY_R - 2)
-        if (pl) { o.life = 0; this.hurt(o.dmg, pl) }
+        if (pl) { o.life = 0; this.hurt(o.dmg, pl); if (o.chill) this.chill(pl, o.chill) } // bolas de hielo: te enfrían
+
       }
     }
     this.orbs = this.orbs.filter((o) => o.life > 0)
@@ -1788,7 +1794,7 @@ export class Engine {
         if (rd > r0 - 20 && rd < w.r + 20) {
           const ra = Math.atan2(rdy, rdx)
           const safe = w.gaps?.some((gp) => Math.abs(Math.atan2(Math.sin(ra - gp.a), Math.cos(ra - gp.a))) < gp.w / 2)
-          if (!safe) { (w.hitBy ||= []).push(key); this.hurt(w.dmg, q) }
+          if (!safe) { (w.hitBy ||= []).push(key); this.hurt(w.dmg, q); if (w.chill) this.chill(q, w.chill) } // ondas heladas: te enfrían
         }
       }
     }
@@ -2144,9 +2150,12 @@ export class Engine {
   // Alguien entra en la arena del jefe (x, y): se despierta
   bossCheck(x, y) {
     const s = this.s, A = this.cave.arena
-    const bi = CAVES[s.cave].boss
-    // sale si a alguien de los que están aquí le falta su pieza (cada uno la suya: con 3 jugadores, 3 veces)
-    if (this.boss || this.bossDeath || this.dropAt || !this.partWanted() || Math.hypot(x - A.x, y - A.y) >= A.r - 90) return
+    const base = CAVES[s.cave].boss, bi = caveBossFor(base, s.moon)
+    // sale si a alguien de los que están aquí le falta su pieza (cada uno la suya: con 3 jugadores, 3 veces);
+    // en la Luna Glacial, además, si aún no habéis vencido al jefe de hielo de esta cueva
+    const iceLeft = isIce(s.moon) && !(s.iceBosses || []).includes(base)
+    if (this.boss || this.bossDeath || this.dropAt || !(this.partWanted() || iceLeft) || Math.hypot(x - A.x, y - A.y) >= A.r - 90) return
+
     const a = Math.atan2(y - A.y, x - A.x) + Math.PI
     this.boss = makeBoss(bi, A.x + Math.cos(a) * A.r * 0.4, A.y + Math.sin(a) * A.r * 0.4, s.moon)
     // los jefes normales crecen con la luna como los bichos (el difícil ya lo hace en makeBoss), y con más jugadores también
@@ -2252,11 +2261,12 @@ export class Engine {
       this.s.lavaRock = { x: R.x, y: R.y }
       if (!this.link) this.clearArenaRocks(R.x, R.y) // (el invitado se entera con la copia de la partida)
       this.rockShake = 26
-      for (const [r, c] of [[260, '#fde68a'], [170, '#f97316'], [90, '#ffffff']]) this.blasts.push({ x: R.x, y: R.y, r, t: 0, cave: false, color: c })
-      for (let k = 0; k < 40; k++) this.shards.push(this.shard(R.x, R.y, 40, k % 3 ? '#f97316' : '#57534e', 1.2))
+      const ice = isIce(this.s.moon)
+      for (const [r, c] of ice ? [[260, '#e0f2fe'], [170, '#38bdf8'], [90, '#ffffff']] : [[260, '#fde68a'], [170, '#f97316'], [90, '#ffffff']]) this.blasts.push({ x: R.x, y: R.y, r, t: 0, cave: false, color: c })
+      for (let k = 0; k < 40; k++) this.shards.push(this.shard(R.x, R.y, 40, ice ? (k % 3 ? '#7dd3fc' : '#ffffff') : k % 3 ? '#f97316' : '#57534e', 1.2))
       if (!this.link) { // (en el invitado no: se lo cuenta el anfitrión)
-        this.notices.push('¡Una piedra de lava! Sigue la flecha naranja y pulsa E junto a ella')
-        for (const m of this.mates) if (m.p) this.tell(m.p, '¡Ha caído una piedra de lava! Id todos: pulsad E junto a ella para luchar contra el Núcleo Lunar')
+        this.notices.push(ice ? '¡Ha caído un cristal glacial! Sigue la flecha azul y pulsa E junto a él' : '¡Una piedra de lava! Sigue la flecha naranja y pulsa E junto a ella')
+        for (const m of this.mates) if (m.p) this.tell(m.p, ice ? '¡Ha caído un cristal glacial! Id todos: pulsad E junto a él para luchar contra el Glaciar Vivo' : '¡Ha caído una piedra de lava! Id todos: pulsad E junto a ella para luchar contra el Núcleo Lunar')
       }
     }
     if (R.t >= ROCK_FALL_T + 1.5) this.rockFall = null
@@ -2266,7 +2276,8 @@ export class Engine {
   checkLava() {
     const L = this.s.lavaRock
     if (!L || this.final || (this.rockFall && !this.rockFall.hit) || this.dist(L.x, L.y) > LAVA_TALK) return
-    this.prompt = { text: this.mates.length ? 'Pulsa E: despertar al Núcleo Lunar (lucharéis todos)' : 'Pulsa E: despertar al Núcleo Lunar', ok: true, lava: true }
+    const who = isIce(this.s.moon) ? 'Glaciar Vivo' : 'Núcleo Lunar'
+    this.prompt = { text: this.mates.length ? `Pulsa E: despertar al ${who} (lucharéis todos)` : `Pulsa E: despertar al ${who}`, ok: true, lava: true }
   }
 
   // Flecha naranja hacia la piedra de lava (si no se ve en pantalla)
@@ -2280,16 +2291,17 @@ export class Engine {
     const x = this.W / 2 + Math.cos(a) * R, y = this.H / 2 + Math.sin(a) * R
     g.save()
     g.translate(x, y); g.rotate(a); g.scale(pulse, pulse)
-    g.shadowColor = '#f97316'; g.shadowBlur = 14
-    g.fillStyle = '#f97316'; g.strokeStyle = '#0f172a'; g.lineWidth = 2
+    const ice = isIce(this.s.moon), col = ice ? '#38bdf8' : '#f97316' // Luna Glacial: flecha azul hacia el cristal
+    g.shadowColor = col; g.shadowBlur = 14
+    g.fillStyle = col; g.strokeStyle = '#0f172a'; g.lineWidth = 2
     g.beginPath(); g.moveTo(18, 0); g.lineTo(-10, -13); g.lineTo(-4, 0); g.lineTo(-10, 13); g.closePath(); g.fill(); g.stroke()
     g.restore()
-    const label = `NÚCLEO LUNAR · ${Math.round(Math.hypot(dx, dy) / 20)} M`
+    const label = `${ice ? 'GLACIAR VIVO' : 'NÚCLEO LUNAR'} · ${Math.round(Math.hypot(dx, dy) / 20)} M`
     g.font = '700 12px "Chakra Petch", system-ui'; g.textAlign = 'center'
     const w = g.measureText(label).width + 14
     const tx = this.W / 2 + Math.cos(a) * (R + 26 + (w / 2) * Math.abs(Math.cos(a))), ty = this.H / 2 + Math.sin(a) * (R + 32)
-    plate(g, tx, ty - 10, w, 20, 'rgba(15,23,42,0.92)', '#f97316')
-    g.fillStyle = '#fed7aa'; g.fillText(label, tx, ty + 4)
+    plate(g, tx, ty - 10, w, 20, 'rgba(15,23,42,0.92)', col)
+    g.fillStyle = ice ? '#e0f2fe' : '#fed7aa'; g.fillText(label, tx, ty + 4)
   }
 
   // Empieza el terremoto: la arena se forma alrededor de la piedra de lava y todos los que estáis en
@@ -2461,13 +2473,13 @@ export class Engine {
         m.p.hp = this.maxHp(m.p)
         m.p.bucket = 0
         m.deaths = (m.deaths ?? 0) + 1 // su navegador le devuelve a la puerta de la base
-        this.tell(m.p, `¡El ${name} os ha vencido! La piedra de lava sigue ahí: volved a intentarlo`)
+        this.tell(m.p, name === 'Glaciar Vivo' ? '¡El Glaciar Vivo os ha vencido! El cristal glacial sigue ahí: volved a intentarlo' : `¡El ${name} os ha vencido! La piedra de lava sigue ahí: volved a intentarlo`)
       }
       m.down = false
     }
     this.stat('finalDeaths')
     this.notices.push(`¡El ${name} te ha vencido! Vuelves a la base…`)
-    this.notices.push('La piedra de lava sigue ahí: sigue la flecha naranja y pulsa E para volver a pelear')
+    this.notices.push(name === 'Glaciar Vivo' ? 'El cristal glacial sigue ahí: sigue la flecha azul y pulsa E para volver a pelear' : 'La piedra de lava sigue ahí: sigue la flecha naranja y pulsa E para volver a pelear')
   }
 
   // Todos derribados (el último ha sido un invitado mientras tú ya estabas en el suelo): a la base
@@ -3808,11 +3820,11 @@ export class Engine {
     const RF = this.rockFall
     if (this.s.lavaRock && !this.final && !(RF && !RF.hit)) {
       const [sx, sy] = this.toScreen(this.s.lavaRock.x, this.s.lavaRock.y)
-      if (this.onScreen(sx, sy, 300)) drawLavaRock(g, sx, sy, t, this.prompt?.lava)
+      if (this.onScreen(sx, sy, 300)) drawLavaRock(g, sx, sy, t, this.prompt?.lava, isIce(this.s.moon))
     }
     if (RF && !RF.hit) {
       const [sx, sy] = this.toScreen(RF.x, RF.y)
-      drawRockFall(g, sx, sy, Math.min(1, RF.t / ROCK_FALL_T), t)
+      drawRockFall(g, sx, sy, Math.min(1, RF.t / ROCK_FALL_T), t, isIce(this.s.moon))
     }
     // jefe final: grietas del suelo y muro de la arena
     const F = this.final

@@ -1074,7 +1074,7 @@ export class GuestEngine extends Engine {
       if (v) return { text: `Pulsa E: ayudar a ${v.name} (${v.role})`, ok: true, lost: true }
     }
     const L = s.lavaRock
-    if (L && !(this.rockFall && !this.rockFall.hit) && this.dist(L.x, L.y) < LAVA_TALK) return { text: 'Pulsa E: despertar al Núcleo Lunar (lucharéis todos)', ok: true, lava: true }
+    if (L && !(this.rockFall && !this.rockFall.hit) && this.dist(L.x, L.y) < LAVA_TALK) return { text: isIce(this.s.moon) ? 'Pulsa E: despertar al Glaciar Vivo (lucharéis todos)' : 'Pulsa E: despertar al Núcleo Lunar (lucharéis todos)', ok: true, lava: true }
     for (const [i, c] of CAVES.entries()) {
       if (!s.caves.includes(i)) continue
       const [x, y] = this.caveXY(c)

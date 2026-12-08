@@ -256,7 +256,7 @@ function enterPhase(F, ph, ctx) {
   crown(F, ctx, 28, Math.random(), 250, 10, 14, colOf(F)[ph])
   sched(F, 1.4, () => waves(F, ctx, 3))
   const adds = ice
-    ? ph === 1 ? ['frostling', 'frostling', 'seal', 'seal'] : ['frostling', 'frostling', 'seal', 'seal', 'crystalid', 'crystalid', 'moth']
+    ? ph === 1 ? ['frostling', 'icespitter', 'yeti', 'seal', 'shardbomb'] : ['icespitter', 'icespitter', 'yeti', 'seal', 'crystalid', 'shardbomb', 'moth', 'frostgiant']
     : ph === 1 ? ['spitter', 'spitter', 'bomber', 'bomber'] : ['spitter', 'spitter', 'bomber', 'bomber', 'bomber', 'brute', 'brute']
   adds.forEach((type, i) => {
     const a = (i / adds.length) * TAU
@@ -1160,7 +1160,8 @@ const LAVA_SHAPE = (() => {
   return Array.from({ length: 14 }, (_, i) => [(i / 14) * TAU, 0.82 + r() * 0.26])
 })()
 
-export function drawLavaRock(g, x, y, t, near = false) {
+export function drawLavaRock(g, x, y, t, near = false, ice = false) {
+  if (ice) return drawIceCrystal(g, x, y, t, near)
   const R = LAVA_R
   const p = 0.5 + 0.5 * Math.sin(t * 3)
   g.save()
@@ -1209,8 +1210,87 @@ export function drawLavaRock(g, x, y, t, near = false) {
 
 // Piedra cayendo (k = 0 arriba … 1 en el suelo): bola de fuego con estela que baja en diagonal
 // hasta (x, y), con su sombra que crece. Al llegar a 1 se dibuja el impacto en el motor.
-export function drawRockFall(g, x, y, k, t) {
+// Luna Glacial: en vez de la piedra de lava cae un CRISTAL GLACIAL, un pilar de hielo azul con el
+// ojo del Glaciar Vivo dormido dentro; alrededor el suelo se congela en estrella
+export function drawIceCrystal(g, x, y, t, near = false) {
+  const R = LAVA_R
+  const p = 0.5 + 0.5 * Math.sin(t * 2.4)
+  g.save()
+  g.translate(x, y)
+  const glow = g.createRadialGradient(0, 0, R * 0.4, 0, 0, R * (3 + p * 0.6))
+  glow.addColorStop(0, `rgba(125,211,252,${0.45 + p * 0.2})`); glow.addColorStop(1, 'rgba(125,211,252,0)')
+  g.fillStyle = glow; g.beginPath(); g.arc(0, 0, R * (3 + p * 0.6), 0, TAU); g.fill()
+  // escarcha en estrella sobre el suelo
+  g.strokeStyle = `rgba(240,249,255,${0.6 + p * 0.3})`; g.lineWidth = 3; g.lineCap = 'round'
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * TAU + 0.2, L = R * (1.6 + (i % 2) * 0.6)
+    g.beginPath(); g.moveTo(Math.cos(a) * R * 0.7, Math.sin(a) * R * 0.5); g.lineTo(Math.cos(a) * L, Math.sin(a) * L * 0.7); g.stroke()
+    const mx = Math.cos(a) * L * 0.75, my = Math.sin(a) * L * 0.52
+    for (const s of [-1, 1]) { g.beginPath(); g.moveTo(mx, my); g.lineTo(mx + Math.cos(a + s * 0.7) * 14, my + Math.sin(a + s * 0.7) * 10); g.stroke() }
+  }
+  g.lineCap = 'butt'
+  g.fillStyle = 'rgba(15,40,70,0.35)'; g.beginPath(); g.ellipse(6, 10, R * 1.1, R * 0.55, 0, 0, TAU); g.fill()
+  // cristales: uno grande en medio y otros más pequeños alrededor
+  const shard = (cx, cy, w, h, lean, dark) => {
+    g.save(); g.translate(cx, cy); g.rotate(lean)
+    const gr = g.createLinearGradient(-w, 0, w, 0)
+    gr.addColorStop(0, dark ? '#38bdf8' : '#e0f2fe'); gr.addColorStop(0.5, '#ffffff'); gr.addColorStop(1, dark ? '#0369a1' : '#7dd3fc')
+    g.fillStyle = gr
+    g.beginPath(); g.moveTo(-w, 0); g.lineTo(-w * 0.8, -h * 0.75); g.lineTo(0, -h); g.lineTo(w * 0.8, -h * 0.75); g.lineTo(w, 0); g.lineTo(0, w * 0.5); g.closePath(); g.fill()
+    g.strokeStyle = '#075985'; g.lineWidth = 2; g.stroke()
+    g.strokeStyle = 'rgba(255,255,255,0.8)'; g.lineWidth = 1.5
+    g.beginPath(); g.moveTo(0, -h); g.lineTo(0, w * 0.4); g.stroke()
+    g.restore()
+  }
+  shard(-R * 0.6, R * 0.15, 11, R * 0.9, -0.45, true)
+  shard(R * 0.6, R * 0.2, 12, R * 1.0, 0.5, true)
+  shard(-R * 0.25, R * 0.3, 9, R * 0.6, -0.15, false)
+  shard(0, R * 0.25, 20, R * 1.9, 0, false)
+  // el ojo dormido dentro del cristal grande (se abre cuando te acercas)
+  const open = near ? 0.6 + 0.4 * p : 0.12
+  g.fillStyle = '#082f49'
+  g.beginPath(); g.ellipse(0, -R * 0.75, 9, 9 * open + 1, 0, 0, TAU); g.fill()
+  g.fillStyle = near ? '#ecfeff' : '#7dd3fc'
+  g.beginPath(); g.ellipse(0, -R * 0.75, 3.5, 4 * open + 0.5, 0, 0, TAU); g.fill()
+  // copos que suben
+  for (let k = 0; k < 7; k++) {
+    const f = (t * 0.4 + k / 7) % 1
+    g.fillStyle = `rgba(240,249,255,${1 - f})`
+    g.fillRect(Math.sin(k * 2.1 + f * 5) * R * 0.8, -R * 0.4 - f * 110, 3, 3)
+  }
+  g.strokeStyle = near ? `rgba(240,249,255,${0.6 + p * 0.4})` : `rgba(56,189,248,${0.35 + p * 0.3})`
+  g.lineWidth = 4; g.setLineDash([14, 10]); g.lineDashOffset = -t * 40
+  g.beginPath(); g.arc(0, 0, LAVA_TALK - 10, 0, TAU); g.stroke()
+  g.setLineDash([])
+  g.restore()
+}
+
+export function drawRockFall(g, x, y, k, t, ice = false) {
   const e = k * k
+  if (ice) {
+    // cometa de hielo: estela blanca y azul, sin fuego
+    const fx = x + (1 - e) * 520, fy = y - (1 - e) * 760
+    g.save()
+    g.fillStyle = `rgba(15,40,70,${0.1 + 0.3 * e})`
+    g.beginPath(); g.ellipse(x, y + 6, LAVA_R * (0.4 + e), LAVA_R * (0.3 + e * 0.7), 0, 0, TAU); g.fill()
+    g.strokeStyle = `rgba(125,211,252,${0.4 + 0.4 * Math.sin(t * 14)})`; g.lineWidth = 3
+    g.beginPath(); g.arc(x, y, LAVA_R * 2.2 * (1.2 - e * 0.4), 0, TAU); g.stroke()
+    for (let i = 10; i >= 0; i--) {
+      const q = Math.max(0, e - i * 0.03)
+      g.fillStyle = `rgba(${i < 4 ? '255,255,255' : '125,211,252'},${0.5 - i * 0.04})`
+      g.beginPath(); g.arc(x + (1 - q) * 520, y - (1 - q) * 760, LAVA_R * (0.8 - i * 0.06), 0, TAU); g.fill()
+    }
+    const halo = g.createRadialGradient(fx, fy, 4, fx, fy, LAVA_R * 1.4)
+    halo.addColorStop(0, '#ffffff'); halo.addColorStop(0.45, '#7dd3fc'); halo.addColorStop(1, 'rgba(14,165,233,0)')
+    g.fillStyle = halo; g.beginPath(); g.arc(fx, fy, LAVA_R * 1.4, 0, TAU); g.fill()
+    g.save(); g.translate(fx, fy); g.rotate(t * 4)
+    g.fillStyle = '#e0f2fe'; g.strokeStyle = '#0369a1'; g.lineWidth = 2
+    g.beginPath(); for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU, r = LAVA_R * (i % 2 ? 0.5 : 0.8); g[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r) } g.closePath(); g.fill(); g.stroke()
+    g.restore()
+    g.restore()
+    return
+  }
+
   const fx = x + (1 - e) * 520, fy = y - (1 - e) * 760
   g.save()
   // sombra en el suelo

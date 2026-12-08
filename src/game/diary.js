@@ -23,12 +23,25 @@ const CREATURE_TEXT = {
   scrapbot: 'Un robot de la estación que se volvió loco. Rápido y pesado.',
   loader: 'Robot de carga de la estación: lento, enorme y muy resistente.',
   sentry: 'Torreta de la estación que dispara a todo lo que se acerca.',
+  frostling: 'Bicho peludo de la Luna Glacial. Rápido, y cada mordisco te quita calor.',
+  seal: 'Se para, apunta y sale disparada sobre el hielo en línea recta. Apártate de su camino.',
+  crystalid: 'Lleva armadura de hielo: solo las armas de calor le hacen todo el daño. Al morir revienta en escarcha.',
+  moth: 'Casi invisible en la nieve: de lejos solo se ve su sombra.',
+  yeti: 'Fuerte y resistente. Sus golpes duelen y te dejan helado.',
+  icespitter: 'Escupe bolas de hielo desde lejos que te enfrían. Muévete de lado.',
+  shardbomb: 'Rueda hacia ti y revienta en escarcha: te daña y te deja casi congelado. Dispárale antes.',
+  frostgiant: 'Un coloso de hielo con armadura. Aguanta muchísimo; usa el calor contra él.',
 }
 const BOSS_TEXT = {
   larva: 'Un gusano gigante hecho de segmentos. Se mueve sin parar por su guarida.',
   golem: 'Un coloso de cristal. Lento, pero cada golpe suyo duele de verdad.',
   eye: 'El más duro de todos: cambia de fase y se protege con un escudo. Ve bien preparado.',
   king: 'El jefe de todos los aliens de la Luna.',
+  yeti: 'Jefe de hielo. Embiste, lanza bolas de nieve gigantes, provoca aludes y llama a sus crías.',
+  hydra: 'Jefe de hielo de tres cabezas: dispara tres abanicos a la vez y hace llover carámbanos.',
+  wraith: 'El jefe de hielo más duro: se desvanece, cambia de fase con escudo y desata ventiscas.',
+  mammoth: 'Jefe de hielo enorme: embiste, pisotea el suelo con ondas heladas y llama a las focas.',
+
 }
 const MINERAL_TEXT = {
   iron: 'Vetas naranjas de óxido. El mineral más fácil de encontrar.',
