@@ -763,20 +763,25 @@ export class Engine {
     this.tell(p, `Rebuscando en la taquilla: +${fmt(coins)} monedas`)
   }
 
-  powerStation() {
+  // Reactiva la sala de control: cobra quien la enciende (tú o un invitado online, p = su ficha)
+  powerStation(p = this.s) {
     const s = this.s, cv = this.cave
+    if (s.stationOn) return
     const left = this.enemies.filter((e) => cv.inControl(e.x, e.y)).length
-    if (left) { this.notices.push(`Quedan ${left} robot${left > 1 ? 's' : ''} en la sala: acaba con ellos para reactivarla`); return }
+    if (left) { this.tell(p, `Quedan ${left} robot${left > 1 ? 's' : ''} en la sala: acaba con ellos para reactivarla`); return }
     s.stationOn = true
     cv.spawns = []
     const ac = activeCave(s) // la red de radar encuentra la boca de la cueva que toca (no todas: van en orden)
     if (ac != null && !s.caves.includes(ac)) s.caves.push(ac)
-    const coins = Math.max(300, Math.round(this.lootKg() * this.price() * 6))
-    s.coins += coins
-    this.stat('stationOn')
+    const coins = Math.max(300, Math.round(this.lootKg(p) * this.price(p) * 6))
+    p.coins += coins
+    if (p === s) this.stat('stationOn')
     this.floats.push({ cave: true, x: cv.control.x, y: cv.control.y - 40, t: 0, text: `+${fmt(coins)}` })
-    this.notices.push(`¡Sala de control reactivada! +${fmt(coins)} monedas`)
-    this.notices.push('El radar ya marca la boca de la cueva que toca y el teletransportador de la entrada te lleva a la base')
+    this.tell(p, `¡Sala de control reactivada! +${fmt(coins)} monedas`)
+    // el radar y el teletransportador son para todos: se avisa a todos
+    const radar = 'El radar ya marca la boca de la cueva que toca y el teletransportador de la entrada te lleva a la base'
+    this.notices.push(radar)
+    for (const m of this.mates) if (m.p) this.tell(m.p, radar)
   }
 
   shard(x, y, r, color, life) {

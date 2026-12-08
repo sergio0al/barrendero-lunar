@@ -107,6 +107,7 @@ export class HostLink {
     if (d.t === 'in') g.mate.input = d
     else if (d.t === 'chest') this.chest(g, d.k)
     else if (d.t === 'locker') this.locker(g, d.i)
+    else if (d.t === 'power') this.power(g)
     else if (d.t === 'final') this.wakeFinal(g)
     else if (d.t === 'quest') { const msg = e.questAct(p, d.act); if (msg) e.tell(p, msg) } // sus misiones (son suyas)
     else if (d.t === 'respawn') { const m = g.mate; if (m.dead) { m.dead = false; p.hp = e.maxHp(p); m.deaths = (m.deaths ?? 0) + 1 } } // Reaparecer: a la base
@@ -163,6 +164,28 @@ export class HostLink {
     const fl = e.floats
     if (inst) e.floats = inst.floats
     try { e.lootLocker(i, m.p) } finally { if (inst) { inst.floats = e.floats; e.floats = fl } }
+  }
+
+  // El invitado reactiva la sala de control de la estación (con los robots de su copia de la estación)
+  power(g) {
+    const e = this.eng, m = g.mate, s = e.s
+    if (s.stationOn || m.loc !== 'cave:station') return
+    if (e.loc() === m.loc) {
+      const k = e.cave.control
+      if (Math.abs(m.x - k.x) < 170 && m.y > k.y - 20 && m.y - k.y < 130) e.powerStation(m.p)
+      return
+    }
+    const inst = this.caves.get(m.loc)
+    if (!inst) return
+    const k = inst.cave.control
+    if (!(Math.abs(m.x - k.x) < 170 && m.y > k.y - 20 && m.y - k.y < 130)) return
+    const saved = {}, scene = s.scene, cave = s.cave
+    for (const f of FIGHT) { saved[f] = e[f]; e[f] = inst[f] }
+    s.scene = 'cave'; s.cave = 'station'
+    try { e.powerStation(m.p) } finally {
+      for (const f of FIGHT) { inst[f] = e[f]; e[f] = saved[f] }
+      s.scene = scene; s.cave = cave
+    }
   }
 
   // El invitado ha pulsado E junto a la piedra de lava: sale el Núcleo Lunar para todos
@@ -808,6 +831,7 @@ export class GuestEngine extends Engine {
       else if (pr.exit) this.extract(() => this.exitCave())
       else if (pr.chest != null) { this.link.send({ t: 'chest', k: pr.chest }); s.caveLoot.push(`${s.cave}-${pr.chest}`) } // lo abre el anfitrión (y te paga a ti); se ve abierto ya
       else if (pr.search != null) this.search = { i: pr.search, t: 0, dur: 1.2 } // rebuscar en la taquilla (al terminar, se lo pides al anfitrión)
+      else if (pr.power) this.link.send({ t: 'power' }) // reactivar la sala de control (lo hace el anfitrión y te paga a ti)
       else if (pr.lava) this.link.send({ t: 'final' }) // sale el Núcleo Lunar (lo lleva el anfitrión)
       else if (pr.lost) { this.link.send({ t: 'lost' }); if (s.lost) { s.lost.follow = true; s.lost.by = this.myId } } // te sigue (lo mueve el anfitrión)
       else if (pr.talk) { this.talkTo = pr.talk; sfx('talk') } // tus misiones: las abre GuestGame
@@ -1093,6 +1117,11 @@ export class GuestEngine extends Engine {
       else this.prompt = { text: 'Pulsa E: rebuscar en la taquilla', ok: true, search: i }
       return
     }
+    // la consola de la sala de control (como en stationPrompt del anfitrión)
+    const k = cv.control
+    if (Math.abs(s.cx - k.x) < 150 && s.cy > k.y && s.cy - k.y < 110)
+      this.prompt = s.stationOn ? { text: 'Sala de control funcionando', ok: false } : { text: 'Pulsa E: reactivar la sala de control', ok: true, power: true }
+
 
   }
 
