@@ -19,20 +19,32 @@ const clock = (sec) => {
   return h ? `${h}:${p(m)}:${p(s)}` : `${p(m)}:${p(s)}`
 }
 
-// Cronómetro de la luna: cuánto llevas limpiando esta luna, y lo que tardaste en la anterior
+// Cronómetro de la luna: cuánto llevas limpiando esta luna, y lo que tardaste en la anterior.
+// Cifras normales (sin efectos), los segundos algo más pequeños y una barrita con el minuto en curso
 function MoonTimer({ time, times, moonIdx }) {
   const prev = times?.[moonIdx - 1]
+  const sec = Math.floor(time || 0), h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60
+  const p = (n) => String(n).padStart(2, '0')
+  const faster = prev != null && time < prev
   return (
-    <div className={`${panel} moon-glow px-4 pt-2.5 pb-3`}>
+    <div className={`${panel} px-4 pt-2.5 pb-3`}>
       <div className="flex items-center justify-between">
         <span className="ui-label">{L('Tiempo en esta luna', 'Time on this moon', 'Zeit auf diesem Mond')}</span>
         <span className="text-slate-300 text-base leading-none">☾</span>
       </div>
-      <div className="moon-font mt-1 text-[34px] leading-none text-center">{clock(time)}</div>
+      <div className="moon-digits mt-1 flex items-baseline justify-center font-bold text-white leading-none">
+        {h > 0 && <><span className="text-[32px]">{h}</span><span className="moon-colon text-[28px] text-sky-300 mx-0.5">:</span></>}
+        <span className="text-[32px]">{p(m)}</span>
+        <span className="moon-colon text-[28px] text-sky-300 mx-0.5">:</span>
+        <span className="text-[24px] text-slate-300">{p(s)}</span>
+      </div>
+      <div className="mt-2 h-[3px] rounded-full bg-slate-800 overflow-hidden">
+        <div className="h-full rounded-full bg-sky-400/80" style={{ width: `${(s / 59) * 100}%` }} />
+      </div>
       {prev != null && (
         <div className="mt-1.5 flex items-center justify-between text-[11px] font-semibold text-slate-400">
           <span>{L('Luna anterior', 'Previous moon', 'Voriger Mond')}</span>
-          <span className="moon-font text-[12px]">{clock(prev)}</span>
+          <span className={`moon-digits text-[12px] font-bold ${faster ? 'text-emerald-300' : 'text-slate-300'}`}>{clock(prev)}</span>
         </div>
       )}
     </div>
