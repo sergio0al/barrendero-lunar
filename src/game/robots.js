@@ -13,7 +13,11 @@ export const ROBOTS = [
   { id: 'ufo', name: 'Platillo volante', r: 95, v: 270, tank: 34000, pow: 0.7, cost: 2100000000 },
   { id: 'mothership', name: 'Nave nodriza OVNI', r: 110, v: 320, tank: 85000, pow: 0.8, cost: 15000000000 },
   // de la segunda luna en adelante (moon = luna mínima para comprarlo)
-  { id: 'swarm', name: 'Enjambre estelar', r: 130, v: 380, tank: 240000, pow: 0.9, cost: 6e11, moon: 1 },
+  // Luna Glacial: ice = trabajan al 100 % con el frío (los demás, al 70 %); heater = calienta a los jugadores cercanos
+  { id: 'penguin', name: 'Pingüibot', r: 112, v: 300, tank: 110000, pow: 0.82, cost: 4e10, moon: 1, ice: true, perk: 'Robot de hielo: rinde al 100 % en la Luna Glacial (los demás, al 70 %)' },
+  { id: 'plowbot', name: 'Quitanieves autónomo', r: 122, v: 340, tank: 170000, pow: 0.86, cost: 1.6e11, moon: 1, ice: true, perk: 'Robot de hielo: rinde al 100 % en la Luna Glacial (los demás, al 70 %)' },
+  { id: 'swarm', name: 'Dron calefactor', r: 130, v: 380, tank: 240000, pow: 0.9, cost: 6e11, moon: 1, ice: true, heater: true, perk: 'Robot de hielo que da calor: los que estén cerca no se congelan' },
+
 ]
 
 // Modelos que vuelan: sombra más separada y suave
@@ -366,14 +370,39 @@ const designs = {
 }
 
 // Dibuja un robot. a = rumbo; load/cap para la barrita de depósito (opcional).
-// Enjambre estelar: la nave nodriza en tonos cian con tres drones que la rodean
+// Dron calefactor: la nave nodriza en tonos naranjas con un halo de calor y tres drones que la rodean
 designs.swarm = (g, r, t) => {
-  g.save(); designs.mothership(tintCtx(g, 'hue-rotate(150deg) saturate(1.4)'), r * 0.8, t); g.restore() // teñida sin ctx.filter (lento)
+  const glow = g.createRadialGradient(0, 0, r * 0.3, 0, 0, r * 1.6)
+  glow.addColorStop(0, `rgba(251,146,60,${0.25 + 0.1 * Math.sin(t * 3)})`); glow.addColorStop(1, 'rgba(251,146,60,0)')
+  g.fillStyle = glow; circle(g, 0, 0, r * 1.6); g.fill()
+  g.save(); designs.mothership(tintCtx(g, 'hue-rotate(-40deg) saturate(1.5) brightness(1.05)'), r * 0.8, t); g.restore() // teñida sin ctx.filter (lento)
   for (let k = 0; k < 3; k++) {
     const a = t * 1.6 + (k * Math.PI * 2) / 3
-    g.save(); g.translate(Math.cos(a) * r * 0.95, Math.sin(a) * r * 0.95); designs.drone(g, r * 0.22, t); g.restore()
+    g.save(); g.translate(Math.cos(a) * r * 0.95, Math.sin(a) * r * 0.95); designs.drone(tintCtx(g, 'hue-rotate(-40deg) saturate(1.5)'), r * 0.22, t); g.restore()
   }
 }
+// Pingüibot: robot redondo blanco y negro que se desliza panza abajo con un cepillo en el pico
+designs.penguin = (g, r, t) => {
+  spinner(g, r * 0.95, 0, r * 0.38, t * 10, '#fde047', 8)
+  g.fillStyle = '#0f172a'; g.beginPath(); g.ellipse(0, 0, r * 0.95, r * 0.72, 0, 0, Math.PI * 2); g.fill()
+  g.fillStyle = '#f8fafc'; g.beginPath(); g.ellipse(r * 0.12, 0, r * 0.66, r * 0.5, 0, 0, Math.PI * 2); g.fill()
+  const f = Math.sin(t * 8) * 0.25
+  g.fillStyle = '#1e293b'
+  for (const s of [-1, 1]) { g.save(); g.translate(-r * 0.1, s * r * 0.7); g.rotate(s * (0.5 + f)); g.beginPath(); g.ellipse(-r * 0.3, 0, r * 0.4, r * 0.13, 0, 0, Math.PI * 2); g.fill(); g.restore() }
+  g.fillStyle = '#f97316'; g.beginPath(); g.moveTo(r * 0.95, -r * 0.12); g.lineTo(r * 1.2, 0); g.lineTo(r * 0.95, r * 0.12); g.closePath(); g.fill()
+  g.fillStyle = '#0f172a'; for (const s of [-1, 1]) { circle(g, r * 0.62, s * r * 0.2, r * 0.07); g.fill() }
+}
+// Quitanieves autónomo: tractor con pala delantera y luz giratoria
+designs.plowbot = (g, r, t) => {
+  for (const [x, y] of [[-r * 0.5, -r * 0.62], [-r * 0.5, r * 0.62], [r * 0.3, -r * 0.62], [r * 0.3, r * 0.62]]) wheel(g, x, y, r * 0.42, r * 0.22)
+  g.fillStyle = '#f59e0b'; rr(g, -r * 0.8, -r * 0.5, r * 1.45, r, r * 0.18); g.fill()
+  g.fillStyle = '#1e293b'; rr(g, -r * 0.45, -r * 0.34, r * 0.55, r * 0.68, r * 0.1); g.fill()
+  g.fillStyle = '#bae6fd'; rr(g, -r * 0.38, -r * 0.26, r * 0.4, r * 0.52, r * 0.08); g.fill()
+  g.fillStyle = '#94a3b8'
+  g.beginPath(); g.moveTo(r * 0.75, -r * 0.95); g.quadraticCurveTo(r * 1.05, 0, r * 0.75, r * 0.95); g.lineTo(r * 0.62, r * 0.95); g.quadraticCurveTo(r * 0.9, 0, r * 0.62, -r * 0.95); g.closePath(); g.fill()
+  g.fillStyle = Math.sin(t * 10) > 0 ? '#fb923c' : '#7c2d12'; circle(g, -r * 0.18, 0, r * 0.1); g.fill()
+}
+
 
 export function drawRobot(g, id, x, y, r, a, t, load = 0, cap = 0) {
   const full = cap > 0 && load >= cap

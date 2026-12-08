@@ -10,7 +10,11 @@ export const WEAPONS = [
   { id: 'ray', name: 'Cañón de rayos', dmg: 3, rate: 1.6, shots: 1, spread: 0, speed: 1050, cost: 600000, pierce: true, color: '#e879f9' },
   { id: 'nova', name: 'Lanzador nova', dmg: 4, rate: 1.8, shots: 3, spread: 0.3, speed: 950, cost: 9000000, pierce: true, color: '#facc15' },
   // de las lunas siguientes (moon = luna desde la que se venden): los enemigos allí aguantan más
-  { id: 'storm', name: 'Tormenta iónica', dmg: 7, rate: 2.2, shots: 3, spread: 0.25, speed: 1100, cost: 3e9, pierce: true, color: '#22d3ee', moon: 1 },
+  // Luna Glacial: heat = rompe la armadura de hielo (los cristálidos solo reciben el 35 % de las demás);
+  // freeze = s que deja lento al bicho; splash = daño en área al tocar; life = alcance (s de vuelo)
+  { id: 'flamer', name: 'Lanzallamas', dmg: 2.6, rate: 9, shots: 1, spread: 0.12, speed: 560, cost: 7e8, pierce: true, color: '#fb923c', moon: 1, heat: true, life: 0.42, perk: 'Corto alcance; derrite la armadura de hielo' },
+  { id: 'icicle', name: 'Cañón de carámbanos', dmg: 8, rate: 2, shots: 2, spread: 0.08, speed: 1150, cost: 3e9, pierce: true, color: '#a5f3fc', moon: 1, freeze: 1.4, perk: 'Atraviesa y deja lentos a los bichos' },
+  { id: 'storm', name: 'Granada de deshielo', dmg: 8, rate: 2.2, shots: 3, spread: 0.25, speed: 900, cost: 1.2e10, color: '#f97316', moon: 1, heat: true, splash: 70, perk: 'Explota en área y derrite la armadura de hielo' },
   { id: 'quasar', name: 'Cañón cuásar', dmg: 12, rate: 2.5, shots: 5, spread: 0.35, speed: 1200, cost: 2e11, pierce: true, color: '#f472b6', moon: 2 },
   { id: 'pulsar', name: 'Lanza púlsar', dmg: 20, rate: 2.8, shots: 5, spread: 0.32, speed: 1300, cost: 1.4e13, pierce: true, color: '#facc15', moon: 3 },
   { id: 'nebulon', name: 'Desintegrador nebular', dmg: 34, rate: 3, shots: 6, spread: 0.4, speed: 1350, cost: 1e15, pierce: true, color: '#34d399', moon: 4 },
@@ -36,6 +40,14 @@ export const ENEMIES = {
   scrapbot: { name: 'Robot averiado', hp: 2, dmg: 18, hitCd: 0.7, v: 150, r: 13, coins: 14 },
   loader: { name: 'Robot de carga', hp: 9, dmg: 36, hitCd: 1.1, v: 62, r: 24, coins: 70 },
   sentry: { name: 'Centinela', hp: 4, dmg: 12, hitCd: 0.9, v: 55, r: 16, coins: 30, ranged: true },
+  // Luna Glacial. chill = frío que te quita al tocarte (también con escudo: el frío no es daño)
+  frostling: { name: 'Escarchito', hp: 2, dmg: 12, hitCd: 0.7, v: 175, r: 12, coins: 18, chill: 24 },
+  // se desliza sobre el hielo: se para, apunta y sale disparada en línea recta (no puede girar)
+  seal: { name: 'Foca de hielo', hp: 4, dmg: 26, hitCd: 0.8, v: 80, r: 16, coins: 32, charger: true, chargeV: 760, chill: 10 },
+  // armadura de hielo: solo recibe el 35 % del daño si el arma no es de calor; al morir revienta en escarcha
+  crystalid: { name: 'Cristálido', hp: 6, dmg: 24, hitCd: 1, v: 68, r: 19, coins: 48, armor: 0.35, burst: 34 },
+  // casi invisible en la ventisca: de lejos solo se ve su sombra
+  moth: { name: 'Polilla de nieve', hp: 1.5, dmg: 14, hitCd: 0.6, v: 215, r: 10, coins: 22, hidden: true, chill: 12 },
 }
 
 // Dificultad según cuántos jugadores hay en la partida (solo los bichos y los jefes; la economía no
@@ -82,7 +94,7 @@ export function drawWeapon(g, id, x, y, a, k = 1) {
   g.translate(x, y)
   g.rotate(a)
   g.scale(k, k)
-  const len = { pistol: 14, rifle: 22, triple: 20, ray: 26, nova: 28, storm: 30, quasar: 32, pulsar: 34, nebulon: 35, supernova: 37 }[id] ?? 30
+  const len = { pistol: 14, rifle: 22, triple: 20, ray: 26, nova: 28, flamer: 24, icicle: 31, storm: 30, quasar: 32, pulsar: 34, nebulon: 35, supernova: 37 }[id] ?? 30
   const big = id === 'pulsar' || id === 'nebulon' || id === 'supernova'
   g.fillStyle = '#1f2937'
   rr(g, -6, -4, len + 6, 8, 3); g.fill()
@@ -90,6 +102,9 @@ export function drawWeapon(g, id, x, y, a, k = 1) {
   g.fillStyle = w.color
   rr(g, len - 4, -3, 6, 6, 2); g.fill()
   if (id === 'ray' || id === 'nova' || id === 'storm' || id === 'quasar' || big) { g.fillStyle = w.color; circle(g, 4, 0, 5); g.fill() }
+  if (id === 'flamer') { g.fillStyle = '#b91c1c'; rr(g, -4, 4, 14, 8, 3); g.fill(); g.fillStyle = `rgba(251,146,60,${0.5 + 0.4 * Math.sin(performance.now() / 60)})`; circle(g, len + 4, 0, 3.5); g.fill() } // depósito y llama piloto
+  if (id === 'icicle') { g.fillStyle = '#e0f2fe'; g.beginPath(); g.moveTo(len + 8, 0); g.lineTo(len - 2, -4); g.lineTo(len - 2, 4); g.closePath(); g.fill(); g.strokeStyle = '#a5f3fc'; g.lineWidth = 1.5; for (const yy of [-5, 5]) { g.beginPath(); g.moveTo(2, yy); g.lineTo(len - 6, yy * 0.5); g.stroke() } }
+
   if (id === 'storm' || id === 'quasar' || big) { g.strokeStyle = w.color; g.lineWidth = 1.5; for (const yy of [-6, 6]) { g.beginPath(); g.moveTo(0, yy); g.lineTo(len - 6, yy * 0.6); g.stroke() } }
   if (id === 'quasar' || big) { g.fillStyle = '#fff'; circle(g, len, 0, 2.5); g.fill() }
   if (big) { // aletas y núcleo que late
@@ -195,7 +210,59 @@ const designs = {
   },
 }
 
+// ---- Luna Glacial
+// Escarchito: bolita de pelo blanco con cuernos de hielo y vaho azul
+designs.frostling = (g, r, t, hit) => {
+  g.fillStyle = 'rgba(186,230,253,0.35)'; circle(g, r * 1.1 + Math.sin(t * 6) * 2, 0, r * 0.45); g.fill() // vaho
+  g.fillStyle = hit ? '#fecaca' : '#f8fafc'
+  for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2; circle(g, Math.cos(a) * r * 0.75, Math.sin(a) * r * 0.75, r * 0.38); g.fill() } // pelo
+  g.fillStyle = hit ? '#fee2e2' : '#e2e8f0'; circle(g, 0, 0, r * 0.85); g.fill()
+  g.fillStyle = '#7dd3fc'
+  for (const s of [-1, 1]) { g.beginPath(); g.moveTo(r * 0.2, s * r * 0.45); g.lineTo(r * 0.1, s * r * 1.15); g.lineTo(r * 0.5, s * r * 0.5); g.closePath(); g.fill() }
+  for (const s of [-1, 1]) { g.fillStyle = '#0c4a6e'; circle(g, r * 0.45, s * r * 0.25, 2.2); g.fill() }
+}
+// Foca de hielo: cuerpo gris azulado alargado con aletas; en la embestida deja estela de escarcha
+designs.seal = (g, r, t, hit, e) => {
+  const charging = e?.charge === 'wind', dashing = e?.charge === 'dash'
+  if (dashing) for (let i = 1; i <= 4; i++) { g.fillStyle = `rgba(224,242,254,${0.4 - i * 0.08})`; g.beginPath(); g.ellipse(-r * 0.9 * i, 0, r * 0.7, r * 0.45, 0, 0, Math.PI * 2); g.fill() }
+  g.fillStyle = hit ? '#fecaca' : '#475569'
+  for (const s of [-1, 1]) { g.beginPath(); g.ellipse(-r * 0.1, s * r * 0.7, r * 0.45, r * 0.16, s * 0.6, 0, Math.PI * 2); g.fill() }
+  g.beginPath(); g.moveTo(-r * 1.4, -r * 0.35); g.lineTo(-r * 1.7, 0); g.lineTo(-r * 1.4, r * 0.35); g.closePath(); g.fill()
+  const body = g.createLinearGradient(0, -r * 0.6, 0, r * 0.6)
+  body.addColorStop(0, hit ? '#fee2e2' : '#94a3b8'); body.addColorStop(1, hit ? '#dc2626' : '#334155')
+  g.fillStyle = body; g.beginPath(); g.ellipse(0, 0, r * 1.35, r * 0.62, 0, 0, Math.PI * 2); g.fill()
+  g.fillStyle = 'rgba(15,23,42,0.35)'; for (const [x, y] of [[-r * 0.5, -r * 0.2], [-r * 0.1, r * 0.25], [r * 0.3, -r * 0.15]]) { circle(g, x, y, r * 0.1); g.fill() }
+  g.fillStyle = charging ? '#ef4444' : '#0f172a'; for (const s of [-1, 1]) { circle(g, r * 0.95, s * r * 0.22, 2.4); g.fill() }
+  g.strokeStyle = '#e2e8f0'; g.lineWidth = 1; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(r * 1.2, s * 2); g.lineTo(r * 1.6, s * 6); g.stroke() }
+}
+// Cristálido: bicho acorazado con placas de hielo transparentes; el núcleo azul late dentro
+designs.crystalid = (g, r, t, hit) => {
+  g.strokeStyle = '#0c4a6e'; g.lineWidth = 3; g.lineCap = 'round'
+  for (let i = 0; i < 3; i++) { const w = Math.sin(t * 8 + i * 2) * 3; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(-r * 0.4 + i * r * 0.4, s * r * 0.5); g.lineTo(-r * 0.5 + i * r * 0.4 + w, s * r * 1.15); g.stroke() } }
+  g.lineCap = 'butt'
+  const core = 0.6 + 0.4 * Math.sin(t * 4)
+  g.fillStyle = hit ? '#fecaca' : `rgba(56,189,248,${core})`; circle(g, 0, 0, r * 0.45); g.fill()
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2
+    g.fillStyle = hit ? 'rgba(254,202,202,0.75)' : `rgba(186,230,253,${0.55 + (i % 2) * 0.2})`
+    g.beginPath(); g.moveTo(Math.cos(a) * r * 0.35, Math.sin(a) * r * 0.35); g.lineTo(Math.cos(a - 0.45) * r, Math.sin(a - 0.45) * r); g.lineTo(Math.cos(a) * r * 1.15, Math.sin(a) * r * 1.15); g.lineTo(Math.cos(a + 0.45) * r, Math.sin(a + 0.45) * r); g.closePath(); g.fill()
+    g.strokeStyle = 'rgba(255,255,255,0.7)'; g.lineWidth = 1; g.stroke()
+  }
+  g.fillStyle = '#082f49'; for (const s of [-1, 1]) { circle(g, r * 0.55, s * r * 0.18, 2.2); g.fill() }
+}
+// Polilla de nieve: alas blancas y peludas que aletean deprisa
+designs.moth = (g, r, t, hit) => {
+  const f = Math.abs(Math.sin(t * 24))
+  g.fillStyle = hit ? 'rgba(254,202,202,0.9)' : 'rgba(241,245,249,0.85)'
+  for (const s of [-1, 1]) { g.beginPath(); g.ellipse(-r * 0.1, s * r * (0.4 + f * 0.6), r * 0.85, r * (0.4 + f * 0.5), s * 0.4, 0, Math.PI * 2); g.fill() }
+  g.fillStyle = 'rgba(148,163,184,0.5)'; for (const s of [-1, 1]) { circle(g, -r * 0.1, s * r * (0.45 + f * 0.6), r * 0.18); g.fill() }
+  g.fillStyle = hit ? '#fca5a5' : '#cbd5e1'; g.beginPath(); g.ellipse(0, 0, r * 0.8, r * 0.28, 0, 0, Math.PI * 2); g.fill()
+  g.strokeStyle = '#94a3b8'; g.lineWidth = 1; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(r * 0.7, 0); g.quadraticCurveTo(r * 1.1, s * r * 0.2, r * 1.3, s * r * 0.5); g.stroke() }
+  g.fillStyle = '#1e293b'; for (const s of [-1, 1]) { circle(g, r * 0.65, s * r * 0.12, 1.6); g.fill() }
+}
+
 // Escupidor: babosa verde con un saco de ácido; la boca se hincha antes de disparar
+
 designs.spitter = (g, r, t, hit, e) => {
   const charge = e && e.cd < 0.5 ? 1 - Math.max(0, e.cd) / 0.5 : 0
   g.fillStyle = hit ? '#fecaca' : '#065f46'

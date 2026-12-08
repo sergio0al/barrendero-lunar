@@ -14,7 +14,11 @@ export const VEHICLES = [
   // no se compra: se construye con las 8 piezas perdidas en el hangar secreto de la base
   { id: 'super', name: 'Supernave estelar', v: 1200, w: 75, len: 52, cost: 0, special: true, light: 520 },
   // naves de las lunas siguientes: cada una pide haber llegado a su luna y trae un truco nuevo
-  { id: 'manta', name: 'Manta solar', v: 1300, w: 80, len: 54, cost: 1.6e11, moon: 1, light: 560, perk: 'Cepillo trasero: barre también por detrás' },
+  // Luna Glacial: ice.grip = no resbala · ice.warm = no te congelas · ice.melt = derrite la nieve compacta
+  // · ice.glide = más rápida sobre el hielo
+  { id: 'sled', name: 'Trineo polar', v: 1240, w: 76, len: 52, cost: 2.5e10, moon: 1, light: 540, bo: 26, ice: { grip: true }, perk: 'Clavos: no resbala sobre el hielo' },
+  { id: 'icebreaker', name: 'Rompehielos', v: 1300, w: 80, len: 56, cost: 9e10, moon: 1, light: 560, bo: 28, ice: { grip: true, warm: true, melt: true }, perk: 'No resbala, motor caliente (no te congelas) y derrite la nieve compacta' },
+  { id: 'manta', name: 'Aurora boreal', v: 1370, w: 84, len: 56, cost: 3e11, moon: 1, light: 580, bo: 28, ice: { grip: true, warm: true, melt: true, glide: 1.25 }, fx: { rear: true }, perk: 'Todo lo del Rompehielos, +25 % de velocidad sobre el hielo y cepillo trasero' },
   { id: 'comet', name: 'Cometa errante', v: 1420, w: 86, len: 56, cost: 1.2e13, moon: 2, light: 600, perk: 'Imán: atrae los cristales de lejos' },
   { id: 'hive', name: 'Colmena orbital', v: 1550, w: 92, len: 56, cost: 8e14, moon: 3, light: 640, perk: 'Dos drones barredores giran a tu alrededor' },
   { id: 'leviathan', name: 'Leviatán del vacío', v: 1700, w: 100, len: 60, cost: 6e16, moon: 4, light: 700, perk: 'Cepillos en las alas: barre a los dos lados' },
@@ -30,14 +34,18 @@ export const SHOP_VEH = VEHICLES.map((v, i) => i).filter((i) => !VEHICLES[i].spe
 export const nextVehicle = (l) => SHOP_VEH.find((i) => i > (l || 0)) ?? -1
 export const MAX_VEH = SHOP_VEH[SHOP_VEH.length - 1]
 // Trucos extra de las naves de las lunas: cepillos de más (relativos al asiento: f = adelante, s = al lado) e imán
+// (por nombre, no por número: cada nave de luna lleva los trucos de las anteriores; el Trineo y el
+// Rompehielos no tienen: su ventaja es el hielo)
+const MOON_SHIPS = ['manta', 'comet', 'hive', 'leviathan', 'singularity', 'lucky']
 export function vehicleExtras(l, t = 0) {
   const v = vehicle(l || 0), out = { brushes: [], magnet: 0 }
   const add = (f, s, r, orbit = false) => out.brushes.push({ f, s, r, orbit })
-  if (l >= 9) add(-v.len - 10, 0, v.w * 0.6) // manta y siguientes: cepillo trasero
-  if (l >= 10) out.magnet = 260
-  if (l >= 11) for (let k = 0; k < 2; k++) { const a = t * 2.4 + k * Math.PI; add(Math.cos(a) * 120, Math.sin(a) * 120, 40, true) }
-  if (l >= 12) for (const s of [-1, 1]) add(-6, s * (v.len + 34), v.w * 0.55)
-  if (l >= 13) { out.magnet = 400; for (let k = 0; k < 6; k++) { const a = t * 1.3 + (k * Math.PI) / 3; add(Math.cos(a) * 170, Math.sin(a) * 170, 46, true) } }
+  const k = MOON_SHIPS.indexOf(v.id)
+  if (k >= 0) add(-v.len - 10, 0, v.w * 0.6) // Aurora boreal y siguientes: cepillo trasero
+  if (k >= 1) out.magnet = 260
+  if (k >= 2) for (let i = 0; i < 2; i++) { const a = t * 2.4 + i * Math.PI; add(Math.cos(a) * 120, Math.sin(a) * 120, 40, true) }
+  if (k >= 3) for (const s of [-1, 1]) add(-6, s * (v.len + 34), v.w * 0.55)
+  if (k >= 4) { out.magnet = 400; for (let i = 0; i < 6; i++) { const a = t * 1.3 + (i * Math.PI) / 3; add(Math.cos(a) * 170, Math.sin(a) * 170, 46, true) } }
   return out
 }
 
@@ -194,12 +202,44 @@ const designs = {
     brush(g, v.len + 26, v.w, t, '#f0abfc')
   },
 
-  // Manta solar: ala ancha que ondula, con paneles dorados y cepillo trasero
+  // Trineo polar: dos patines largos con clavos, cabina de madera y bufanda roja al viento
+  sled(g, v, t) {
+    g.strokeStyle = '#cbd5e1'; g.lineWidth = 4; g.lineCap = 'round'
+    for (const s of [-1, 1]) {
+      g.beginPath(); g.moveTo(-30, s * 15); g.lineTo(v.len - 14, s * 15); g.quadraticCurveTo(v.len - 2, s * 15, v.len - 4, s * 7); g.stroke()
+      g.fillStyle = '#475569'; for (let k = 0; k < 5; k++) { g.beginPath(); g.arc(-24 + k * 14, s * 18.5, 1.6, 0, Math.PI * 2); g.fill() } // clavos
+    }
+    g.lineCap = 'butt'
+    g.fillStyle = '#92400e'; g.beginPath(); g.roundRect(-24, -12, v.len + 4, 24, 5); g.fill()
+    g.fillStyle = '#b45309'; for (let k = 0; k < 4; k++) g.fillRect(-20 + k * 13, -11, 9, 22)
+    g.fillStyle = '#e0f2fe'; g.beginPath(); g.ellipse(v.len - 22, 0, 8, 9, 0, 0, Math.PI * 2); g.fill()
+    const f = Math.sin(t * 9) * 4
+    g.strokeStyle = '#dc2626'; g.lineWidth = 4; g.beginPath(); g.moveTo(-18, -6); g.quadraticCurveTo(-34, -8 + f, -46, -2 - f); g.stroke()
+    brush(g, v.len + 26, v.w, t, '#e0f2fe')
+  },
+
+  // Rompehielos: casco rojo con proa de acero, chimenea humeante y hielo roto a los lados
+  icebreaker(g, v, t) {
+    for (let i = 0; i < 4; i++) { g.fillStyle = `rgba(226,232,240,${0.45 - i * 0.1})`; g.beginPath(); g.arc(-34 - i * 12, Math.sin(t * 3 + i) * 4, 6 + i * 2, 0, Math.PI * 2); g.fill() } // humo
+    g.fillStyle = 'rgba(224,242,254,0.8)'
+    for (const s of [-1, 1]) for (let k = 0; k < 3; k++) { g.beginPath(); g.moveTo(v.len - 20 - k * 16, s * 20); g.lineTo(v.len - 28 - k * 16, s * (28 + (k % 2) * 4)); g.lineTo(v.len - 36 - k * 16, s * 21); g.closePath(); g.fill() }
+    g.fillStyle = '#b91c1c'; g.beginPath(); g.moveTo(v.len, 0); g.lineTo(v.len - 22, -18); g.lineTo(-28, -16); g.lineTo(-32, 0); g.lineTo(-28, 16); g.lineTo(v.len - 22, 18); g.closePath(); g.fill()
+    g.fillStyle = '#94a3b8'; g.beginPath(); g.moveTo(v.len + 2, 0); g.lineTo(v.len - 20, -15); g.lineTo(v.len - 20, 15); g.closePath(); g.fill() // proa de acero
+    g.fillStyle = '#f8fafc'; g.beginPath(); g.roundRect(-14, -10, 26, 20, 3); g.fill()
+    g.fillStyle = '#38bdf8'; for (let k = 0; k < 3; k++) g.fillRect(-10 + k * 8, -6, 5, 4)
+    g.fillStyle = '#1f2937'; g.beginPath(); g.arc(-20, 0, 6, 0, Math.PI * 2); g.fill() // chimenea
+    g.fillStyle = '#fb923c'; g.globalAlpha = 0.5 + 0.4 * Math.sin(t * 8); g.beginPath(); g.arc(-20, 0, 3, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1
+    brush(g, v.len + 28, v.w, t, '#fca5a5')
+  },
+
+  // Aurora boreal: ala ancha que ondula con los colores de la aurora y cepillo trasero
   manta(g, v, t) {
     const fl = Math.sin(t * 4) * 6
-    for (let i = 0; i < 4; i++) { g.fillStyle = `rgba(251,191,36,${0.3 - i * 0.06})`; g.beginPath(); g.ellipse(-38 - i * 12, 0, 12, 6, 0, 0, Math.PI * 2); g.fill() }
+    for (let i = 0; i < 6; i++) { g.fillStyle = `hsla(${(150 + i * 25 + t * 40) % 360},90%,62%,${0.38 - i * 0.055})`; g.beginPath(); g.ellipse(-38 - i * 12, Math.sin(t * 5 + i) * 6, 13, 6, 0, 0, Math.PI * 2); g.fill() }
     const wing = g.createLinearGradient(0, -50, 0, 50)
-    wing.addColorStop(0, '#0e7490'); wing.addColorStop(0.5, '#22d3ee'); wing.addColorStop(1, '#0e7490')
+    const h = (t * 30) % 360
+    wing.addColorStop(0, `hsl(${(h + 150) % 360},80%,40%)`); wing.addColorStop(0.5, `hsl(${(h + 175) % 360},90%,60%)`); wing.addColorStop(1, `hsl(${(h + 270) % 360},75%,45%)`)
+
     g.fillStyle = wing
     g.beginPath(); g.moveTo(30, 0); g.quadraticCurveTo(0, -30, -26, -50 - fl); g.quadraticCurveTo(-18, -14, -34, 0); g.quadraticCurveTo(-18, 14, -26, 50 + fl); g.quadraticCurveTo(0, 30, 30, 0); g.fill()
     g.fillStyle = '#fbbf24'
@@ -321,4 +361,6 @@ export function drawVehicle(g, id, x, y, a, t, brushes = true) {
 }
 
 // Centro del cepillo delantero (relativo al asiento, en la dirección de marcha)
-export const brushOffset = (v) => (v.w ? v.len + [0, 2, 6, 10, 12, 16, 18, 22, 26, 28, 30, 30, 32, 34, 36][VEHICLES.indexOf(v)] : 0)
+const BO = { foot: 0, scooter: 2, bike: 6, moto: 10, quad: 12, buggy: 16, hover: 18, jet: 22, super: 26, comet: 30, hive: 30, leviathan: 32, singularity: 34, lucky: 36 }
+export const brushOffset = (v) => (v.w ? v.len + (v.bo ?? BO[v.id] ?? 28) : 0)
+

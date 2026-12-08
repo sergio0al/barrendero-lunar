@@ -21,6 +21,7 @@ import { fireMate, freeId, makeMate, nearestAim, playerSuit, teamGoal } from './
 import { t } from '../i18n'
 import { LAVA_TALK, finalView } from './finalboss'
 import { LOCKERS } from './research'
+import { glide, hasGrip, iceMove, isIce, migrateIce } from './ice'
 import { CELL, fmt, goal, newState, stats } from './config'
 import { GUEST_BUYS, buildSuper, buyRoom, payBay } from './shop'
 import { BIG, WORLD_H, WORLD_W, ZH, ZONES, ZW, decode, encode, mod, wrapD, zoneAt, zoneDist, setMapSize, sizeOf } from './map'
@@ -36,12 +37,14 @@ const INPUT_EVERY = 1 / 20 // s entre mensajes del invitado
 // datos de la partida que son de cada uno (no se copian del anfitrión)
 const OWN = ['px', 'py', 'ix', 'iy', 'scene', 'sector', 'cave', 'cx', 'cy', 'tut', 'tips', 'savedAt']
 // la ficha de cada jugador: lo que es suyo aunque juegue en la Luna de otro
-export const WALLET = ['bucket', 'coins', 'hp', 'total', 'lv', 'suit', 'suits', 'superShip', 'goal', 'parts', 'spins', 'spinT', 'lucky'] // parts: piezas de la nave (cada uno las suyas)
+export const WALLET = ['bucket', 'coins', 'hp', 'total', 'lv', 'suit', 'suits', 'superShip', 'goal', 'parts', 'spins', 'spinT', 'lucky', 'iceV'] // parts: piezas de la nave (cada uno las suyas)
 export function walletOf(s) {
   const base = newState()
   const w = {}
   for (const k of WALLET) w[k] = s?.[k] ?? base[k]
   w.lv = migrateSkills({ ...base.lv, ...(s?.lv ?? {}) })
+  migrateIce(w) // Luna Glacial: sube los niveles de herramienta, arma y nave por lo nuevo que se ha metido en medio
+
   w.hp ??= 100
   w.goal ??= 0
   w.parts = [...(w.parts ?? [])]
@@ -543,7 +546,7 @@ export class HostLink {
         dust: rects.filter((r) => g.sent.has(r.i) && !fresh.has(r.i)),
         clears: clears.filter((i) => g.sent.has(i) && !fresh.has(i)),
         zones,
-        you: { ...plain({ bucket: p.bucket, coins: p.coins, hp: p.hp, total: p.total, lv: p.lv, goal: p.goal, suit: p.suit, suits: p.suits, superShip: p.superShip, parts: p.parts ?? [], spins: p.spins ?? 1, spinT: p.spinT ?? 0, lucky: !!p.lucky, spinRes: p.spinRes ?? null }), dead: !!m.dead, passive: (() => { const v = p.passiveAcc || 0; p.passiveAcc = 0; return v })(), quest: p.quest ? plain(p.quest) : null, questOffer: p.questOffer ? plain(p.questOffer) : null, stats: plain(p.stats ?? {}), deaths: m.deaths ?? 0, down: !!m.down, notes: (p.notes ?? []).splice(0) },
+        you: { ...plain({ bucket: p.bucket, coins: p.coins, hp: p.hp, total: p.total, lv: p.lv, goal: p.goal, suit: p.suit, suits: p.suits, superShip: p.superShip, parts: p.parts ?? [], spins: p.spins ?? 1, spinT: p.spinT ?? 0, lucky: !!p.lucky, spinRes: p.spinRes ?? null }), dead: !!m.dead, passive: (() => { const v = p.passiveAcc || 0; p.passiveAcc = 0; return v })(), chill: (() => { const v = p.chillAcc || 0; p.chillAcc = 0; return v })(), quest: p.quest ? plain(p.quest) : null, questOffer: p.questOffer ? plain(p.questOffer) : null, stats: plain(p.stats ?? {}), deaths: m.deaths ?? 0, down: !!m.down, notes: (p.notes ?? []).splice(0) },
         mySuit: m.suit,
       }
       if (full) { msg.s = this.state(); msg.zoneClean = [...e.zoneClean] }
@@ -656,6 +659,7 @@ export class GuestEngine extends Engine {
     if (you.dead && !this.dead) { this.death = 'dead'; sfx('die') } // te han derrotado: pantalla «Has muerto» → Reaparecer
     this.dead = !!you.dead
     this.passiveGain = (this.passiveGain || 0) + (you.passive || 0) // lo de la Refinería: se ve pero no suena
+    if (you.chill) this.chill(null, you.chill) // un bicho del hielo te ha quitado calor (Luna Glacial)
     s.quest = you.quest ?? null
     s.questOffer = you.questOffer ?? null
     s.stats = you.stats ?? {}
@@ -817,6 +821,7 @@ export class GuestEngine extends Engine {
     else if (this.host) this.guestWalk(dt)
     else this.pl.moving = false
     this.updateRockFall(dt)
+    this.tickCold(dt) // tu frío lo llevas tú (Luna Glacial)
     if (this.final?.tx != null) { const f = Math.min(1, dt * 14); this.final.x += (this.final.tx - this.final.x) * f; this.final.y += (this.final.ty - this.final.y) * f }
     // robots: avanzan con su velocidad y se van corrigiendo hacia donde dice el anfitrión
     for (const rb of this.robots ?? []) {
@@ -973,19 +978,28 @@ export class GuestEngine extends Engine {
   // Andar en la superficie: como el jugador 1, pero sin picar (lo hace el anfitrión)
   guestWalk(dt) {
     const s = this.s, p = this.pl
-    const [dx, dy] = this.moveDir()
-    p.moving = !this.paused && !!(dx || dy)
-    if (p.moving) {
+    let [dx, dy] = this.moveDir()
+    if (this.paused || this.frozen > 0) dx = dy = 0
+    const want = !!(dx || dy)
+    // Luna Glacial: sin agarre resbalas (igual que el anfitrión)
+    const ice = isIce(s.moon), slip = ice && !hasGrip(s) && this.frozen <= 0
+    let mv
+    if (want) {
       let d = Math.atan2(dy, dx) - p.a
       d = Math.atan2(Math.sin(d), Math.cos(d))
       p.a += d * Math.min(1, dt * 11)
-      const len = Math.hypot(dx, dy)
-      const v = this.vehicle().v * (this.buffs.turbo ? 1.5 : 1) * (hasSkill(s, 'speed') ? 1.12 : 1) * fx.stride(s) * this.staminaMul(dt, true) * dt
+      const sp = this.vehicle().v * (this.buffs.turbo ? 1.5 : 1) * (hasSkill(s, 'speed') ? 1.12 : 1) * fx.stride(s) * this.staminaMul(dt, true) * (ice ? glide(s) : 1)
+      mv = iceMove(p, dx, dy, sp, dt, slip)
+    } else mv = iceMove(p, 0, 0, 0, dt, slip)
+    if (this.frozen > 0) { p.vx = p.vy = 0; mv = [0, 0] }
+    p.moving = want || (slip && Math.hypot(p.vx || 0, p.vy || 0) > 25)
+    if (p.moving) {
       p.walk += dt * 12
       const pr = BODY_R + 2 + this.vehicle().w * 0.4
-      let [nx, ny, rock] = pushOut(s.px + (dx / len) * v, s.py + (dy / len) * v, pr)
+      let [nx, ny, rock] = pushOut(s.px + mv[0], s.py + mv[1], pr)
+      if (rock) { p.vx = (p.vx || 0) * 0.6; p.vy = (p.vy || 0) * 0.6 }
       // picando una roca con mineral: saltan trocitos (la pica el anfitrión, que es quien te paga)
-      if (rock && rock.b.mineral !== 'stone') {
+      if (rock && want && rock.b.mineral !== 'stone') {
         const mn = mineralById(rock.b.mineral)
         if (Math.random() < dt * 12) this.shards.push(this.shard(rock.wx, rock.wy, rock.b.r * 0.6, mn.color, 0.5))
         // la barra de romper avanza también en tu pantalla (la rompe de verdad el anfitrión)
@@ -1010,19 +1024,20 @@ export class GuestEngine extends Engine {
     this.prompt = null
     this.enterArena()
     if (this.down) { p.moving = false; this.spectate(dt, this.mates.filter((m) => m.loc === 'moon' && !m.down)); return }
-    const [dx, dy] = this.moveDir()
+    let [dx, dy] = this.moveDir()
+    if (this.frozen > 0) dx = dy = 0 // congelado (Glaciar Vivo)
     p.moving = !this.paused && !!(dx || dy)
     let nx = s.px, ny = s.py
     if (p.moving) {
       let d = Math.atan2(dy, dx) - p.a
       d = Math.atan2(Math.sin(d), Math.cos(d))
       p.a += d * Math.min(1, dt * 12)
-      const len = Math.hypot(dx, dy)
-      const v = 210 * fx.stride(s) * this.staminaMul(dt, true) * dt
       p.walk += dt * 12
-      nx += (dx / len) * v
-      ny += (dy / len) * v
     }
+    // fase 3 del Glaciar Vivo: el suelo resbala
+    const [mx, my] = iceMove(p, this.paused ? 0 : dx, this.paused ? 0 : dy, 210 * fx.stride(s) * this.staminaMul(dt, p.moving), dt, F.kind === 'glacier' && F.phase === 2)
+    nx += mx
+    ny += my
     if (F.pull > 0 && !this.paused) { // agujero negro: te arrastra hacia él
       const [bx, by] = this.toWorld(F.x, F.y)
       const ddx = wrapD(bx - nx, WORLD_W), ddy = wrapD(by - ny, WORLD_H), dd = Math.hypot(ddx, ddy) || 1

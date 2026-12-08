@@ -20,6 +20,18 @@ export const FINAL = { name: 'NÚCLEO LUNAR', r: 74, R: 660 }
 export const FINAL_PHASES = ['FASE I · DESPERTAR', 'FASE II · FURIA', 'FASE III · CATACLISMO']
 const COL = ['#f59e0b', '#ef4444', '#c084fc']
 const GLOW = ['#fde68a', '#fca5a5', '#f5d0fe']
+// Luna Glacial: el GLACIAR VIVO (un gusano de hielo) en vez del Núcleo. Mismo esqueleto de fases,
+// pero se entierra y sale debajo de ti, hace llover carámbanos, levanta ventiscas que te congelan
+// (enciende a tiros las hogueras de la arena y quédate junto a ellas) y en la fase 3 el suelo resbala
+export const GLACIER = 'glacier'
+const ICOL = ['#7dd3fc', '#38bdf8', '#a5f3fc']
+const IGLOW = ['#e0f2fe', '#bae6fd', '#ecfeff']
+const colOf = (F) => (F?.kind === GLACIER ? ICOL : COL)
+const glowOf = (F) => (F?.kind === GLACIER ? IGLOW : GLOW)
+export const finalName = (F) => (F?.kind === GLACIER ? 'GLACIAR VIVO' : FINAL.name)
+export const FIRE_R = 150 // radio de calor de una hoguera encendida
+export const FIRE_HIT = 34 // radio para encenderla de un disparo
+const FIRE_T = 12 // s que dura encendida
 const SPEED = [1, 1.3, 1.65] // todo va más rápido en cada fase
 const ORBIT = [3, 5, 7] // rocas que paran balas
 const ORBIT_V = [0.9, 1.5, 2.3]
@@ -67,8 +79,11 @@ const SHELL_CRACKS = (() => {
   })
 })()
 
-export function makeFinal(hp) {
+export function makeFinal(hp, kind = null) {
+  const R0 = FINAL.R
   return {
+    kind, under: null, blizzard: 0, chillK: kind === GLACIER ? 1.6 : 1, path: [],
+    fires: kind === GLACIER ? [0, 1, 2, 3].map((i) => ({ x: Math.cos(Math.PI / 4 + (i * Math.PI) / 2) * R0 * 0.55, y: Math.sin(Math.PI / 4 + (i * Math.PI) / 2) * R0 * 0.55, lit: 0 })) : [],
     state: 'quake', t: 0, clock: 0, hp, max: hp, trail: hp,
     x: 0, y: 0, a: Math.PI / 2, R: FINAL.R, phase: 0, shield: 0, hit: 0, touchCd: 0,
     next: 1.4, queue: [], lasers: [], spin: null, dash: null, hold: 0, pull: 0, last: null,
@@ -91,7 +106,7 @@ const crown = (F, ctx, n, off, speed, r, dmg, color) => {
 const waves = (F, ctx, rounds, gap = 0.45) => {
   const n = [16, 20, 24][F.phase], off = Math.random() * TAU, speed = [190, 220, 250][F.phase]
   for (let i = 0; i < rounds; i++)
-    sched(F, i * gap, () => crown(F, ctx, n, off + (i % 2 ? Math.PI / n : 0), speed, 10, 16, i % 2 ? GLOW[F.phase] : COL[F.phase]))
+    sched(F, i * gap, () => crown(F, ctx, n, off + (i % 2 ? Math.PI / n : 0), speed, 10, 16, i % 2 ? glowOf(F)[F.phase] : colOf(F)[F.phase]))
   return rounds * gap
 }
 
@@ -109,9 +124,9 @@ const ATTACKS = {
   // abanico de rocas apuntado; en fases altas, un segundo abanico desfasado
   fan(F, ctx) {
     const n = [7, 9, 11][F.phase]
-    fan(F, ctx, aim(F, ctx), n, 1.15, 290 * SPEED[F.phase], 11, 16, COL[F.phase])
-    if (F.phase >= 1) sched(F, 0.32, () => fan(F, ctx, aim(F, ctx) + 0.06, n - 1, 1.05, 360 * SPEED[F.phase], 8, 13, GLOW[F.phase]))
-    if (F.phase === 2) sched(F, 0.64, () => fan(F, ctx, aim(F, ctx), n, 1.3, 330 * SPEED[F.phase], 10, 15, COL[F.phase]))
+    fan(F, ctx, aim(F, ctx), n, 1.15, 290 * SPEED[F.phase], 11, 16, colOf(F)[F.phase])
+    if (F.phase >= 1) sched(F, 0.32, () => fan(F, ctx, aim(F, ctx) + 0.06, n - 1, 1.05, 360 * SPEED[F.phase], 8, 13, glowOf(F)[F.phase]))
+    if (F.phase === 2) sched(F, 0.64, () => fan(F, ctx, aim(F, ctx), n, 1.3, 330 * SPEED[F.phase], 10, 15, colOf(F)[F.phase]))
     return 1.35
   },
   // oleadas de bolas en todas direcciones (cada fase, más coronas y más bolas)
@@ -124,7 +139,7 @@ const ATTACKS = {
     for (let i = 0; i < n; i++)
       sched(F, i * 0.08, () => {
         const a = Math.random() * TAU, d = i === 0 ? 0 : 60 + Math.random() * 260
-        ctx.mark(ctx.px + Math.cos(a) * d, ctx.py + Math.sin(a) * d, 60, 1.15 - F.phase * 0.15, 28, COL[F.phase], true)
+        ctx.mark(ctx.px + Math.cos(a) * d, ctx.py + Math.sin(a) * d, 60, 1.15 - F.phase * 0.15, 28, colOf(F)[F.phase], true)
       })
     return 1.7
   },
@@ -152,7 +167,7 @@ const ATTACKS = {
     const dirs = F.phase === 2 ? Array.from({ length: 7 }, (_, i) => a0 + (i / 7) * TAU) : [a0 - 0.4, a0, a0 + 0.4]
     for (const a of dirs)
       for (let k = 0; k < 10; k++)
-        sched(F, k * 0.07, () => ctx.mark(F.x + Math.cos(a) * (95 + k * 72), F.y + Math.sin(a) * (95 + k * 72), 48, 0.6, 24, COL[F.phase], false))
+        sched(F, k * 0.07, () => ctx.mark(F.x + Math.cos(a) * (95 + k * 72), F.y + Math.sin(a) * (95 + k * 72), 48, 0.6, 24, colOf(F)[F.phase], false))
     F.hold = 1.1
     return 1.8
   },
@@ -173,11 +188,48 @@ const ATTACKS = {
   // fase 3: infierno de balas (espiral + ráfagas apuntadas)
   hell(F, ctx) {
     F.spin = { t: 3, arms: 6, cd: 0, a: Math.random() * TAU, dir: Math.random() < 0.5 ? 1 : -1, rate: 0.09, speed: 240 }
-    for (let i = 0; i < 6; i++) sched(F, 0.3 + i * 0.45, () => fan(F, ctx, aim(F, ctx), 5, 0.5, 430, 8, 13, GLOW[2]))
+    for (let i = 0; i < 6; i++) sched(F, 0.3 + i * 0.45, () => fan(F, ctx, aim(F, ctx), 5, 0.5, 430, 8, 13, glowOf(F)[2]))
     F.hold = 3.2
     return 3.7
   },
+  // --- Glaciar Vivo ---
+  // se entierra y sale justo debajo de ti (el círculo avisa); al salir suelta una corona de hielo
+  burrow(F, ctx) {
+    const T = [1.6, 1.35, 1.1][F.phase]
+    let tx = ctx.px, ty = ctx.py
+    const d = Math.hypot(tx, ty), m = F.R - FINAL.r - 30
+    if (d > m) { tx *= m / d; ty *= m / d }
+    F.under = { t: T, T, x0: F.x, y0: F.y, tx, ty }
+    ctx.mark(tx, ty, 105, T, 30, colOf(F)[F.phase], false)
+    burst(F, F.x, F.y, 50, '#e0f2fe', 300, 1)
+    return 0.9
+  },
+  // lluvia de carámbanos sobre cada jugador (uno siempre justo encima)
+  icicles(F, ctx) {
+    const n = [7, 10, 13][F.phase]
+    for (const q of ctx.players ?? [{ x: ctx.px, y: ctx.py }])
+      for (let i = 0; i < n; i++)
+        sched(F, i * 0.09, () => {
+          const a = Math.random() * TAU, d = i === 0 ? 0 : 50 + Math.random() * 230
+          ctx.mark(q.x + Math.cos(a) * d, q.y + Math.sin(a) * d, 42, 1.1 - F.phase * 0.12, 20, glowOf(F)[F.phase], 'ice')
+        })
+    return 1.7
+  },
+  // ventisca: apaga las hogueras y el frío sube muchísimo durante unos segundos
+  blizzard(F, ctx) {
+    F.blizzard = [0, 7, 9][F.phase]
+    for (const f of F.fires) f.lit = 0
+    F.banner = { text: '❄ VENTISCA ❄', sub: 'Enciende las hogueras a tiros y quédate junto a ellas', t: 0, color: '#e0f2fe' }
+    F.kick = 10
+    sched(F, 0.6, () => waves(F, ctx, 2, 0.6))
+    return 2.4
+  },
 }
+const GLACIER_POOLS = [
+  ['fan', 'icicles', 'burrow', 'ring', 'spiral'],
+  ['fan', 'icicles', 'burrow', 'ring', 'blizzard', 'sweep', 'fissures'],
+  ['icicles', 'burrow', 'blizzard', 'sweep', 'fissures', 'cross', 'hell'],
+]
 const POOLS = [
   ['fan', 'ring', 'meteors', 'dash', 'spiral'],
   ['fan', 'ring', 'meteors', 'dash', 'spiral', 'sweep', 'fissures'],
@@ -193,15 +245,19 @@ function enterPhase(F, ph, ctx) {
   F.hold = 0
   F.pull = 0
   F.lasers = F.lasers.filter((l) => l.perm)
-  F.flash = { color: COL[ph], a: 0.9, speed: 1.1 }
+  F.flash = { color: colOf(F)[ph], a: 0.9, speed: 1.1 }
   F.kick = 26
-  F.banner = { text: FINAL_PHASES[ph], sub: ph === 1 ? 'El Núcleo se enfurece' : '¡La corteza se rompe! Ataca al núcleo', t: 0, color: COL[ph] }
+  F.under = null
+  const ice = F.kind === GLACIER
+  F.banner = { text: FINAL_PHASES[ph], sub: ice ? (ph === 1 ? 'El Glaciar se enfurece: llegan las ventiscas' : '¡El hielo se vuelve resbaladizo!') : ph === 1 ? 'El Núcleo se enfurece' : '¡La corteza se rompe! Ataca al núcleo', t: 0, color: colOf(F)[ph] }
   ctx.slow(0.8)
-  burst(F, F.x, F.y, 90, COL[ph], 420, 1.4)
+  burst(F, F.x, F.y, 90, colOf(F)[ph], 420, 1.4)
   burst(F, F.x, F.y, 40, '#ffffff', 300, 0.8)
-  crown(F, ctx, 28, Math.random(), 250, 10, 14, COL[ph])
+  crown(F, ctx, 28, Math.random(), 250, 10, 14, colOf(F)[ph])
   sched(F, 1.4, () => waves(F, ctx, 3))
-  const adds = ph === 1 ? ['spitter', 'spitter', 'bomber', 'bomber'] : ['spitter', 'spitter', 'bomber', 'bomber', 'bomber', 'brute', 'brute']
+  const adds = ice
+    ? ph === 1 ? ['frostling', 'frostling', 'seal', 'seal'] : ['frostling', 'frostling', 'seal', 'seal', 'crystalid', 'crystalid', 'moth']
+    : ph === 1 ? ['spitter', 'spitter', 'bomber', 'bomber'] : ['spitter', 'spitter', 'bomber', 'bomber', 'bomber', 'brute', 'brute']
   adds.forEach((type, i) => {
     const a = (i / adds.length) * TAU
     ctx.spawn(type, F.x + Math.cos(a) * (FINAL.r + 90), F.y + Math.sin(a) * (FINAL.r + 90))
@@ -222,6 +278,14 @@ export function updateFinal(F, dt, ctx) {
   F.parts = F.parts.filter((p) => p.t < p.life)
   F.orbitA += dt * ORBIT_V[F.phase]
   if (F.state !== 'dying') F.a = aim(F, ctx)
+  // Glaciar Vivo: hogueras que se apagan solas, ventisca y el rastro del cuerpo
+  for (const f of F.fires) f.lit = Math.max(0, f.lit - dt)
+  if (F.blizzard > 0) F.blizzard = Math.max(0, F.blizzard - dt)
+  if (F.kind === GLACIER) {
+    F.chillK = F.blizzard > 0 ? 4 : 1.6
+    const last = F.path[F.path.length - 1]
+    if (!last || Math.hypot(F.x - last[0], F.y - last[1]) > 12) { F.path.push([F.x, F.y]); if (F.path.length > 60) F.path.shift() }
+  }
 
   if (F.state === 'quake') {
     const k = F.t / QUAKE_T
@@ -229,7 +293,7 @@ export function updateFinal(F, dt, ctx) {
     F.shake = 3 + k * k * 16
     if (Math.random() < dt * 40) {
       const c = CRACKS[Math.floor(Math.random() * CRACKS.length)], p = c.pts[Math.floor(Math.random() * c.pts.length * Math.min(1, k * 1.2))]
-      if (p) burst(F, p[0], p[1], 3, Math.random() < 0.5 ? '#94a3b8' : COL[0], 120, 1.2)
+      if (p) burst(F, p[0], p[1], 3, Math.random() < 0.5 ? '#94a3b8' : colOf(F)[0], 120, 1.2)
     }
     if (F.t >= QUAKE_T) {
       F.state = 'rise'
@@ -239,7 +303,7 @@ export function updateFinal(F, dt, ctx) {
       ctx.blast(0, 0, 260, '#fde68a')
       ctx.blast(0, 0, 160, '#ffffff')
       burst(F, 0, 0, 140, '#a8a29e', 520, 1.6)
-      burst(F, 0, 0, 60, COL[0], 380, 1.2)
+      burst(F, 0, 0, 60, colOf(F)[0], 380, 1.2)
       ctx.slow(0.5)
     }
     return
@@ -252,7 +316,7 @@ export function updateFinal(F, dt, ctx) {
     if (F.t >= RISE_T) {
       F.state = 'fight'
       F.t = 0
-      F.banner = { text: FINAL_PHASES[0], sub: 'El corazón de la Luna ha despertado', t: 0, color: COL[0] }
+      F.banner = { text: FINAL_PHASES[0], sub: F.kind === GLACIER ? 'El Glaciar Vivo ha despertado' : 'El corazón de la Luna ha despertado', t: 0, color: colOf(F)[0] }
       waves(F, ctx, 2)
     }
     return
@@ -263,8 +327,8 @@ export function updateFinal(F, dt, ctx) {
     if (F.dieCd <= 0 && F.t < DIE_T - 0.4) {
       F.dieCd = 0.09 - (F.t / DIE_T) * 0.05
       const a = Math.random() * TAU, r = Math.random() * FINAL.r * 1.3
-      ctx.blast(F.x + Math.cos(a) * r, F.y + Math.sin(a) * r, 30 + Math.random() * 50, Math.random() < 0.5 ? COL[2] : '#fde68a')
-      burst(F, F.x, F.y, 6, Math.random() < 0.5 ? '#ffffff' : COL[2], 380, 1)
+      ctx.blast(F.x + Math.cos(a) * r, F.y + Math.sin(a) * r, 30 + Math.random() * 50, Math.random() < 0.5 ? colOf(F)[2] : '#fde68a')
+      burst(F, F.x, F.y, 6, Math.random() < 0.5 ? '#ffffff' : colOf(F)[2], 380, 1)
       F.kick = 10
     }
     if (F.t >= DIE_T - 0.5 && !F.boom) {
@@ -272,7 +336,7 @@ export function updateFinal(F, dt, ctx) {
       F.flash = { color: '#ffffff', a: 1.3, speed: 0.6 }
       F.kick = 40
       ctx.blast(F.x, F.y, 520, '#ffffff')
-      ctx.blast(F.x, F.y, 340, COL[2])
+      ctx.blast(F.x, F.y, 340, colOf(F)[2])
       burst(F, F.x, F.y, 220, '#ffffff', 700, 2)
       ctx.slow(0.6)
     }
@@ -314,7 +378,7 @@ export function updateFinal(F, dt, ctx) {
   if (F.phase === 2) {
     F.R = Math.max(FINAL.R * 0.7, F.R - dt * 7)
     F.meteorCd -= dt
-    if (F.meteorCd <= 0) { F.meteorCd = 0.85; ctx.mark(ctx.px + (Math.random() - 0.5) * 80, ctx.py + (Math.random() - 0.5) * 80, 54, 1.05, 24, COL[2], true) }
+    if (F.meteorCd <= 0) { F.meteorCd = 0.85; ctx.mark(ctx.px + (Math.random() - 0.5) * 80, ctx.py + (Math.random() - 0.5) * 80, 54, 1.05, 24, colOf(F)[2], F.kind === GLACIER ? 'ice' : true) }
     // último aliento: dos láseres que ya no se apagan
     if (!F.desperate && F.hp < F.max * 0.15) {
       F.desperate = true
@@ -341,6 +405,24 @@ export function updateFinal(F, dt, ctx) {
   }
   // tocarle duele mucho
   const dpx = ctx.px - F.x, dpy = ctx.py - F.y
+  // bajo tierra: va hacia donde estabas y sale de golpe
+  if (F.under) {
+    const U = F.under
+    U.t -= dt
+    const e = easeOut(Math.min(1, 1 - U.t / U.T))
+    F.x = U.x0 + (U.tx - U.x0) * e
+    F.y = U.y0 + (U.ty - U.y0) * e
+    if (Math.random() < dt * 30) burst(F, F.x + (Math.random() - 0.5) * 60, F.y + (Math.random() - 0.5) * 60, 2, '#e0f2fe', 140, 0.8)
+    if (U.t <= 0) {
+      F.under = null
+      F.path = [[F.x, F.y]]
+      F.kick = 18
+      ctx.blast(F.x, F.y, 130, glowOf(F)[F.phase])
+      burst(F, F.x, F.y, 70, '#e0f2fe', 420, 1.2)
+      crown(F, ctx, [10, 14, 18][F.phase], Math.random() * TAU, 230, 10, 15, colOf(F)[F.phase])
+    }
+    return
+  }
   if (F.touchCd <= 0) for (const q of ctx.players ?? [{ x: ctx.px, y: ctx.py }]) {
     if (Math.hypot(q.x - F.x, q.y - F.y) < FINAL.r + BODY_R) { F.touchCd = 0.9; ctx.hurt(40, q.who) }
   }
@@ -357,7 +439,7 @@ export function updateFinal(F, dt, ctx) {
     if (F.spinCd <= 0) {
       F.spinCd = 0.17
       F.spinA = (F.spinA || 0) + 0.4
-      for (let a = 0; a < 4; a++) ctx.shoot(F.x, F.y, F.spinA + (a / 4) * TAU, 220, 9, 12, COL[F.phase])
+      for (let a = 0; a < 4; a++) ctx.shoot(F.x, F.y, F.spinA + (a / 4) * TAU, 220, 9, 12, colOf(F)[F.phase])
     }
     return
   }
@@ -378,8 +460,8 @@ export function updateFinal(F, dt, ctx) {
     if (wall || D.t <= 0) {
       if (wall) {
         F.kick = 14
-        ctx.blast(F.x, F.y, 90, COL[F.phase])
-        if (F.phase >= 1) crown(F, ctx, 14, Math.random(), 240, 9, 13, GLOW[F.phase])
+        ctx.blast(F.x, F.y, 90, colOf(F)[F.phase])
+        if (F.phase >= 1) crown(F, ctx, 14, Math.random(), 240, 9, 13, glowOf(F)[F.phase])
       }
       D.left--
       if (D.left > 0) { D.warn = 0.45; D.a = aim(F, ctx) } else F.dash = null
@@ -394,7 +476,7 @@ export function updateFinal(F, dt, ctx) {
     if (S.cd <= 0) {
       S.cd = S.rate
       S.a += S.dir * 0.33
-      for (let a = 0; a < S.arms; a++) ctx.shoot(F.x, F.y, S.a + (a / S.arms) * TAU, S.speed, 8, 11, COL[F.phase])
+      for (let a = 0; a < S.arms; a++) ctx.shoot(F.x, F.y, S.a + (a / S.arms) * TAU, S.speed, 8, 11, colOf(F)[F.phase])
     }
     if (S.t <= 0) F.spin = null
   }
@@ -410,7 +492,7 @@ export function updateFinal(F, dt, ctx) {
   keepIn()
   F.next -= dt
   if (F.next <= 0 && !F.spin && !F.dash && F.hold <= 0) {
-    const pool = POOLS[F.phase].filter((id) => id !== F.last)
+    const pool = (F.kind === GLACIER ? GLACIER_POOLS : POOLS)[F.phase].filter((id) => id !== F.last)
     const id = pool[Math.floor(Math.random() * pool.length)]
     F.last = id
     F.next = ATTACKS[id](F, ctx) / k
@@ -419,7 +501,7 @@ export function updateFinal(F, dt, ctx) {
 
 // ¿Una bala en (x, y) choca con una de las rocas que orbitan?
 export function finalBlocks(F, x, y) {
-  if (F.state !== 'fight' && F.state !== 'rise') return false
+  if ((F.state !== 'fight' && F.state !== 'rise') || F.under) return false
   const n = ORBIT[F.phase], R = FINAL.r * 1.75
   for (let i = 0; i < n; i++) {
     const a = F.orbitA + (i / n) * TAU
@@ -428,7 +510,17 @@ export function finalBlocks(F, x, y) {
   return false
 }
 
-export const finalHits = (F, x, y) => F.state === 'fight' && Math.hypot(x - F.x, y - F.y) < FINAL.r + 4
+export const finalHits = (F, x, y) => F.state === 'fight' && !F.under && Math.hypot(x - F.x, y - F.y) < FINAL.r + 4
+// ¿Una bala en (x, y) enciende una hoguera? (Glaciar Vivo)
+export function lightFire(F, x, y) {
+  const f = F.fires?.find((q) => Math.hypot(x - q.x, y - q.y) < FIRE_HIT)
+  if (!f) return false
+  if (f.lit < FIRE_T - 1) burst(F, f.x, f.y, 14, '#fb923c', 160, 0.8)
+  f.lit = FIRE_T
+  return true
+}
+// ¿Hay una hoguera encendida cerca de (x, y)?
+export const nearLitFire = (F, x, y) => !!F?.fires?.some((f) => f.lit > 0 && Math.hypot(x - f.x, y - f.y) < FIRE_R)
 
 // ---------------------------------------------------------------- dibujo
 const circle = (g, x, y, r) => { g.beginPath(); g.arc(x, y, r, 0, TAU) }
@@ -437,7 +529,7 @@ const easeOut = (k) => 1 - (1 - k) ** 3
 // Suelo: grietas que brillan y muro de energía de la arena (debajo de todo)
 export function drawFinalGround(g, F, toS, t) {
   const [cx, cy] = toS(0, 0)
-  const col = COL[F.phase]
+  const col = colOf(F)[F.phase]
   g.save()
   g.lineCap = 'round'
   g.lineJoin = 'round'
@@ -462,9 +554,10 @@ export function drawFinalGround(g, F, toS, t) {
     const k = F.state === 'quake' ? F.crack : 1
     const R = 40 + k * 120
     const hole = g.createRadialGradient(cx, cy, 0, cx, cy, R)
-    hole.addColorStop(0, `rgba(255,237,180,${0.3 + k * 0.6})`)
-    hole.addColorStop(0.4, `rgba(245,158,11,${0.25 + k * 0.4})`)
-    hole.addColorStop(1, 'rgba(245,158,11,0)')
+    const ice = F.kind === GLACIER
+    hole.addColorStop(0, ice ? `rgba(236,254,255,${0.3 + k * 0.6})` : `rgba(255,237,180,${0.3 + k * 0.6})`)
+    hole.addColorStop(0.4, ice ? `rgba(56,189,248,${0.25 + k * 0.4})` : `rgba(245,158,11,${0.25 + k * 0.4})`)
+    hole.addColorStop(1, ice ? 'rgba(56,189,248,0)' : 'rgba(245,158,11,0)')
     g.fillStyle = hole
     circle(g, cx, cy, R); g.fill()
   }
@@ -483,13 +576,63 @@ export function drawFinalGround(g, F, toS, t) {
     wall.addColorStop(1, col + 'cc')
     g.fillStyle = wall
     circle(g, cx, cy, F.R + 8); g.fill()
-    g.strokeStyle = GLOW[F.phase]
+    g.strokeStyle = glowOf(F)[F.phase]
     g.lineWidth = 3
     g.setLineDash([26, 14])
     g.lineDashOffset = -t * 90
     circle(g, cx, cy, F.R); g.stroke()
     g.setLineDash([])
     g.globalAlpha = 1
+  }
+  // fase 3 del Glaciar: el suelo de la arena es hielo liso
+  if (F.kind === GLACIER && F.phase === 2 && F.state === 'fight') {
+    g.globalAlpha = 0.22
+    g.fillStyle = '#bae6fd'
+    circle(g, cx, cy, F.R); g.fill()
+    g.globalAlpha = 0.35
+    g.strokeStyle = '#ffffff'
+    g.lineWidth = 2
+    for (let i = 0; i < 9; i++) { const a = i * 0.7, r1 = F.R * (0.15 + (i % 3) * 0.25); g.beginPath(); g.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1); g.lineTo(cx + Math.cos(a) * (r1 + 90), cy + Math.sin(a) * (r1 + 90)); g.stroke() }
+    g.globalAlpha = 1
+  }
+  for (const f of F.fires ?? []) drawFire(g, ...toS(f.x, f.y), f.lit, t)
+  g.restore()
+}
+
+// Hoguera del Glaciar Vivo: círculo de piedras; encendida, llamas y un halo de calor
+function drawFire(g, x, y, lit, t) {
+  g.save()
+  if (lit > 0) {
+    const a = Math.min(1, lit / 2)
+    const halo = g.createRadialGradient(x, y, 4, x, y, FIRE_R)
+    halo.addColorStop(0, `rgba(251,146,60,${0.35 * a})`)
+    halo.addColorStop(1, 'rgba(251,146,60,0)')
+    g.fillStyle = halo
+    circle(g, x, y, FIRE_R); g.fill()
+  }
+  for (let i = 0; i < 8; i++) {
+    const b = (i / 8) * TAU
+    g.fillStyle = i % 2 ? '#64748b' : '#475569'
+    circle(g, x + Math.cos(b) * 20, y + Math.sin(b) * 14, 6); g.fill()
+  }
+  g.fillStyle = '#3f2a1d'
+  g.fillRect(x - 12, y - 3, 24, 6)
+  if (lit > 0) {
+    for (let i = 0; i < 3; i++) {
+      const h = 22 + 8 * Math.sin(t * 12 + i * 2), w = 9 - i * 2
+      g.fillStyle = ['#f97316', '#fbbf24', '#fef3c7'][i]
+      g.beginPath(); g.moveTo(x - w, y); g.quadraticCurveTo(x - w * 0.6, y - h * 0.6, x + Math.sin(t * 9 + i) * 3, y - h); g.quadraticCurveTo(x + w * 0.6, y - h * 0.6, x + w, y); g.closePath(); g.fill()
+    }
+  } else {
+    // apagada: escarcha y un aviso que parpadea (dispárale para encenderla)
+    g.fillStyle = 'rgba(224,242,254,0.8)'
+    circle(g, x, y, 8); g.fill()
+    g.globalAlpha = 0.45 + 0.35 * Math.sin(t * 5)
+    g.strokeStyle = '#fb923c'
+    g.lineWidth = 2
+    g.setLineDash([5, 5])
+    circle(g, x, y, FIRE_HIT); g.stroke()
+    g.setLineDash([])
   }
   g.restore()
 }
@@ -532,9 +675,20 @@ export function drawMark(g, sx, sy, m, t) {
   g.globalAlpha = 0.6 + 0.4 * Math.sin(t * 25)
   circle(g, sx, sy, m.r); g.stroke()
   g.globalAlpha = 1
-  g.fillStyle = `rgba(239,68,68,${0.12 + k * 0.38})`
+  g.fillStyle = m.meteor === 'ice' ? `rgba(125,211,252,${0.12 + k * 0.38})` : `rgba(239,68,68,${0.12 + k * 0.38})`
   circle(g, sx, sy, m.r * k); g.fill()
-  if (m.meteor) {
+  if (m.meteor === 'ice') {
+    // carámbano que cae
+    const h = (1 - k) * 380
+    g.fillStyle = `rgba(0,0,0,${0.12 + k * 0.25})`
+    g.beginPath(); g.ellipse(sx, sy, m.r * 0.4 * k + 3, m.r * 0.22 * k + 2, 0, 0, TAU); g.fill()
+    const ry = sy - h
+    const ig = g.createLinearGradient(sx - 8, 0, sx + 8, 0)
+    ig.addColorStop(0, '#e0f2fe'); ig.addColorStop(0.5, '#ffffff'); ig.addColorStop(1, '#7dd3fc')
+    g.fillStyle = ig
+    g.beginPath(); g.moveTo(sx - 9, ry - 34); g.lineTo(sx + 9, ry - 34); g.lineTo(sx, ry + 6); g.closePath(); g.fill()
+    g.strokeStyle = '#0284c7'; g.lineWidth = 1.5; g.stroke()
+  } else if (m.meteor) {
     // sombra que crece y roca ardiendo que baja
     const h = (1 - k) * 420
     g.fillStyle = `rgba(0,0,0,${0.15 + k * 0.3})`
@@ -555,7 +709,7 @@ export function drawMark(g, sx, sy, m, t) {
 
 // El jefe, sus rocas, sus láseres, los rayos y las partículas
 export function drawFinalBoss(g, F, toS, t) {
-  const col = COL[F.phase], glow = GLOW[F.phase]
+  const col = colOf(F)[F.phase], glow = glowOf(F)[F.phase]
   const [sx, sy] = toS(F.x, F.y)
   g.save()
   // láseres
@@ -594,7 +748,8 @@ export function drawFinalBoss(g, F, toS, t) {
     g.globalCompositeOperation = 'source-over'
     g.globalAlpha = 1
   }
-  if (F.state !== 'quake' && F.state !== 'done') {
+  if (F.kind === GLACIER && F.state !== 'quake' && F.state !== 'done') drawGlacier(g, F, toS, t)
+  else if (F.state !== 'quake' && F.state !== 'done') {
     const R = FINAL.r
     const rise = F.state === 'rise' ? easeOut(F.rise) : 1
     const dk = F.state === 'dying' ? F.t / DIE_T : 0
@@ -734,9 +889,156 @@ export function drawFinalBoss(g, F, toS, t) {
   g.restore()
 }
 
+// El Glaciar Vivo: gusano de hielo con el cuerpo en segmentos que siguen a la cabeza. Bajo tierra
+// solo se ve el montículo de nieve que se mueve (y entonces no se le puede dar)
+function drawGlacier(g, F, toS, t) {
+  const R = FINAL.r, col = colOf(F)[F.phase], glow = glowOf(F)[F.phase]
+  const [sx, sy] = toS(F.x, F.y)
+  if (F.under) {
+    g.save()
+    g.translate(sx, sy)
+    g.fillStyle = 'rgba(0,0,0,0.25)'
+    g.beginPath(); g.ellipse(4, 8, R * 0.9, R * 0.55, 0, 0, TAU); g.fill()
+    g.fillStyle = '#e2e8f0'
+    for (let i = 0; i < 7; i++) { const a = (i / 7) * TAU + t * 2; circle(g, Math.cos(a) * R * 0.45, Math.sin(a) * R * 0.3, R * (0.32 + 0.06 * Math.sin(t * 9 + i))); g.fill() }
+    g.fillStyle = '#f8fafc'
+    circle(g, 0, -4, R * 0.42); g.fill()
+    g.restore()
+    return
+  }
+  const rise = F.state === 'rise' ? easeOut(F.rise) : 1
+  const dk = F.state === 'dying' ? F.t / DIE_T : 0
+  const hit = F.hit > 0 || (dk && Math.floor(F.t * (10 + dk * 20)) % 2)
+  // puntos del cuerpo: recorre el rastro hacia atrás desde la cabeza
+  const segs = 11, gap = R * 0.62
+  const pts = [[F.x, F.y]]
+  let px = F.x, py = F.y, need = gap
+  for (let i = F.path.length - 1; i >= 0 && pts.length <= segs; i--) {
+    let [qx, qy] = F.path[i]
+    let d = Math.hypot(qx - px, qy - py)
+    while (d >= need && pts.length <= segs) {
+      const k = need / d
+      px += (qx - px) * k; py += (qy - py) * k
+      pts.push([px, py])
+      d = Math.hypot(qx - px, qy - py)
+      need = gap
+    }
+    need -= d; px = qx; py = qy
+  }
+  const back = F.a + Math.PI
+  while (pts.length <= segs) { const [lx, ly] = pts[pts.length - 1]; pts.push([lx + Math.cos(back) * gap, ly + Math.sin(back) * gap]) }
+  const show = Math.max(1, Math.round(segs * rise))
+  g.save()
+  if (dk) g.translate((Math.random() - 0.5) * (4 + dk * 14), (Math.random() - 0.5) * (4 + dk * 14))
+  // aura fría
+  const auraR = R * (2 + F.phase * 0.3) * rise
+  const aura = g.createRadialGradient(sx, sy, R * 0.4, sx, sy, auraR)
+  aura.addColorStop(0, col + '88'); aura.addColorStop(1, col + '00')
+  g.fillStyle = aura
+  circle(g, sx, sy, auraR); g.fill()
+  // cuerpo (de la cola a la cabeza)
+  for (let i = show; i >= 1; i--) {
+    const [x, y] = toS(...pts[i])
+    const r = R * (0.78 - i * 0.04) * (0.6 + 0.4 * rise)
+    const [nx, ny] = toS(...pts[i - 1]), a = Math.atan2(ny - y, nx - x)
+    g.fillStyle = 'rgba(0,0,0,0.25)'
+    g.beginPath(); g.ellipse(x + 6, y + 10, r, r * 0.75, 0, 0, TAU); g.fill()
+    const body = g.createRadialGradient(x - r * 0.3, y - r * 0.3, 2, x, y, r)
+    body.addColorStop(0, hit ? '#ffffff' : '#f0f9ff')
+    body.addColorStop(0.55, hit ? '#fecaca' : '#7dd3fc')
+    body.addColorStop(1, hit ? '#f87171' : '#0c4a6e')
+    g.fillStyle = body
+    circle(g, x, y, r); g.fill()
+    g.strokeStyle = '#082f49'; g.lineWidth = 2.5; g.stroke()
+    // pinchos de hielo en el lomo
+    g.fillStyle = glow
+    for (const s of [-1, 1]) {
+      const b = a + s * Math.PI / 2
+      g.beginPath()
+      g.moveTo(x + Math.cos(b - 0.35) * r * 0.85, y + Math.sin(b - 0.35) * r * 0.85)
+      g.lineTo(x + Math.cos(b) * r * 1.45, y + Math.sin(b) * r * 1.45)
+      g.lineTo(x + Math.cos(b + 0.35) * r * 0.85, y + Math.sin(b + 0.35) * r * 0.85)
+      g.closePath(); g.fill()
+      g.strokeStyle = '#0369a1'; g.lineWidth = 1.2; g.stroke()
+    }
+  }
+  // cabeza
+  g.save()
+  g.translate(sx, sy)
+  g.scale(rise * (1 + dk * 0.3), rise * (1 + dk * 0.3))
+  g.rotate(F.a)
+  const head = g.createRadialGradient(-R * 0.25, -R * 0.25, 3, 0, 0, R)
+  head.addColorStop(0, hit ? '#ffffff' : '#f0f9ff')
+  head.addColorStop(0.5, hit ? '#fecaca' : '#bae6fd')
+  head.addColorStop(1, hit ? '#ef4444' : '#0369a1')
+  g.fillStyle = head
+  g.beginPath(); g.ellipse(0, 0, R * 1.05, R * 0.9, 0, 0, TAU); g.fill()
+  g.strokeStyle = '#082f49'; g.lineWidth = 3; g.stroke()
+  // mandíbulas de carámbano que se abren y cierran (más con la furia)
+  const open = 0.25 + (0.15 + F.phase * 0.1) * (0.5 + 0.5 * Math.sin(t * (5 + F.phase * 3)))
+  for (const s of [-1, 1]) {
+    g.save()
+    g.rotate(s * open)
+    g.fillStyle = '#ecfeff'
+    g.beginPath(); g.moveTo(R * 0.6, s * R * 0.15); g.lineTo(R * 1.6, s * R * 0.05); g.lineTo(R * 0.75, s * R * 0.55); g.closePath(); g.fill()
+    g.strokeStyle = '#0284c7'; g.lineWidth = 2; g.stroke()
+    g.restore()
+  }
+  // boca: brillo frío
+  const mouth = g.createRadialGradient(R * 0.8, 0, 2, R * 0.8, 0, R * 0.5)
+  mouth.addColorStop(0, '#ffffff'); mouth.addColorStop(0.4, glow); mouth.addColorStop(1, col + '00')
+  g.fillStyle = mouth
+  circle(g, R * 0.8, 0, R * 0.5); g.fill()
+  // ojos
+  for (const s of [-1, 1]) {
+    g.fillStyle = '#082f49'
+    g.beginPath(); g.ellipse(R * 0.3, s * R * 0.42, R * 0.2, R * 0.13, s * 0.3, 0, TAU); g.fill()
+    g.fillStyle = F.phase === 2 ? '#ffffff' : glow
+    g.beginPath(); g.ellipse(R * 0.34, s * R * 0.42, R * 0.1, R * (0.07 - F.phase * 0.015), s * 0.3, 0, TAU); g.fill()
+  }
+  // cuernos de hielo
+  g.fillStyle = '#e0f2fe'
+  for (const s of [-1, 1]) { g.beginPath(); g.moveTo(-R * 0.1, s * R * 0.6); g.lineTo(-R * 0.75, s * R * 1.25); g.lineTo(-R * 0.4, s * R * 0.55); g.closePath(); g.fill(); g.strokeStyle = '#0369a1'; g.lineWidth = 1.5; g.stroke() }
+  g.restore()
+  // escudo de cambio de fase
+  if (F.shield > 0) {
+    g.save(); g.translate(sx, sy); g.rotate(t * 1.2)
+    g.strokeStyle = '#ffffff'; g.lineWidth = 3; g.globalAlpha = 0.5 + 0.3 * Math.sin(t * 14)
+    g.beginPath()
+    for (let i = 0; i <= 6; i++) { const a = (i / 6) * TAU; g[i ? 'lineTo' : 'moveTo'](Math.cos(a) * R * 1.45, Math.sin(a) * R * 1.45) }
+    g.stroke(); g.fillStyle = col + '33'; g.fill()
+    g.restore()
+  }
+  // trozos de hielo que orbitan (paran tus balas)
+  if (F.state !== 'dying') {
+    const n = ORBIT[F.phase], OR = R * 1.75 * rise
+    for (let i = 0; i < n; i++) {
+      const a = F.orbitA + (i / n) * TAU
+      const ox = sx + Math.cos(a) * OR, oy = sy + Math.sin(a) * OR
+      g.save(); g.translate(ox, oy); g.rotate(a * 2)
+      g.fillStyle = col + '55'
+      circle(g, 0, 0, 22 * rise); g.fill()
+      g.fillStyle = 'rgba(224,242,254,0.92)'
+      g.beginPath(); g.moveTo(0, -18 * rise); g.lineTo(11 * rise, 0); g.lineTo(0, 18 * rise); g.lineTo(-11 * rise, 0); g.closePath(); g.fill()
+      g.strokeStyle = '#0284c7'; g.lineWidth = 2; g.stroke()
+      g.restore()
+    }
+  }
+  if (dk) {
+    g.save(); g.translate(sx, sy); g.globalCompositeOperation = 'lighter'
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * TAU + t * 0.6, w = 0.05 + dk * 0.12, L = 300 + dk * 1400
+      g.fillStyle = `rgba(224,242,254,${0.15 + dk * 0.35})`
+      g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.cos(a - w) * L, Math.sin(a - w) * L); g.lineTo(Math.cos(a + w) * L, Math.sin(a + w) * L); g.closePath(); g.fill()
+    }
+    g.restore()
+  }
+  g.restore()
+}
+
 // Por encima de todo (sin temblar): viñeta, destellos, carteles y la barra de vida
 export function drawFinalScreen(g, F, W, H, t) {
-  const col = COL[F.phase]
+  const col = colOf(F)[F.phase]
   g.save()
   // viñeta del color de la fase (en la fase 3 late)
   const va = F.state === 'quake' ? 0.15 + F.crack * 0.3 : [0.3, 0.42, 0.5][F.phase] + (F.phase === 2 ? 0.12 * Math.sin(t * 5) : 0)
@@ -801,7 +1103,8 @@ export function drawFinalScreen(g, F, W, H, t) {
     g.textAlign = 'left'
     g.font = '700 17px "Chakra Petch", system-ui'
     g.fillStyle = '#fff'
-    g.fillText('☾ ' + FINAL.name + (F.party > 1 ? `  ·  ${F.party} JUGADORES` : ''), x, y + 21)
+    g.fillText('☾ ' + finalName(F) + (F.party > 1 ? `  ·  ${F.party} JUGADORES` : ''), x, y + 21)
+
     g.textAlign = 'right'
     g.font = '700 13px "Chakra Petch", system-ui'
     g.fillStyle = col
@@ -812,7 +1115,7 @@ export function drawFinalScreen(g, F, W, H, t) {
     g.fillStyle = 'rgba(255,255,255,0.75)'
     g.fillRect(x, by, w * Math.max(0, F.trail / F.max), bh) // daño reciente
     const hg = g.createLinearGradient(x, 0, x + w, 0)
-    hg.addColorStop(0, COL[2]); hg.addColorStop(0.5, COL[1]); hg.addColorStop(1, COL[0])
+    hg.addColorStop(0, colOf(F)[2]); hg.addColorStop(0.5, colOf(F)[1]); hg.addColorStop(1, colOf(F)[0])
     g.fillStyle = hg
     g.fillRect(x, by, w * Math.max(0, F.hp / F.max), bh)
     // brillo que recorre la barra

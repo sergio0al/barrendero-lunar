@@ -165,6 +165,7 @@ function poly(g, pts, ox, oy, s = 1) {
 
 // Roca facetada vista desde arriba (luz de arriba a la izquierda), con los colores de la luna
 export function drawBoulder(g, sx, sy, b, P, t = 0, progress = 0) {
+  if (P.ice) return drawIceBoulder(g, sx, sy, b, t, progress)
   const base = P.floorRgb.map((v, k) => v * 0.55 + P.dust[k] * 0.45)
   // sombra proyectada hacia abajo a la derecha
   g.fillStyle = 'rgba(0,0,0,0.28)'
@@ -208,6 +209,52 @@ export function drawBoulder(g, sx, sy, b, P, t = 0, progress = 0) {
     g.lineTo(sx + b.r * 0.3, sy + b.r * 0.45)
     g.stroke()
   }
+  if (b.mineral !== 'stone') drawGems(g, sx, sy, b, t, progress)
+}
+
+// Luna Glacial: bloque de hielo translúcido con facetas, reflejos y un gorro de nieve
+function drawIceBoulder(g, sx, sy, b, t, progress) {
+  g.fillStyle = 'rgba(15,40,70,0.25)'
+  poly(g, b.pts, sx + b.r * 0.18, sy + b.r * 0.24, 1.02)
+  g.fill()
+  const grad = g.createLinearGradient(sx - b.r, sy - b.r, sx + b.r, sy + b.r)
+  grad.addColorStop(0, '#e0f2fe')
+  grad.addColorStop(0.5, '#7dd3fc')
+  grad.addColorStop(1, '#0369a1')
+  g.globalAlpha = 0.92
+  g.fillStyle = grad
+  poly(g, b.pts, sx, sy)
+  g.fill()
+  g.globalAlpha = 1
+  g.strokeStyle = '#075985'
+  g.lineWidth = 2.5
+  g.stroke()
+  const top = [-b.r * 0.18, -b.r * 0.22]
+  const n = b.pts.length
+  for (let k = 0; k < n; k++) {
+    const p = b.pts[k], q = b.pts[(k + 1) % n]
+    const mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2
+    const light = -(mx + my) / (b.r * 1.5)
+    g.fillStyle = light > 0 ? `rgba(240,249,255,${0.15 + light * 0.4})` : `rgba(3,105,161,${0.12 - light * 0.25})`
+    g.beginPath()
+    g.moveTo(sx + top[0], sy + top[1])
+    g.lineTo(sx + p[0] * 0.92, sy + p[1] * 0.92)
+    g.lineTo(sx + q[0] * 0.92, sy + q[1] * 0.92)
+    g.closePath()
+    g.fill()
+    g.strokeStyle = 'rgba(255,255,255,0.45)'
+    g.lineWidth = 1
+    g.stroke()
+  }
+  // reflejo que brilla de vez en cuando
+  const sh = (Math.sin(t * 1.3 + b.r) + 1) / 2
+  g.strokeStyle = `rgba(255,255,255,${0.35 + sh * 0.5})`
+  g.lineWidth = 3
+  g.beginPath(); g.moveTo(sx - b.r * 0.45, sy - b.r * 0.05); g.lineTo(sx - b.r * 0.15, sy - b.r * 0.4); g.stroke()
+  // gorro de nieve
+  g.fillStyle = '#f8fafc'
+  poly(g, b.pts, sx + top[0] * 1.3, sy + top[1] * 1.6, 0.45)
+  g.fill()
   if (b.mineral !== 'stone') drawGems(g, sx, sy, b, t, progress)
 }
 

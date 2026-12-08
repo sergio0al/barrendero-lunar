@@ -61,6 +61,41 @@ export const D = {
   'CRÍTICO': ['CRITICAL', 'KRITISCH'], 'INVULNERABLE': ['INVULNERABLE', 'UNVERWUNDBAR'], '⚠ TERREMOTO ⚠': ['⚠ EARTHQUAKE ⚠', '⚠ ERDBEBEN ⚠'],
   'La Luna está limpia… y algo despierta bajo tus pies': ['The Moon is clean… and something wakes beneath your feet', 'Der Mond ist sauber… und unter deinen Füßen erwacht etwas'],
 
+  // ---- Luna Glacial
+  'Luna Glacial': ['Glacial Moon', 'Gletschermond'],
+  'Rastrillo de escarcha': ['Frost rake', 'Frostrechen'], 'Soplador térmico': ['Thermal blower', 'Thermogebläse'], 'Quitanieves gigante': ['Giant snowplow', 'Riesen-Schneepflug'],
+  'Barre la nieve compacta de una pasada': ['Sweeps packed snow in one pass', 'Fegt festen Schnee in einem Zug'],
+  'Nieve compacta de una pasada y el frío te baja la mitad de rápido': ['Packed snow in one pass, and you get cold half as fast', 'Fester Schnee in einem Zug und du kühlst halb so schnell aus'],
+  'El más ancho del hielo: nieve compacta de una pasada y menos frío': ['The widest on ice: packed snow in one pass and less cold', 'Der breiteste fürs Eis: fester Schnee in einem Zug und weniger Kälte'],
+  'Lanzallamas': ['Flamethrower', 'Flammenwerfer'], 'Cañón de carámbanos': ['Icicle cannon', 'Eiszapfenkanone'], 'Granada de deshielo': ['Thaw grenade', 'Taugranate'],
+  'Corto alcance; derrite la armadura de hielo': ['Short range; melts ice armor', 'Kurze Reichweite; schmilzt Eispanzer'],
+  'Atraviesa y deja lentos a los bichos': ['Pierces and slows down critters', 'Durchschlägt und verlangsamt Viecher'],
+  'Explota en área y derrite la armadura de hielo': ['Explodes in an area and melts ice armor', 'Explodiert im Umkreis und schmilzt Eispanzer'],
+  'Trineo polar': ['Polar sled', 'Polarschlitten'], 'Rompehielos': ['Icebreaker', 'Eisbrecher'], 'Aurora boreal': ['Northern lights', 'Polarlicht'],
+  'Clavos: no resbala sobre el hielo': ['Spikes: no slipping on ice', 'Spikes: rutscht nicht auf Eis'],
+  'No resbala, motor caliente (no te congelas) y derrite la nieve compacta': ['No slipping, warm engine (you don’t freeze) and melts packed snow', 'Rutscht nicht, warmer Motor (du frierst nicht ein) und schmilzt festen Schnee'],
+  'Todo lo del Rompehielos, +25 % de velocidad sobre el hielo y cepillo trasero': ['Everything the Icebreaker has, +25% speed on ice and a rear brush', 'Alles vom Eisbrecher, +25 % Tempo auf Eis und Heckbürste'],
+  'Pingüibot': ['Penguibot', 'Pinguibot'], 'Quitanieves autónomo': ['Autonomous snowplow', 'Autonomer Schneepflug'], 'Dron calefactor': ['Heater drone', 'Heizdrohne'],
+  'Robot de hielo: rinde al 100 % en la Luna Glacial (los demás, al 70 %)': ['Ice robot: works at 100% on the Glacial Moon (others at 70%)', 'Eisroboter: arbeitet auf dem Gletschermond mit 100 % (andere mit 70 %)'],
+  'Robot de hielo que da calor: los que estén cerca no se congelan': ['Ice robot that gives off heat: anyone nearby won’t freeze', 'Eisroboter, der wärmt: wer in der Nähe ist, friert nicht ein'],
+  'Escarchito': ['Frostling', 'Frostling'], 'Foca de hielo': ['Ice seal', 'Eisrobbe'], 'Cristálido': ['Crystalid', 'Kristallid'], 'Polilla de nieve': ['Snow moth', 'Schneemotte'],
+  '¡Te has congelado! Busca un géiser, una baliza o vuelve a la base para calentarte': ['You froze! Find a geyser, a beacon or go back to base to warm up', 'Du bist eingefroren! Such einen Geysir, eine Bake oder geh zur Basis, um dich aufzuwärmen'],
+  'Hace mucho frío: busca un géiser humeante o una baliza': ['It’s freezing: find a steaming geyser or a beacon', 'Es ist eiskalt: such einen dampfenden Geysir oder eine Bake'],
+  'Luna Glacial: el hielo resbala, el frío te congela y la nieve compacta cuesta de barrer. En la base hay equipo nuevo para el hielo': ['Glacial Moon: the ice is slippery, the cold freezes you and packed snow is hard to sweep. There’s new ice gear at the base', 'Gletschermond: Das Eis ist rutschig, die Kälte friert dich ein und fester Schnee ist schwer zu fegen. In der Basis gibt es neue Eisausrüstung'],
+  '¡Corazón Glacial! Tus robots trabajan y se mueven un 10 % más rápido para siempre': ['Glacial Heart! Your robots work and move 10% faster forever', 'Gletscherherz! Deine Roboter arbeiten und fahren für immer 10 % schneller'],
+  '¡Corazón Glacial para el anfitrión! Sus robots van un 10 % más rápido': ['Glacial Heart for the host! Their robots are 10% faster', 'Gletscherherz für den Gastgeber! Seine Roboter sind 10 % schneller'],
+  'Glaciar Vivo': ['Living Glacier', 'Lebender Gletscher'],
+  '❄ VENTISCA ❄': ['❄ BLIZZARD ❄', '❄ SCHNEESTURM ❄'],
+  'Enciende las hogueras a tiros y quédate junto a ellas': ['Shoot the bonfires to light them and stay close', 'Zünde die Feuer mit Schüssen an und bleib in der Nähe'],
+  'El Glaciar se enfurece: llegan las ventiscas': ['The Glacier rages: blizzards are coming', 'Der Gletscher tobt: Schneestürme ziehen auf'],
+  '¡El hielo se vuelve resbaladizo!': ['The ice turns slippery!', 'Das Eis wird rutschig!'],
+  'El Glaciar Vivo ha despertado': ['The Living Glacier has awoken', 'Der Lebende Gletscher ist erwacht'],
+  'Hace un frío terrible: enciende las hogueras a tiros y quédate cerca': ['It’s bitterly cold: shoot the bonfires to light them and stay close', 'Es ist bitterkalt: zünde die Feuer mit Schüssen an und bleib in der Nähe'],
+  '¡El Glaciar Vivo ha despertado! Luchad todos juntos': ['The Living Glacier has awoken! Fight together', 'Der Lebende Gletscher ist erwacht! Kämpft alle zusammen'],
+  '¡El Glaciar Vivo ha despertado! Sal de la cueva para ayudar': ['The Living Glacier has awoken! Leave the cave to help', 'Der Lebende Gletscher ist erwacht! Verlass die Höhle, um zu helfen'],
+  '¡El Glaciar Vivo os ha vencido! La piedra de lava sigue ahí: volved a intentarlo': ['The Living Glacier beat you! The lava rock is still there: try again', 'Der Lebende Gletscher hat euch besiegt! Der Lavastein ist noch da: versucht es nochmal'],
+  '¡El Glaciar Vivo te ha vencido! Vuelves a la base…': ['The Living Glacier beat you! Back to base…', 'Der Lebende Gletscher hat dich besiegt! Zurück zur Basis…'],
+
   // ---- tutorial
   'Bienvenido, operario B-07': ['Welcome, operator B-07', 'Willkommen, Bediener B-07'],
   'Tu nave se estrelló en una luna cubierta de polvo. Tu trabajo es dejarla limpia.': ['Your ship crashed on a moon covered in dust. Your job is to clean it.', 'Dein Schiff ist auf einem staubigen Mond abgestürzt. Deine Aufgabe: ihn sauber machen.'],
@@ -341,6 +376,9 @@ const P = [
   [/^¡Contra el Núcleo Lunar entre (\d+)! Es más duro, pero sois más$/, 'Against the Lunar Core with $1! Tougher, but there are more of you', 'Gegen den Mondkern zu $1! Härter, aber ihr seid mehr'],
   [/^¡Habéis derrotado al Núcleo Lunar! \+(.+) monedas$/, 'You all defeated the Lunar Core! +$1 coins', 'Ihr habt den Mondkern besiegt! +$1 Münzen'],
   [/^¡Has derrotado al Núcleo Lunar! \+(.+) monedas$/, 'You defeated the Lunar Core! +$1 coins', 'Du hast den Mondkern besiegt! +$1 Münzen'],
+  [/^¡Contra el Glaciar Vivo entre (\d+)! Es más duro, pero sois más$/, 'Against the Living Glacier with $1! Tougher, but there are more of you', 'Gegen den Lebenden Gletscher zu $1! Härter, aber ihr seid mehr'],
+  [/^¡Habéis derrotado al Glaciar Vivo! \+(.+) monedas$/, 'You all defeated the Living Glacier! +$1 coins', 'Ihr habt den Lebenden Gletscher besiegt! +$1 Münzen'],
+  [/^¡Has derrotado al Glaciar Vivo! \+(.+) monedas$/, 'You defeated the Living Glacier! +$1 coins', 'Du hast den Lebenden Gletscher besiegt! +$1 Münzen'],
   [/^¡Luna completada! Ahora: (.+) · polvo ×(.+)$/, (m) => `Moon complete! Now: ${moonName(m[1], 0)} · dust ×${m[2]}`, (m) => `Mond geschafft! Jetzt: ${moonName(m[1], 1)} · Staub ×${m[2]}`],
   [/^Se acabó: (.+)$/, (m) => `Over: ${tr1(m[1], 0)}`, (m) => `Vorbei: ${tr1(m[1], 1)}`],
   [/^(.+): \+(\d+) monedas$/, (m) => `${tr1(m[1], 0)}: +${m[2]} coins`, (m) => `${tr1(m[1], 1)}: +${m[2]} Münzen`],
@@ -361,6 +399,8 @@ const COLOR = {
 }
 const VARIANT = { 'Pálida': ['Pale', 'Blasser'], Intensa: ['Vivid', 'Intensiver'], Profunda: ['Deep', 'Tiefer'], Brillante: ['Bright', 'Strahlender'], Helada: ['Frozen', 'Eisiger'] }
 export function moonName(name, i) {
+  if (D[name]) return D[name][i] // lunas con nombre propio (Luna Glacial)
+
   const num = name.match(/^Luna Nº (\d+)$/)
   if (num) return i === 0 ? `Moon No. ${num[1]}` : `Mond Nr. ${num[1]}`
   const m = name.match(/^Luna (\S+)(?: (\S+))?$/)

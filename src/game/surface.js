@@ -202,6 +202,36 @@ const props = {
 }
 const PROP_KEYS = Object.keys(props)
 
+// Luna Glacial: placas de hielo liso con reflejos, grietas blancas, montones de nieve y escarcha
+function iceFloor(g, R, W, H) {
+  for (let k = 0; k < 7; k++) {
+    const x = R() * W, y = R() * H, rx = 60 + R() * 140, ry = rx * (0.35 + R() * 0.3), rot = R() * Math.PI
+    g.fillStyle = 'rgba(186,230,253,0.45)'
+    g.beginPath(); g.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2); g.fill()
+    g.strokeStyle = 'rgba(255,255,255,0.55)'
+    g.lineWidth = 2
+    for (let s = 0; s < 3; s++) { const o = (s - 1) * ry * 0.35; g.beginPath(); g.moveTo(x - rx * 0.5 + o, y - ry * 0.2 + o); g.lineTo(x - rx * 0.1 + o, y - ry * 0.45 + o); g.stroke() }
+  }
+  g.strokeStyle = 'rgba(255,255,255,0.7)'
+  g.lineWidth = 1.2
+  for (let k = 0; k < 6; k++) {
+    let x = R() * W, y = R() * H, a = R() * Math.PI * 2
+    g.beginPath(); g.moveTo(x, y)
+    for (let s = 0; s < 6; s++) { a += (R() - 0.5) * 1.2; x += Math.cos(a) * 22; y += Math.sin(a) * 22; g.lineTo(x, y) }
+    g.stroke()
+  }
+  for (let k = 0; k < 9; k++) {
+    const x = R() * W, y = R() * H, r = 18 + R() * 34
+    g.fillStyle = 'rgba(148,163,184,0.25)'
+    g.beginPath(); g.ellipse(x + 3, y + 5, r, r * 0.45, 0, 0, Math.PI * 2); g.fill()
+    g.fillStyle = 'rgba(248,250,252,0.9)'
+    g.beginPath(); g.ellipse(x, y, r, r * 0.42, 0, 0, Math.PI * 2); g.fill()
+    g.beginPath(); g.ellipse(x - r * 0.3, y - r * 0.15, r * 0.55, r * 0.3, 0, 0, Math.PI * 2); g.fill()
+  }
+  g.fillStyle = 'rgba(255,255,255,0.85)'
+  for (let k = 0; k < (W * H) / 9000; k++) { const x = R() * W, y = R() * H; g.fillRect(x - 2, y - 0.5, 4, 1); g.fillRect(x - 0.5, y - 2, 1, 4) }
+}
+
 // ---------------------------------------------------------------- suelo de una mini-zona
 export function renderRock(g, W, H, P, seed) {
   const R = rng(seed)
@@ -224,6 +254,7 @@ export function renderRock(g, W, H, P, seed) {
   slabs(g, R, W, H, c)
   // grietas
   for (let k = 0; k < 5; k++) crack(g, R, R() * W, R() * H, 8 + Math.floor(R() * 10), c)
+  if (P.ice) iceFloor(g, R, W, H)
   // cráteres: unos pocos grandes y varios pequeños
   const n = 2 + Math.floor(R() * 3)
   for (let k = 0; k < n; k++) crater(g, R, R() * W, R() * H, 30 + R() ** 2 * 70, c)

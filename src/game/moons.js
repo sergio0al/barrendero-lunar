@@ -31,6 +31,8 @@ function hslToRgb(h, s, l) {
 }
 
 function look(i) {
+  // la segunda luna es la Luna Glacial: hielo azul claro con nieve sucia (lo que se barre) gris azulada
+  if (i === 1) return { name: 'Luna Glacial', h: 200, fs: 62, fl: 87, ds: 22, dl: 58, grey: false, ice: true }
   if (i < COLORS.length * VARIANTS.length) {
     const [cname, hue] = COLORS[i % COLORS.length]
     const [suffix, fs, fl, ds, dl, shift] = VARIANTS[Math.floor(i / COLORS.length)]
@@ -54,7 +56,7 @@ function look(i) {
 const memo = new Map()
 export function moon(i) {
   if (memo.has(i)) return memo.get(i)
-  const { name, h, fs, fl, ds, dl, grey } = look(i)
+  const { name, h, fs, fl, ds, dl, grey, ice = false } = look(i)
   const hsla = (s, l, a) => `hsla(${h}, ${s}%, ${l}%, ${a})`
   const m = {
     index: i,
@@ -68,6 +70,7 @@ export function moon(i) {
     dust: hslToRgb(h, ds, dl),
     accent: `hsl(${h}, ${grey ? 30 : 80}%, 70%)`, // color para la interfaz
     mult: moonMult(i),
+    ice, // Luna Glacial: rocas de hielo, cuevas de hielo, nieve…
   }
   memo.set(i, m)
   return m

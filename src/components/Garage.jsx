@@ -84,6 +84,7 @@ function Bay({ i, snap, onPay }) {
             <>
               <RobotPreview model={next} />
               <span className="text-xl font-bold text-center">{tr(ROBOTS[next].name)}</span>
+              {ROBOTS[next].perk && <span className="text-center text-xs leading-tight text-cyan-200">{tr(ROBOTS[next].perk)}</span>}
               <span className="flex items-center gap-1 text-2xl font-bold text-emerald-400">
                 <Coin className="size-6" /> {fmt(price)}
               </span>

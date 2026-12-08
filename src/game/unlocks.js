@@ -8,9 +8,10 @@ import { ROBOTS } from './robots'
 export function moonUnlocks(m) {
   const at = (list) => list.filter((x) => (x.moon ?? 0) === m && m > 0)
   return [
-    ...at(TOOLS).map((x) => ({ kind: 'tool', name: x.name, room: 'Taller', icon: '🧹' })),
-    ...at(WEAPONS).map((x) => ({ kind: 'weapon', name: x.name, room: 'Armería', icon: '🔫' })),
+    ...at(TOOLS).map((x) => ({ kind: 'tool', name: x.name, room: 'Taller', icon: '🧹', perk: x.perk })),
+    ...at(WEAPONS).map((x) => ({ kind: 'weapon', name: x.name, room: 'Armería', icon: '🔫', perk: x.perk })),
     ...at(VEHICLES).map((x) => ({ kind: 'vehicle', name: x.name, room: 'Garaje', icon: '🚀', perk: x.perk })),
-    ...at(ROBOTS).map((x) => ({ kind: 'robot', name: x.name, room: 'Hangar de robots', icon: '🤖' })),
+    ...at(ROBOTS).map((x) => ({ kind: 'robot', name: x.name, room: 'Hangar de robots', icon: '🤖', perk: x.perk })),
+
   ]
 }

@@ -369,7 +369,50 @@ const tools = {
   },
 
   // herramientas de las lunas siguientes: la cósmica con otros colores
-  nebula(g, r, t = 0) { tinted(g, 'hue-rotate(120deg) saturate(1.3)', (q) => tools.cosmic(q, r, t)) },
+  // Rastrillo de escarcha: púas de hielo azul claro
+  frostrake(g, r) {
+    handle(g, r * 0.1, r * 2.6, 9, ['#e0f2fe', '#7dd3fc'], '#0c4a6e')
+    const w = r * 2, d = r * 0.42
+    g.save()
+    g.rotate(HANDLE - Math.PI / 2)
+    shadow(g, () => { rr(g, -w / 2, -d / 2, w, d, 4); g.fill() })
+    g.fillStyle = '#0369a1'; rr(g, -w / 2, -d / 2, w, d * 0.45, 4); g.fill()
+    g.fillStyle = '#bae6fd'
+    for (let i = 0; i < 11; i++) {
+      const x = -w / 2 + 4 + (i * (w - 8)) / 10
+      g.beginPath(); g.moveTo(x - 3, -d * 0.05); g.lineTo(x + 3, -d * 0.05); g.lineTo(x, d / 2 + 4); g.closePath(); g.fill()
+    }
+    g.restore()
+  },
+  // Soplador térmico: boquilla ancha naranja que echa aire caliente
+  thermal(g, r, t = 0) {
+    handle(g, r * 0.1, r * 2.5, 12, ['#fed7aa', '#ea580c'], '#431407')
+    const w = r * 2.1, d = r * 0.62
+    g.save()
+    g.rotate(HANDLE - Math.PI / 2)
+    shadow(g, () => { rr(g, -w / 2, -d / 2, w, d, d / 2); g.fill() })
+    g.fillStyle = '#c2410c'; rr(g, -w / 2, -d / 2, w, d, d / 2); g.fill()
+    g.fillStyle = '#fdba74'; rr(g, -w / 2 + 5, -d / 2 + 5, w - 10, d - 10, (d - 10) / 2); g.fill()
+    for (let i = 0; i < 6; i++) {
+      g.fillStyle = `rgba(251,146,60,${0.25 + 0.2 * Math.sin(t * 9 + i)})`
+      g.beginPath(); g.arc(-w / 2 + 10 + (i * (w - 20)) / 5, d / 2 + 6 + Math.sin(t * 7 + i) * 3, 5, 0, Math.PI * 2); g.fill()
+    }
+    g.restore()
+  },
+  // Quitanieves gigante: pala curva roja enorme con borde de acero
+  nebula(g, r) {
+    handle(g, r * 0.1, r * 2.6, 13, ['#e2e8f0', '#475569'], '#0f172a')
+    const w = r * 2.3, d = r * 0.7
+    g.save()
+    g.rotate(HANDLE - Math.PI / 2)
+    shadow(g, () => { g.beginPath(); g.moveTo(-w / 2, -d / 2); g.quadraticCurveTo(0, d * 0.2, w / 2, -d / 2); g.lineTo(w / 2, d / 2); g.quadraticCurveTo(0, d, -w / 2, d / 2); g.closePath(); g.fill() })
+    g.fillStyle = '#dc2626'
+    g.beginPath(); g.moveTo(-w / 2, -d / 2); g.quadraticCurveTo(0, d * 0.2, w / 2, -d / 2); g.lineTo(w / 2, d / 2); g.quadraticCurveTo(0, d, -w / 2, d / 2); g.closePath(); g.fill()
+    g.strokeStyle = '#cbd5e1'; g.lineWidth = 4
+    g.beginPath(); g.moveTo(-w / 2, d / 2); g.quadraticCurveTo(0, d, w / 2, d / 2); g.stroke()
+    g.fillStyle = '#fef08a'; for (const x of [-w / 2 + 8, w / 2 - 8]) { g.beginPath(); g.arc(x, -d / 2 + 6, 4, 0, Math.PI * 2); g.fill() }
+    g.restore()
+  },
   galactic(g, r, t = 0) { tinted(g, 'hue-rotate(210deg) saturate(1.6) brightness(1.15)', (q) => tools.cosmic(q, r, t)) },
   // lunas siguientes: la cósmica con otros colores y un halo que crece con cada una
   plasma(g, r, t = 0) { halo(g, r, t, '#fb923c'); tinted(g, 'hue-rotate(300deg) saturate(1.8) brightness(1.1)', (q) => tools.cosmic(q, r, t)) },

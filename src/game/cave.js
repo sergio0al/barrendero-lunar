@@ -295,10 +295,15 @@ export function renderCaveTile(cv, P, tx, ty) {
   const near = (x, y, m) => x > x0 - m && x < x0 + TILE + m && y > y0 - m && y < y0 + TILE + m
   g.translate(-x0, -y0)
   const base = P.floorRgb
-  const col = {
-    rock: shade(base, 0.3), rockLit: shade(base, 0.34), rockDark: shade(base, 0.25), edge: shade(base, 0.13),
-    ground: shade(base, 0.6), groundLit: shade(base, 0.66), groundDark: shade(base, 0.5), crack: shade(base, 0.38),
-  }
+  const col = P.ice
+    ? { // cueva de hielo: paredes de hielo azul oscuro y suelo de escarcha
+      rock: '#1e3a5f', rockLit: '#2b5a8a', rockDark: '#142a46', edge: '#0b1a2e',
+      ground: '#a5c8e4', groundLit: '#c3def2', groundDark: '#87aed0', crack: '#e0f2fe',
+    }
+    : {
+      rock: shade(base, 0.3), rockLit: shade(base, 0.34), rockDark: shade(base, 0.25), edge: shade(base, 0.13),
+      ground: shade(base, 0.6), groundLit: shade(base, 0.66), groundDark: shade(base, 0.5), crack: shade(base, 0.38),
+    }
   // Las rayas en diagonal se colocan con coordenadas del mundo, no del trozo: así siguen de un trozo
   // al de al lado sin que se vea el corte. start(c, paso) = primer k para la familia x + c·y = cte
   const start = (c, step) => -(((x0 + c * y0) % step) + step) % step - step * Math.ceil(TILE / step)
@@ -310,6 +315,12 @@ export function renderCaveTile(cv, P, tx, ty) {
   for (const [x, y, r, rot, v] of cv.deco.facets) if (near(x, y, r)) {
     const pts = chunk(x, y, r, 5, v, rot)
     g.fillStyle = v < 0.5 ? col.rockLit : col.rockDark; poly(g, pts); g.fill()
+    // cueva de hielo: cristales que brillan en la pared
+    if (P.ice && v < 0.45) {
+      g.fillStyle = 'rgba(125,211,252,0.55)'
+      poly(g, [[x, y - r * 0.9], [x + r * 0.25, y], [x, y + r * 0.3], [x - r * 0.25, y]]); g.fill()
+      g.strokeStyle = 'rgba(224,242,254,0.8)'; g.lineWidth = 1.2; g.stroke()
+    }
   }
   // suelo de túneles y salas (con un contorno oscuro debajo)
   const shape = (ctx, extra, color) => {
@@ -355,10 +366,11 @@ export function renderCaveTile(cv, P, tx, ty) {
     g.strokeStyle = col.groundLit; g.lineWidth = 2.5; g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x + 1.5, y + 1.5) : g.moveTo(x + 1.5, y + 1.5))); g.stroke()
     g.strokeStyle = col.crack; g.lineWidth = 1.6; g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke()
   }
-  // charcos irregulares
+  // charcos irregulares (en la cueva de hielo, helados)
   for (const [x, y, r, v] of cv.deco.puddles) if (near(x, y, r)) {
     const pts = chunk(x, y, r, 9, v).map(([px, py]) => [px, y + (py - y) * 0.55])
-    g.fillStyle = 'rgba(56,189,248,0.22)'; poly(g, pts); g.fill()
+    g.fillStyle = P.ice ? 'rgba(240,249,255,0.6)' : 'rgba(56,189,248,0.22)'; poly(g, pts); g.fill()
+
     g.strokeStyle = 'rgba(186,230,253,0.35)'; g.lineWidth = 1.5; g.stroke()
     g.strokeStyle = 'rgba(255,255,255,0.3)'; g.lineWidth = 2; g.beginPath(); g.moveTo(x - r * 0.4, y - 3); g.lineTo(x - r * 0.1, y - 5); g.stroke()
   }

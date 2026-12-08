@@ -112,7 +112,8 @@ function coinTone(v) {
 }
 
 // ---------------------------------------------------------------- efectos
-const GAP = { tick: 0.018, wheelWin: 0.5, jackpot: 1, wheelLose: 0.5, bite: 0.12,
+const GAP = { freeze: 1, tick: 0.018,
+ wheelWin: 0.5, jackpot: 1, wheelLose: 0.5, bite: 0.12,
  charge: 0.4, spit: 0.15, bossShot: 0.07, ring: 0.3, warn: 0.25, laser: 0.5, growl: 2.5, pop: 0.08, talk: 0.5, accept: 0.3, questDone: 1, notify: 1, drip: 0, shoot: 0.05, hit: 0.035, crit: 0.06, kill: 0.04, hurt: 0.25, coin: 0.055, sell: 0.055, sweep: 0.16, die: 1.5, mine: 0.12, pick: 0.08, buy: 0.15, zone: 0.6, boom: 0.08, whoosh: 0.3, roar: 1, full: 1.2, quest: 0.4, click: 0.04, step: 0 }
 const SFX = {
   // disparo: más grave y gordo cuanto mejor es el arma (k = nivel del arma)
@@ -178,6 +179,12 @@ const SFX = {
   laser() { tone(220, 1.2, { type: 'sawtooth', v: 0.06, slide: 880, attack: 0.4 }); tone(223, 1.2, { type: 'sawtooth', v: 0.05, slide: 870, attack: 0.4 }) },
   growl() { tone(95, 0.6, { type: 'sawtooth', v: 0.05, slide: 70, attack: 0.1 }); noise(0.5, { v: 0.05, f: 350, type: 'bandpass', q: 2, attack: 0.1 }) },
   pop() { tone(380, 0.1, { type: 'sine', v: 0.08, slide: 90 }) },
+  // te congelas: crujido de hielo agudo y un «clinc» cristalino que baja
+  freeze() {
+    noise(0.35, { v: 0.16, f: 5200, type: 'highpass', q: 0.8 })
+    ;[2637, 2093, 1568].forEach((f, i) => tone(f, 0.22, { type: 'sine', v: 0.06, at: i * 0.07, slide: f * 0.8 }))
+    tone(180, 0.3, { type: 'triangle', v: 0.12, slide: 90 })
+  },
   // un astronauta que te habla: «bla-bla» de sílabas cortas
   talk() { const base = 260 + Math.random() * 120; for (let i = 0; i < 5; i++) tone(base * (1 + Math.random() * 0.5), 0.07, { type: 'square', v: 0.035, at: i * 0.075, slide: base * 0.9 }) },
   accept() { [659, 988].forEach((f, i) => tone(f, 0.14, { type: 'triangle', v: 0.09, at: i * 0.08 })) },

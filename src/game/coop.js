@@ -9,6 +9,7 @@ import { fx, gunOf } from './skills'
 import { BODY_R } from './player'
 import { hasSkill } from './visitors'
 import { rideIdx } from './vehicles'
+import { snowK } from './ice'
 
 export const MATE_EDGE = 40 // margen con el borde de la pantalla (compañero local)
 
@@ -155,7 +156,7 @@ export function mateTip(eng, m, r = eng.toolRadius()) {
 // el de la partida (compañero local) o el suyo (invitado online, m.p)
 function sweepMate(eng, m) {
   const p = m.p ?? eng.s
-  const r = eng.toolRadius(p), pow = stats.power(p.lv.power)
+  const r = eng.toolRadius(p), pow = stats.power(p.lv.power) * snowK(eng.s.moon, p) // nieve compacta (Luna Glacial)
   const inp = m.remote ? m.input : null
   const tip = inp?.tip ?? mateTip(eng, m, r) // el invitado manda dónde lleva la herramienta
   const brush = inp?.brush ?? null
@@ -211,8 +212,9 @@ export function fireMate(eng, m, dt, want) {
   m.fireCd = 1 / gun.rate
   for (let i = 0; i < gun.shots; i++) {
     const a = m.aimA + (gun.shots > 1 ? (i / (gun.shots - 1) - 0.5) * gun.spread * 2 : 0)
-    eng.bullets.push({ x: m.x + Math.cos(a) * 20, y: m.y + Math.sin(a) * 20, sx: m.x, sy: m.y, a,
- life: 1.1, dmg: gun.dmg, pierce: gun.pierce, hits: new Set(), color: gun.color, speed: gun.speed, owner: p, crit: fx.crit(p) })
+    eng.bullets.push({ x: m.x + Math.cos(a) * 20, y: m.y + Math.sin(a) * 20, sx: m.x, sy: m.y, a, heat: gun.heat, freeze: gun.freeze, splash: gun.splash,
+
+      life: gun.life ?? 1.1, dmg: gun.dmg, pierce: gun.pierce, hits: new Set(), color: gun.color, speed: gun.speed, owner: p, crit: fx.crit(p) })
   }
 }
 

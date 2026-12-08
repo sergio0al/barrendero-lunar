@@ -73,10 +73,11 @@ export default function ToolShop({ snap, onBuy, onClose }) {
                     </button>
 
                     {/* nombre y estado */}
-                    <div className="mt-2 h-14 flex flex-col items-center justify-start gap-1 text-center">
+                    <div className="mt-2 min-h-14 flex flex-col items-center justify-start gap-1 text-center">
                       <span className={`text-sm font-bold leading-tight ${have || isNext ? 'text-slate-900' : 'text-slate-600'}`}>
                         {have || isNext ? tr(t.name) : '???'}
                       </span>
+                      {t.perk && (have || isNext) && <span className="text-[10px] leading-tight text-sky-800">{tr(t.perk)}</span>}
                       {i === owned && (
                         <span className="rounded-[2px] bg-amber-400 px-2 py-0.5 text-xs font-bold text-slate-900">{L('Equipada', 'Equipped', 'Ausgerüstet')}</span>
                       )}

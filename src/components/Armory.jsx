@@ -51,6 +51,7 @@ export default function Armory({ snap, onBuy, onClose }) {
               >
                 <WeaponPreview id={w.id} />
                 <span className="font-bold">{tr(w.name)}</span>
+                {w.perk && <span className="text-center text-[11px] leading-tight text-cyan-200">{tr(w.perk)}</span>}
                 <div className="flex flex-wrap justify-center gap-1 text-xs font-semibold">
                   <span className="rounded-[2px] bg-slate-950/70 px-2 py-0.5">{L('daño', 'damage', 'Schaden')} {w.dmg}{w.shots > 1 ? ` ×${w.shots}` : ''}</span>
                   <span className="rounded-[2px] bg-slate-950/70 px-2 py-0.5">{w.rate} {L('disparos/s', 'shots/s', 'Schuss/s')}</span>

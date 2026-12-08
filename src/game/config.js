@@ -17,7 +17,10 @@ export const TOOLS = [
   { id: 'broom2', name: 'Escoba doble', r: 42, cost: 6e7 },
   { id: 'magic', name: 'Escoba mágica', r: 48, cost: 4.6e8 },
   { id: 'cosmic', name: 'Escoba cósmica', r: 55, cost: 3.7e9 },
-  { id: 'nebula', name: 'Aspiradora nebular', r: 63, cost: 1.2e11, moon: 1 },
+  // Luna Glacial: barren la nieve compacta al 100 % (las demás, al 60 %)
+  { id: 'frostrake', name: 'Rastrillo de escarcha', r: 57, cost: 8e9, moon: 1, ice: true, perk: 'Barre la nieve compacta de una pasada' },
+  { id: 'thermal', name: 'Soplador térmico', r: 60, cost: 3.5e10, moon: 1, ice: true, warmK: 0.5, perk: 'Nieve compacta de una pasada y el frío te baja la mitad de rápido' },
+  { id: 'nebula', name: 'Quitanieves gigante', r: 64, cost: 1.2e11, moon: 1, ice: true, warmK: 0.5, perk: 'El más ancho del hielo: nieve compacta de una pasada y menos frío' },
   { id: 'galactic', name: 'Escoba galáctica', r: 72, cost: 8e12, moon: 2 },
   { id: 'plasma', name: 'Barredora de plasma', r: 82, cost: 5.6e14, moon: 3 },
   { id: 'vortex', name: 'Aspiradora vórtice', r: 93, cost: 4e16, moon: 4 },

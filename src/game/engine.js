@@ -2,6 +2,8 @@ import { CELL, UNIT, fmt, stats, tool } from './config'
 import { HANDLE, drawTool } from './tools'
 import { BASE, BIG, DONE_AT, MAP_W, START_ZONE, WORLD_H, WORLD_W, ZH, ZONES, ZW, average, decode, encode, mod, resample, wrapD, zoneAt, zoneDist, moonMapSize, setMapSize } from './map'
 import { ROBOTS, drawRobot } from './robots'
+import { COLD_CAVE, COLD_DRAIN, COLD_MAX, COLD_WARM, FREEZE_T, HEATER_R, ICE_TEXT, clearGeysers, geyserOf, glide, hasGrip, iceMove, isIce, isWarm, migrateIce, nearGeyser, robotIceK, snowK } from './ice'
+import { drawColdBar, drawFrost, drawGeyser, drawIceBlock, drawSnow } from './iceDraw'
 import { moon } from './moons'
 import { renderRock } from './surface'
 import { atBaseDoor, drawBase, pushBase, underBase } from './station'
@@ -52,7 +54,7 @@ import { EVENT_GAP, EVENT_TTL, FIRST_EVENT, drawGift, kindById, pickKind } from 
 import { uiScale } from '../ui'
 import { settings } from '../settings'
 import { setMood, sfx } from './audio'
-import { FINAL, LAVA_TALK, ROCK_FALL_T, drawFinalBoss, drawFinalGround, drawFinalOrb, drawFinalScreen, drawFinalWarnings, drawLavaRock, drawMark, drawRockFall, finalBlocks, finalHits, makeFinal, updateFinal } from './finalboss'
+import { FINAL, GLACIER, LAVA_TALK, ROCK_FALL_T, drawFinalBoss, drawFinalGround, drawFinalOrb, drawFinalScreen, drawFinalWarnings, drawLavaRock, drawMark, drawRockFall, finalBlocks, finalHits, finalName, lightFire, makeFinal, nearLitFire, updateFinal } from './finalboss'
 
 const BOSS_DEATH = 1.4 // segundos que tarda el jefe en reventar
 
@@ -90,6 +92,9 @@ export class Engine {
     this.mapKey = mapKey
     this.c = { bg, dust, ov }
     this.store = store // ref.current con el estado de la partida
+    migrateIce(store.current) // partidas de antes de la Luna Glacial (escaleras de objetos con 2 puestos más)
+    this.cold = COLD_MAX // frío (Luna Glacial): a 0 te congelas un momento
+    this.frozen = 0
     this.pl = { a: -Math.PI / 2, walk: 0, moving: false } // animación del barrendero
     this.keys = new Set()
     this.mates = [] // compañeros (cooperativo): de momento el jugador 2 local
@@ -323,6 +328,7 @@ export class Engine {
 
   // Luna nueva: todo el polvo vuelve, con los colores de la siguiente luna
   newMoon() {
+    clearGeysers() // los géiseres de la Luna Glacial dependen del mapa (rocas, tamaño)
     // cada luna es más grande que la anterior (nunca encoge: las partidas de antes ya eran grandes)
     const size = this.s.seed ? Math.max(moonMapSize(this.s.moon), BIG) : BIG // (el mapa clásico no cambia)
     if (size !== BIG) {
@@ -374,7 +380,8 @@ export class Engine {
   // Depósito, velocidad, radio y fuerza de un robot con las mejoras del Laboratorio (las de la partida)
   bot(b) {
     const m = ROBOTS[b.model], s = this.s
-    return { ...m, tank: m.tank * fx.bottank(s), v: m.v * fx.botspeed(s), r: m.r * fx.botpow(s), pow: m.pow * fx.botpow(s) }
+    const heart = s.glacialHeart ? 1.1 : 1 // Corazón Glacial (ganar al Glaciar Vivo): +10 % para siempre
+    return { ...m, tank: m.tank * fx.bottank(s), v: m.v * fx.botspeed(s) * heart, r: m.r * fx.botpow(s), pow: m.pow * fx.botpow(s) * robotIceK(s.moon, b.model) * heart } // en el hielo, los robots normales rinden menos
   }
   capacity(p = this.s) {
     return stats.capacity(p.lv.cap) * (this.buffs.bag ? 3 : 1) * (hasSkill(this.s, 'cap') ? 1.15 : 1)
@@ -508,7 +515,7 @@ export class Engine {
     }
     const bo = brushOffset(veh)
     const brush = veh.w ? { x: px + ux * bo, y: py + uy * bo } : null
-    const pow = stats.power(this.s.lv.power)
+    const pow = stats.power(this.s.lv.power) * snowK(this.s.moon, this.s) // nieve compacta (Luna Glacial)
     // el recorrido se mide con la diferencia más corta (por si acabas de dar la vuelta al mundo)
     const from = (prev, now) => ({ x: now.x - wrapD(now.x - prev.x, WORLD_W), y: now.y - wrapD(now.y - prev.y, WORLD_H) })
     let got = 0
@@ -611,19 +618,28 @@ export class Engine {
     if (this.s.scene === 'cave') return this.walkCave(dt)
     if (this.final) return this.walkFinal(dt)
     const p = this.pl
-    const [dx, dy] = this.moveDir()
-    p.moving = !this.paused && !!(dx || dy)
-    if (p.moving) {
+    let [dx, dy] = this.moveDir()
+    if (this.paused || this.frozen > 0) dx = dy = 0 // congelado: no te mueves
+    const want = !!(dx || dy)
+    // Luna Glacial: sin agarre resbalas (llevas inercia) y con la Aurora vas más rápido sobre el hielo
+    const ice = isIce(this.s.moon), slip = ice && !hasGrip(this.s) && this.frozen <= 0
+    let mv = [0, 0]
+    if (want) {
       let d = Math.atan2(dy, dx) - p.a
       d = Math.atan2(Math.sin(d), Math.cos(d))
       p.a += d * Math.min(1, dt * 11) // giro suave
-      const len = Math.hypot(dx, dy)
-      const v = this.vehicle().v * (this.buffs.turbo ? 1.5 : 1) * (hasSkill(this.s, 'speed') ? 1.12 : 1) * fx.stride(this.s) * this.speedMul * this.staminaMul(dt, true) * dt
+      const sp = this.vehicle().v * (this.buffs.turbo ? 1.5 : 1) * (hasSkill(this.s, 'speed') ? 1.12 : 1) * fx.stride(this.s) * this.speedMul * this.staminaMul(dt, true) * (ice ? glide(this.s) : 1)
+      mv = iceMove(p, dx, dy, sp, dt, slip)
+    } else mv = iceMove(p, 0, 0, 0, dt, slip)
+    if (this.frozen > 0) { p.vx = p.vy = 0; mv = [0, 0] }
+    p.moving = want || (slip && Math.hypot(p.vx || 0, p.vy || 0) > 25)
+    if (p.moving) {
       p.walk += dt * 12
       // el mundo da la vuelta: no hay bordes
       const pr = BODY_R + 2 + this.vehicle().w * 0.4
-      const [nx, ny, rock] = pushOut(this.s.px + (dx / len) * v, this.s.py + (dy / len) * v, pr)
-      if (rock && rock.b.mineral !== 'stone') this.mine(rock, dt)
+      const [nx, ny, rock] = pushOut(this.s.px + mv[0], this.s.py + mv[1], pr)
+      if (rock) { p.vx = (p.vx || 0) * 0.6; p.vy = (p.vy || 0) * 0.6 } // chocar con una roca te frena el deslizamiento
+      if (rock && want && rock.b.mineral !== 'stone') this.mine(rock, dt)
       const [qx, qy] = this.pushSites(nx, ny, pr)
       this.s.px = mod(qx, WORLD_W)
       this.s.py = mod(qy, WORLD_H)
@@ -1438,9 +1454,87 @@ export class Engine {
     const armed = ((at?.p ?? s).lv.gun || 0) >= 1
     let type = r < 0.07 ? 'titan' : armed && r < 0.2 ? 'spitter' : armed && r < 0.32 ? 'bomber' : r < 0.6 ? 'brute' : 'runner'
     if (s.moon >= 1 && armed && type === 'brute' && Math.random() < 0.4) type = 'ravager' // desde la segunda luna
+    // Luna Glacial: 6 de cada 10 son bichos del hielo (las focas y los cristálidos, solo si ya tienes arma)
+    if (isIce(s.moon) && Math.random() < 0.6) {
+      const q = Math.random()
+      type = q < 0.4 || !armed ? (q < 0.75 || !armed ? 'frostling' : 'moth') : q < 0.65 ? 'seal' : q < 0.85 ? 'crystalid' : 'moth'
+    }
     const a = Math.random() * Math.PI * 2, d = 650 + Math.random() * 300
     const x = mod(c.x + Math.cos(a) * d, WORLD_W), y = mod(c.y + Math.sin(a) * d, WORLD_H)
     if (Math.hypot(wrapD(x - BASE.x, WORLD_W), wrapD(y - BASE.y, WORLD_H)) > 900) this.enemies.push(makeEnemy(type, x, y, s.moon, this.party()))
+  }
+
+  // ---------- Luna Glacial ----------
+  // Frío: baja en la superficie y en las cuevas; sube junto a la base, un géiser, una baliza encendida,
+  // un Dron calefactor o una hoguera del jefe. A 0 te congelas un momento. Cada jugador lleva el suyo
+  // (lo calcula su propio navegador; los golpes de los bichos le llegan con chill)
+  tickCold(dt) {
+    const s = this.s
+    if (!isIce(s.moon) || this.moonTrans) { this.cold = COLD_MAX; this.frozen = 0; return }
+    if (this.frozen > 0) {
+      this.frozen -= dt
+      if (this.frozen <= 0) this.cold = 40
+      return
+    }
+    if (this.warmHere()) this.cold = Math.min(COLD_MAX, this.cold + COLD_WARM * dt)
+    else if (!isWarm(s) && !this.dead && !this.god && s.scene !== 'base') {
+      const k = (s.scene === 'cave' ? COLD_CAVE : 1) * (tool(s.lv.size).warmK ?? 1) * (this.final?.chillK ?? 1)
+      this.cold -= COLD_DRAIN * k * dt
+    }
+    if (this.cold <= 0) this.freeze()
+    if (this.cold < 30 && !this.coldWarned) { this.coldWarned = true; this.notices.push(ICE_TEXT.cold) }
+    else if (this.cold > 70) this.coldWarned = false
+  }
+  freeze() {
+    this.cold = 0
+    this.frozen = FREEZE_T
+    this.shake = 1
+    sfx('freeze')
+    if ((this.freezes = (this.freezes || 0) + 1) <= 2) this.notices.push(ICE_TEXT.frozen) // el aviso, solo las primeras veces
+  }
+  // ¿Estás junto a algo caliente?
+  warmHere() {
+    const s = this.s
+    if (s.scene === 'base') return true
+    if (s.scene !== 'moon') return false
+    const x = s.px, y = s.py
+    const near = (qx, qy, r) => Math.hypot(wrapD(x - qx, WORLD_W), wrapD(y - qy, WORLD_H)) < r
+    if (this.final) return this.nearFire() // pelea con el Glaciar Vivo: solo las hogueras encendidas calientan
+    if (near(BASE.x, BASE.y, BASE.r * 4)) return true
+    if (nearGeyser(x, y)) return true
+    if (lvOf(s, 'beacon') > 0 && (this.beaconList ||= beacons()).some((b) => near(b.x, b.y, BEACON_R * 1.6))) return true
+    return (this.robots ?? []).some((rb) => ROBOTS[s.bays?.[rb.bay]?.model]?.heater && near(zoneX(rb.zone) + rb.x, zoneY(rb.zone) + rb.y, HEATER_R))
+  }
+  nearFire() {
+    if (!this.final || !this.arena) return false
+    const [lx, ly] = this.toLocal(this.s.px, this.s.py)
+    return nearLitFire(this.final, lx, ly)
+  }
+  // Un bicho del hielo te quita calor (who = jugador: tú o un invitado, al que se lo manda en su ficha)
+  chill(who, amt) {
+    if (!isIce(this.s.moon)) return
+    if (who?.p) { who.p.chillAcc = (who.p.chillAcc || 0) + amt; return }
+    if (this.god || this.frozen > 0) return
+    this.cold = Math.max(0, this.cold - amt * (isWarm(this.s) ? 0.5 : 1))
+    if (this.cold <= 0) this.freeze()
+  }
+  // Escarcha alrededor de (x, y): les quita calor a los jugadores que pillen (cristálido al reventar)
+  chillNear(x, y, r, amt) {
+    const s = this.s, sp = this.space()
+    if (Math.hypot(...sp.d(x, y, sp.px, sp.py)) < r + BODY_R) this.chill(null, amt)
+    if (s.scene === 'moon') for (const m of this.mates) if (m.p && m.loc === 'moon' && Math.hypot(wrapD(m.x - x, WORLD_W), wrapD(m.y - y, WORLD_H)) < r + BODY_R) this.chill(m, amt)
+  }
+  // Granada de deshielo: la mitad del daño a los que están alrededor del que ha tocado
+  splashAt(e, b, sp) {
+    this.blasts.push({ x: e.x, y: e.y, r: b.splash, t: 0, cave: this.s.scene === 'cave', color: '#fb923c' })
+    for (const o of this.enemies) {
+      if (o === e || o.hp <= 0.001) continue
+      const [dx, dy] = sp.d(e.x, e.y, o.x, o.y)
+      if (Math.hypot(dx, dy) > b.splash + ENEMIES[o.type].r) continue
+      o.hp -= b.dmg * 0.5
+      o.hit = 0.15
+      if (o.hp <= 0.001) this.killEnemy(o, b.owner ?? this.s)
+    }
   }
 
   // Invitado online herido: solo baja su vida
@@ -1461,6 +1555,8 @@ export class Engine {
     if (p === this.s) this.stat('kill_' + e.type)
     const cave = this.s.scene === 'cave'
     this.floats.push({ cave, x: e.x, y: e.y - 20, t: 0, text: `+${coins}` })
+    // cristálido: revienta en escarcha que enfría a quien esté cerca
+    if (T.burst) { this.blasts.push({ x: e.x, y: e.y, r: 90, t: 0, cave, color: '#bae6fd' }); this.chillNear(e.x, e.y, 90, T.burst) }
     // una chispa derribada explota y daña a los enemigos de alrededor (a ti no)
     if (T.bomb) {
       this.blasts.push({ x: e.x, y: e.y, r: 90, t: 0, cave, color: '#facc15' })
@@ -1588,6 +1684,7 @@ export class Engine {
       }
       e.a = Math.atan2(dy, dx)
       e.hit = Math.max(0, e.hit - dt)
+      if (e.slow > 0) e.slow -= dt
       e.cd -= dt
       // chispa: al llegar a tu lado se para, parpadea y explota
       if (T.bomb) {
@@ -1614,10 +1711,10 @@ export class Engine {
         if (e.charge === 'dash') {
           e.cht -= dt
           e.a = e.chA
-          const v = 560 * dt
+          const v = (T.chargeV ?? 560) * dt
           const [nx, ny] = sp.fix(e.x + Math.cos(e.chA) * v, e.y + Math.sin(e.chA) * v)
           if (sp.free(nx, ny, T.r)) { e.x = nx; e.y = ny } else e.cht = 0
-          if (d < T.r + BODY_R + 6 && e.cd <= 0) { e.cd = T.hitCd; this.hurt(T.dmg * 1.4, tgt) }
+          if (d < T.r + BODY_R + 6 && e.cd <= 0) { e.cd = T.hitCd; this.hurt(T.dmg * 1.4, tgt); if (T.chill) this.chill(tgt, T.chill) }
           if (e.cht <= 0) { e.charge = null; e.ccd = 2.4 + Math.random() }
           continue
         }
@@ -1636,12 +1733,13 @@ export class Engine {
       }
       if (d < 1600 && (d > T.r + BODY_R - 4 || T.ranged)) {
         // rodea rocas y paredes en vez de quedarse empujándolas; en las cuevas sigue el túnel
-        const moved = navStep(e, e.a + dir, T.v * dt, sp, T.r, dt, flow && dir === 0 ? flow : null)
+        const moved = navStep(e, e.a + dir, T.v * dt * (e.slow > 0 ? 0.45 : 1), sp, T.r, dt, flow && dir === 0 ? flow : null)
         if (!moved && T.ranged) e.side = -e.side
       }
       if (!T.bomb && d < T.r + BODY_R + 2 && e.cd <= 0) {
         e.cd = T.hitCd
         this.hurt(T.dmg, tgt)
+        if (T.chill) this.chill(tgt, T.chill) // bichos del hielo: te quitan calor (también con escudo)
         if (!this.ghost && !tgt?.p) sfx('bite', e.type)
       }
     }
@@ -1749,7 +1847,7 @@ export class Engine {
         this.fireCd = 1 / gun.rate
         for (let i = 0; i < gun.shots; i++) {
           const a = this.aimA + (gun.shots > 1 ? (i / (gun.shots - 1) - 0.5) * gun.spread * 2 : 0)
-          this.bullets.push({ x: sp.px + Math.cos(a) * 20, y: sp.py + Math.sin(a) * 20, sx: sp.px, sy: sp.py, a, life: 1.1, dmg: gun.dmg, pierce: gun.pierce, hits: new Set(), color: gun.color, speed: gun.speed, crit: fx.crit(s) })
+          this.bullets.push({ x: sp.px + Math.cos(a) * 20, y: sp.py + Math.sin(a) * 20, sx: sp.px, sy: sp.py, a, life: gun.life ?? 1.1, dmg: gun.dmg, pierce: gun.pierce, hits: new Set(), color: gun.color, speed: gun.speed, crit: fx.crit(s), heat: gun.heat, freeze: gun.freeze, splash: gun.splash })
         }
         if (gun.shots) sfx('shoot', s.lv.gun)
       }
@@ -1780,11 +1878,14 @@ export class Engine {
       if (b.life <= 0 && !near.length) continue // contra la pared sin haber tocado a nadie
       for (const [, e] of near) {
         const crit = Math.random() < (b.crit ?? CRIT_CHANCE)
-        const dmg = b.dmg * (crit ? CRIT_MULT : 1)
+        const T = ENEMIES[e.type]
+        const dmg = b.dmg * (crit ? CRIT_MULT : 1) * (T.armor && !b.heat ? T.armor : 1) // armadura de hielo: solo el calor la rompe bien
         e.hp -= dmg
-        this.dmgFloat(e.x, e.y - ENEMIES[e.type].r, dmg, crit)
+        this.dmgFloat(e.x, e.y - T.r, dmg, crit)
         e.hit = 0.15
+        if (b.freeze) e.slow = b.freeze // carámbanos: lo dejan lento
         b.hits.add(e)
+        if (b.splash) this.splashAt(e, b, sp) // granada de deshielo: daño en área
         if (e.hp <= 0.001) this.killEnemy(e, b.owner ?? s)
         if (!b.pierce) { b.life = 0; break }
       }
@@ -2207,7 +2308,8 @@ export class Engine {
     for (const m of this.mates) if (!m.remote) { m.x = mod(s.px + 45, WORLD_W); m.y = mod(s.py + 30, WORLD_H) }
     const party = this.party()
     this.clearFight()
-    this.final = makeFinal(finalHp(s.moon, party))
+    this.final = makeFinal(finalHp(s.moon, party), isIce(s.moon) ? GLACIER : null)
+    const name = finalName(this.final) === 'GLACIAR VIVO' ? 'Glaciar Vivo' : 'Núcleo Lunar'
     // más deprisa en cada luna (hasta +45 %) y un 12 % más por cada jugador de más
     this.final.pace = Math.min(1.45, 1 + 0.06 * s.moon) * (1 + 0.12 * (party - 1))
     this.final.party = party
@@ -2218,8 +2320,9 @@ export class Engine {
     this.tip = this.brush = this.auraP = null
     this.stat('finalTries')
     if ((s.stats.finalTries || 0) <= 1) this.notices.push('¡La Luna entera tiembla! Tus robots se han apagado…')
-    if (party > 1) this.notices.push(`¡Contra el Núcleo Lunar entre ${party}! Es más duro, pero sois más`)
-    for (const m of this.mates) if (m.p && m.loc !== 'base') this.tell(m.p, m.loc === 'moon' ? '¡El Núcleo Lunar ha despertado! Luchad todos juntos' : '¡El Núcleo Lunar ha despertado! Sal de la cueva para ayudar') // los de la base salen solos a la pelea
+    if (party > 1) this.notices.push(`¡Contra el ${name} entre ${party}! Es más duro, pero sois más`)
+    if (name === 'Glaciar Vivo') this.notices.push('Hace un frío terrible: enciende las hogueras a tiros y quédate cerca')
+    for (const m of this.mates) if (m.p && m.loc !== 'base') this.tell(m.p, m.loc === 'moon' ? `¡El ${name} ha despertado! Luchad todos juntos` : `¡El ${name} ha despertado! Sal de la cueva para ayudar`) // los de la base salen solos a la pelea
   }
 
   // Invitados online que siguen en pie en la pelea (en la superficie y sin derribar)
@@ -2259,6 +2362,7 @@ export class Engine {
     const F = this.final
     void sp
     const [lx, ly] = this.toLocal(b.x, b.y)
+    if (lightFire(F, lx, ly)) { b.life = 0; return } // Glaciar Vivo: un disparo enciende la hoguera
     if (finalBlocks(F, lx, ly)) {
       b.life = 0
       this.blasts.push({ x: b.x, y: b.y, r: 14, t: 0, cave: false, color: '#d6d3d1' })
@@ -2298,6 +2402,13 @@ export class Engine {
   // ¡Ganado! Siguiente luna (cobráis todos, también los que estaban derribados)
   winFinal() {
     const s = this.s
+    const name = this.final?.kind === GLACIER ? 'Glaciar Vivo' : 'Núcleo Lunar'
+    // Corazón Glacial (efecto bola de nieve): al ganar al Glaciar Vivo tus robots trabajan un 10 % más para siempre
+    if (this.final?.kind === GLACIER && !s.glacialHeart) {
+      s.glacialHeart = true
+      this.notices.push(ICE_TEXT.heart)
+      for (const m of this.mates) if (m.p) this.tell(m.p, ICE_TEXT.heartMate)
+    }
     addSpin(s) // la ruleta de la base: una tirada más por luna limpia (a cada uno, la suya)
     this.notices.push(SPIN_MOON)
     for (const m of this.mates) if (m.p) { addSpin(m.p); this.tell(m.p, SPIN_MOON) }
@@ -2307,7 +2418,7 @@ export class Engine {
       const c = Math.round(5000 * this.price(m.p) * (1 + s.moon))
       m.p.coins += c
       m.p.hp = this.maxHp(m.p)
-      this.tell(m.p, `¡Habéis derrotado al Núcleo Lunar! +${fmt(c)} monedas`)
+      this.tell(m.p, `¡Habéis derrotado al ${name}! +${fmt(c)} monedas`)
     }
     for (const m of this.mates) m.down = false
     this.down = false
@@ -2327,13 +2438,18 @@ export class Engine {
     s.newStuff = s.moon // al volver a la base sale «¡Nuevo en la base!» con lo que ya se vende
     if (moonUnlocks(s.moon).length) for (const q of this.mates) if (q.p) this.tell(q.p, '¡Hay cosas nuevas en las tiendas de la base!')
     const m = moon(s.moon)
-    this.notices.push(`¡Has derrotado al Núcleo Lunar! +${fmt(coins)} monedas`)
+    this.notices.push(`¡Has derrotado al ${name}! +${fmt(coins)} monedas`)
     this.notices.push(`¡Luna completada! Ahora: ${m.name} · polvo ×${fmt(m.mult)}`)
+    if (isIce(s.moon)) {
+      this.notices.push(ICE_TEXT.intro)
+      for (const q of this.mates) if (q.p) this.tell(q.p, ICE_TEXT.intro)
+    }
   }
 
   // Os ha ganado a todos: cada uno vuelve a la base (los robots siguen apagados). La piedra de lava
   // se queda donde estaba: vuelve a ella y pulsa E para intentarlo otra vez
   loseFinal() {
+    const name = this.final?.kind === GLACIER ? 'Glaciar Vivo' : 'Núcleo Lunar'
     this.final = null
     this.clearFight()
     this.down = false
@@ -2343,12 +2459,12 @@ export class Engine {
         m.p.hp = this.maxHp(m.p)
         m.p.bucket = 0
         m.deaths = (m.deaths ?? 0) + 1 // su navegador le devuelve a la puerta de la base
-        this.tell(m.p, '¡El Núcleo Lunar os ha vencido! La piedra de lava sigue ahí: volved a intentarlo')
+        this.tell(m.p, `¡El ${name} os ha vencido! La piedra de lava sigue ahí: volved a intentarlo`)
       }
       m.down = false
     }
     this.stat('finalDeaths')
-    this.notices.push('¡El Núcleo Lunar te ha vencido! Vuelves a la base…')
+    this.notices.push(`¡El ${name} te ha vencido! Vuelves a la base…`)
     this.notices.push('La piedra de lava sigue ahí: sigue la flecha naranja y pulsa E para volver a pelear')
   }
 
@@ -2400,19 +2516,22 @@ export class Engine {
     const p = this.pl
     this.tip = this.brush = this.auraP = null
     if (this.down) { p.moving = false; this.spectate(dt, this.finalAlive()); return }
-    const [dx, dy] = this.moveDir()
+    let [dx, dy] = this.moveDir()
+    if (this.frozen > 0) dx = dy = 0 // congelado (Glaciar Vivo)
     p.moving = !this.paused && !!(dx || dy)
     let nx = s.px, ny = s.py
     if (p.moving) {
       let d = Math.atan2(dy, dx) - p.a
       d = Math.atan2(Math.sin(d), Math.cos(d))
       p.a += d * Math.min(1, dt * 12)
-      const len = Math.hypot(dx, dy)
-      const v = 210 * fx.stride(this.s) * this.speedMul * this.staminaMul(dt, true) * dt // con Shift esprintas para esquivar
       p.walk += dt * 12
-      nx += (dx / len) * v
-      ny += (dy / len) * v
     }
+    // fase 3 del Glaciar Vivo: el suelo resbala (a pie no hay clavos que valgan)
+    const speed = 210 * fx.stride(this.s) * this.speedMul * this.staminaMul(dt, p.moving) // con Shift esprintas para esquivar
+    const [mx, my] = iceMove(p, this.paused ? 0 : dx, this.paused ? 0 : dy, speed, dt, F.kind === GLACIER && F.phase === 2)
+    nx += mx
+    ny += my
+
     // agujero negro: te arrastra hacia el jefe
     if (F.pull > 0 && !this.paused) {
       const [bx, by] = this.toWorld(F.x, F.y)
@@ -2743,6 +2862,7 @@ export class Engine {
     for (const m of this.mates) updateMate(this, m, dt)
     tickTeam(this, (g, coins) => this.notices.push(t('team.reached', { g: fmt(g), c: fmt(coins) }))) // contador del equipo (cooperativo)
     this.tickRoulette(dt)
+    this.tickCold(dt)
 
     if (!this.pl.moving || this.trans) this.staminaMul(dt, false) // quieto (o entrando/saliendo): recuperas estamina
     this.updateShards(dt)
@@ -3519,10 +3639,24 @@ export class Engine {
     this.drawScene()
     if (sh > 0.2) g.restore()
     if (F) drawFinalScreen(g, F, this.W, this.H, performance.now() / 1000)
+    this.drawIce(g)
     if (F && this.down) this.drawDowned(g)
     this.drawTrans(g)
     this.drawMoonTrans(g)
     if (settings().fps) this.drawFps(g)
+  }
+
+  // Luna Glacial: ventisca en la superficie, escarcha en la pantalla con mucho frío, bloque de hielo
+  // si estás congelado y el termómetro debajo de ti
+  drawIce(g) {
+    const s = this.s
+    if (!isIce(s.moon) || s.scene === 'base' || this.moonTrans || this.trans) return
+    const t = performance.now() / 1000
+    if (s.scene === 'moon') drawSnow(g, this.W, this.H, t, s.px, s.py, this.final?.blizzard > 0 ? 1 : 0)
+    drawFrost(g, this.W, this.H, this.frozen > 0 ? 0 : this.cold)
+    const [hx, hy] = this.heroScreen ?? [this.W / 2, this.H / 2]
+    if (this.frozen > 0) drawIceBlock(g, hx, hy, (FREEZE_T - this.frozen) / FREEZE_T)
+    if (!this.dead && !(this.final && this.down)) drawColdBar(g, hx, hy - 46, this.cold, this.frozen > 0) // encima de la cabeza (debajo va el bidón)
   }
 
   // Contador de fotogramas por segundo (ajustes → Mostrar FPS)
@@ -3645,6 +3779,16 @@ export class Engine {
     // base
     const [bx, by] = this.toScreen(BASE.x, BASE.y)
     if (this.onScreen(bx, by, BASE.r * 3)) drawBase(g, bx, by, BASE.r, t, this.doorNear())
+    // géiseres termales (Luna Glacial): aquí te calientas
+    if (isIce(this.s.moon) && !this.final) {
+      const z0 = zoneAt(this.s.px, this.s.py), zx = z0 % MAP_W, zy = Math.floor(z0 / MAP_W)
+      for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+        const gz = geyserOf(mod(zy + j, ZONES / MAP_W) * MAP_W + mod(zx + i, MAP_W))
+        if (!gz) continue
+        const [sx, sy] = this.toScreen(gz.x, gz.y)
+        if (this.onScreen(sx, sy, 140)) drawGeyser(g, sx, sy, t)
+      }
+    }
     // balizas de venta
     {
       const on = lvOf(this.s, 'beacon') > 0
@@ -3714,9 +3858,16 @@ export class Engine {
     // enemigos y disparos
     for (const e of this.enemies) {
       const [sx, sy] = this.toScreen(e.x, e.y)
-      if (this.onScreen(sx, sy)) drawEnemy(g, e, sx, sy, t)
+      if (!this.onScreen(sx, sy)) continue
+      // polilla de nieve: de lejos solo se ve su sombra
+      if (ENEMIES[e.type].hidden && isIce(this.s.moon) && Math.hypot(sx - this.W / 2, sy - this.H / 2) > 170) {
+        g.fillStyle = 'rgba(15,23,42,0.18)'; g.beginPath(); g.ellipse(sx + 3, sy + 5, 11, 8, 0, 0, Math.PI * 2); g.fill()
+        continue
+      }
+      drawEnemy(g, e, sx, sy, t)
     }
     if (F) drawFinalBoss(g, F, fS, t)
+
     for (const b of this.bullets) {
       const [sx, sy] = this.toScreen(b.x, b.y)
       drawBullet(g, sx, sy, b.a, b.color)
