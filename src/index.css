@@ -133,20 +133,7 @@ body {
   100% { opacity: 0; transform: translateY(-6px); }
 }
 
-/* Cronómetro de la luna: letra espacial (Orbitron) con la superficie de una luna dentro de las cifras:
-   gris plata con cráteres y un brillo suave alrededor */
-.moon-font {
-  font-family: "Orbitron", "Chakra Petch", system-ui, sans-serif;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  font-variant-numeric: tabular-nums;
-  background:
-    radial-gradient(circle at 30% 30%, rgba(100, 116, 139, 0.85) 0 1.6px, transparent 2.2px) 0 0 / 11px 9px,
-    radial-gradient(circle at 70% 70%, rgba(71, 85, 105, 0.7) 0 1px, transparent 1.6px) 3px 4px / 7px 8px,
-    linear-gradient(180deg, #f8fafc 0%, #e2e8f0 45%, #a8b3c4 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  filter: drop-shadow(0 0 6px rgba(226, 232, 240, 0.45)) drop-shadow(0 1px 0 rgba(15, 23, 42, 0.9));
-}
-.moon-glow { box-shadow: inset 0 0 24px rgba(226, 232, 240, 0.07), 0 0 18px rgba(203, 213, 225, 0.08); }
+/* Cronómetro de la luna: cifras normales y limpias; los dos puntos laten suave cada segundo */
+.moon-digits { font-variant-numeric: tabular-nums; letter-spacing: 0.01em; text-shadow: 0 2px 0 rgba(2, 6, 23, 0.6); }
+.moon-colon { animation: moon-colon 1s steps(1) infinite; }
+@keyframes moon-colon { 0%, 60% { opacity: 1; } 61%, 100% { opacity: 0.35; } }

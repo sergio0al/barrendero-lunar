@@ -114,7 +114,7 @@ function coinTone(v) {
 // ---------------------------------------------------------------- efectos
 const GAP = { freeze: 1, tick: 0.018,
  wheelWin: 0.5, jackpot: 1, wheelLose: 0.5, bite: 0.12,
- charge: 0.4, spit: 0.15, bossShot: 0.07, ring: 0.3, warn: 0.25, laser: 0.5, growl: 2.5, pop: 0.08, talk: 0.5, accept: 0.3, questDone: 1, notify: 1, drip: 0, shoot: 0.05, hit: 0.035, crit: 0.06, kill: 0.04, hurt: 0.25, coin: 0.055, sell: 0.055, sweep: 0.16, die: 1.5, mine: 0.12, pick: 0.08, buy: 0.15, zone: 0.6, boom: 0.08, whoosh: 0.3, roar: 1, full: 1.2, quest: 0.4, click: 0.04, step: 0 }
+ charge: 0.4, spit: 0.15, bossShot: 0.07, ring: 0.3, warn: 0.25, laser: 0.5, growl: 2.5, pop: 0.08, talk: 0.5, accept: 0.3, questDone: 1, notify: 1, drip: 0, shoot: 0.05, hit: 0.035, crit: 0.06, kill: 0.04, hurt: 0.25, coin: 0.055, sell: 0.055, sweep: 0.16, dust: 0.06, dustQuarter: 0.5, die: 1.5, mine: 0.12, pick: 0.08, buy: 0.15, zone: 0.6, boom: 0.08, whoosh: 0.3, roar: 1, full: 1.2, quest: 0.4, click: 0.04, step: 0 }
 const SFX = {
   // disparo: más grave y gordo cuanto mejor es el arma (k = nivel del arma)
   shoot(k = 1) {
@@ -164,6 +164,22 @@ const SFX = {
   // barrer: un roce de cepillo muy suave y apagado (sin notas), que casi solo se nota
   sweep() {
     noise(0.2, { v: 0.014, f: 1100 + Math.random() * 300, type: 'bandpass', q: 0.6, attack: 0.07 })
+  },
+  // recoger polvo: «plin» suave y redondo; con la racha (n) sube por una escala pentatónica,
+  // así cada nota encaja con la anterior y apetece seguir barriendo
+  dust(n = 1) {
+    const PENTA = [0, 2, 4, 7, 9]
+    const i = Math.min(24, (n - 1) % 25)
+    const semi = PENTA[i % 5] + 12 * Math.floor(i / 5)
+    const f = 523 * 2 ** (semi / 12)
+    tone(f, 0.14, { type: 'sine', v: 0.045 })
+    tone(f * 2, 0.08, { type: 'triangle', v: 0.012, at: 0.01 })
+  },
+  // cada cuarto del bidón: acorde brillante que sube (más grande al llenarlo)
+  dustQuarter(q = 1) {
+    const base = [523, 659, 784, 1047]
+    base.forEach((f, i) => tone(f * (q >= 4 ? 1 : 2 ** ((q - 1) * 2 / 12)), 0.3, { type: 'triangle', v: 0.05, at: i * 0.045 }))
+    tone(2093, 0.4, { type: 'sine', v: 0.025, at: 0.18 })
   },
   // bichos que te pegan: cada uno suena distinto
   bite(type) {
