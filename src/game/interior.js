@@ -238,60 +238,22 @@ const bbox = (pts) => {
   return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) }
 }
 
+// Suelo de cada sala: un color liso con baldosas grandes muy suaves (sin dibujos: se lee mejor)
+const FLOOR = {
+  tolva: ['#e2e8f0', '#d5dde8'], tools: ['#d4dae3', '#c6cdd8'], upgrades: ['#f5f7fa', '#e6eaf0'], weapons: ['#3b4657', '#343e4e'],
+  heal: ['#e9ddd0', '#dfd1c2'], suits: ['#fbe9f2', '#f5dbe8'], super: ['#ece8fb', '#e1dbf6'], vehicles: ['#d9d6d3', '#cdc9c6'],
+  robots: ['#d3f5ee', '#c3ece4'], refinery: ['#eaf7d6', '#dcefc4'],
+}
 function roomFloor(g, r) {
   const { x, y, w, h } = bbox(r.pts)
+  const [base, joint] = FLOOR[r.id] ?? ['#e2e8f0', '#d5dde8']
   g.save()
   poly(g, r.pts); g.clip()
-  if (r.id === 'upgrades') { // baldosas hexagonales blancas
-    g.fillStyle = '#f8fafc'; g.fillRect(x, y, w, h)
-    g.strokeStyle = '#dbe3ee'; g.lineWidth = 2
-    const S = 26
-    for (let j = 0; j * S * 1.5 < h + S; j++) for (let i = 0; i * S * 1.732 < w + S; i++) {
-      const cx = x + i * S * 1.732 + (j % 2) * S * 0.866, cy = y + j * S * 1.5
-      g.beginPath(); for (let k = 0; k < 6; k++) { const a = Math.PI / 6 + (k * Math.PI) / 3; g[k ? 'lineTo' : 'moveTo'](cx + Math.cos(a) * S, cy + Math.sin(a) * S) } g.closePath(); g.stroke()
-    }
-  } else if (r.id === 'tools') { // chapa de diamante
-    g.fillStyle = '#cbd5e1'; g.fillRect(x, y, w, h)
-    g.strokeStyle = '#94a3b8'; g.lineWidth = 3; g.lineCap = 'round'
-    for (let j = 0; j < h; j += 18) for (let i = 0; i < w; i += 18) { const o = (j / 18) % 2 ? 9 : 0; if (((i + j) / 18) % 2) line(g, x + i + o, y + j, x + i + o + 6, y + j + 6); else line(g, x + i + o + 6, y + j, x + i + o, y + j + 6) }
-    g.lineCap = 'butt'
-  } else if (r.id === 'weapons') { // rejilla oscura
-    g.fillStyle = '#334155'; g.fillRect(x, y, w, h)
-    g.strokeStyle = '#1e293b'; g.lineWidth = 3
-    for (let i = 0; i < w; i += 10) line(g, x + i, y, x + i, y + h)
-    g.strokeStyle = '#475569'; g.lineWidth = 6
-    for (let j = 0; j < h; j += 60) line(g, x, y + j, x + w, y + j)
-  } else if (r.id === 'heal') { // moqueta a rayas
-    g.fillStyle = '#e7d8c9'; g.fillRect(x, y, w, h)
-    g.fillStyle = '#dcc8b4'; for (let i = 0; i < w; i += 28) g.fillRect(x + i, y, 14, h)
-  } else if (r.id === 'suits') { // parqué rosa en espiga
-    g.fillStyle = '#fce7f3'; g.fillRect(x, y, w, h)
-    g.fillStyle = '#fbcfe8'
-    for (let j = 0; j < h + 40; j += 20) for (let i = 0; i < w + 40; i += 40) { const o = (j / 20) % 2 ? 20 : 0; g.fillRect(x + i + o, y + j, 20, 20) }
-    g.strokeStyle = '#f9a8d4'; g.lineWidth = 1.5
-    for (let j = 0; j < h; j += 20) line(g, x, y + j, x + w, y + j)
-  } else if (r.id === 'tolva') { // tablero de baldosas grandes
-    g.fillStyle = '#e2e8f0'; g.fillRect(x, y, w, h)
-    g.fillStyle = '#cbd5e1'
-    for (let j = 0; j < h + 80; j += 80) for (let i = 0; i < w + 80; i += 80) if (((i + j) / 80) % 2) g.fillRect(x + i, y + j, 80, 80)
-  } else if (r.id === 'super') { // malla morada
-    g.fillStyle = '#ede9fe'; g.fillRect(x, y, w, h)
-    g.strokeStyle = '#ddd6fe'; g.lineWidth = 2
-    for (let k = -h; k < w + h; k += 30) { line(g, x + k, y, x + k + h, y + h); line(g, x + k + h, y, x + k, y + h) }
-  } else if (r.id === 'vehicles') { // hormigón con juntas
-    g.fillStyle = '#d6d3d1'; g.fillRect(x, y, w, h)
-    g.strokeStyle = '#a8a29e'; g.lineWidth = 2
-    for (let i = 0; i < w; i += 125) line(g, x + i, y, x + i, y + h)
-    for (let j = 0; j < h; j += 125) line(g, x, y + j, x + w, y + j)
-  } else if (r.id === 'refinery') { // rejilla como la del Hangar de robots (sin tuberías por el suelo, que parecían otra pared)
-    g.fillStyle = '#ecfccb'; g.fillRect(x, y, w, h)
-    g.strokeStyle = '#d9f99d'; g.lineWidth = 2
-    for (let i = 0; i < w; i += 16) line(g, x + i, y, x + i, y + h)
-  } else { // rejilla turquesa
-    g.fillStyle = '#ccfbf1'; g.fillRect(x, y, w, h)
-    g.strokeStyle = '#99f6e4'; g.lineWidth = 2
-    for (let i = 0; i < w; i += 16) line(g, x + i, y, x + i, y + h)
-  }
+  g.fillStyle = base; g.fillRect(x, y, w, h)
+  g.strokeStyle = joint; g.lineWidth = 1.5
+  const S = 120
+  for (let i = Math.ceil(x / S) * S; i < x + w; i += S) line(g, i, y, i, y + h)
+  for (let j = Math.ceil(y / S) * S; j < y + h; j += S) line(g, x, j, x + w, j)
   g.restore()
 }
 
@@ -305,12 +267,9 @@ function walls(g, pts, color) {
 
 function hallFloor(g, h) {
   const horiz = h.w > h.h
-  g.fillStyle = '#64748b'; g.fillRect(h.x, h.y, h.w, h.h)
-  g.strokeStyle = '#475569'; g.lineWidth = 2
-  if (horiz) for (let i = h.x + 12; i < h.x + h.w; i += 24) line(g, i, h.y + 4, i, h.y + h.h - 4)
-  else for (let j = h.y + 12; j < h.y + h.h; j += 24) line(g, h.x + 4, j, h.x + h.w - 4, j)
-  g.fillStyle = '#7dd3fc'
-  if (horiz) g.fillRect(h.x, h.y + h.h / 2 - 1.5, h.w, 3); else g.fillRect(h.x + h.w / 2 - 1.5, h.y, 3, h.h)
+  g.fillStyle = '#64748b'; g.fillRect(h.x, h.y, h.w, h.h) // pasillo: liso
+  g.fillStyle = 'rgba(125,211,252,0.35)' // línea guía suave por el centro
+  if (horiz) g.fillRect(h.x, h.y + h.h / 2 - 1, h.w, 2); else g.fillRect(h.x + h.w / 2 - 1, h.y, 2, h.h)
 }
 function hallWalls(g, h) {
   const horiz = h.w > h.h

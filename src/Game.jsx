@@ -25,7 +25,7 @@ import { diaryFound, diaryUnread } from './game/diary'
 import { QUESTS } from './game/quests'
 import { STEPS } from './game/tutorial'
 import { ACHIEVEMENTS } from './game/achievements'
-import { MAX_VEH, SUPER } from './game/vehicles'
+import { LUCKY_I, MAX_VEH, SUPER } from './game/vehicles'
 import { WEAPONS } from './game/aliens'
 import { PARTS } from './game/parts'
 import { ROBOTS } from './game/robots'
@@ -445,13 +445,15 @@ export default function Game({ slot, onExit }) {
     switch (name) {
       case 'coins': s.coins += v; break
       case 'zeroCoins': s.coins = 0; break
+      case 'spins': s.spins = v ? (s.spins || 0) + v : 0; if (!v) s.spinT = 0; break
+
       case 'bucket': s.bucket = v === 'fill' ? e.capacity() : 0; break
       case 'god': e.god = !e.god; setFlags((f) => ({ ...f, god: e.god })); break
       case 'speed': { const n = { 1: 3, 3: 6, 6: 1 }[e.speedMul] ?? 1; e.speedMul = n; setFlags((f) => ({ ...f, speed: n })); break }
       case 'heal': s.hp = e.maxHp(); break
       case 'hurt': s.hp = Math.max(1, s.hp - 25); break
       case 'tool': s.lv.size = v; break
-      case 'veh': s.lv.veh = v; s.superShip = v === SUPER || s.superShip; break
+      case 'veh': if (v === LUCKY_I) s.lucky = true; else { s.lv.veh = v; delete s.lucky; s.superShip = v === SUPER || s.superShip } break // la Nave de la Fortuna es un premio aparte (no cambia lo comprado)
       case 'gun': s.lv.gun = v; break
       case 'robots': for (const b of s.bays) { b.model = v; b.paid = 0; b.load = 0 } break
       case 'maxUpgrades': maxUp(); break

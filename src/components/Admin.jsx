@@ -1,5 +1,5 @@
 import { TOOLS } from '../game/config'
-import { VEHICLES } from '../game/vehicles'
+import { VEHICLES, rideIdx } from '../game/vehicles'
 import { WEAPONS } from '../game/aliens'
 import { ROBOTS } from '../game/robots'
 import { CAVES } from '../game/cave'
@@ -61,6 +61,9 @@ export default function Admin({ snap, flags, act, onClose }) {
             <B onClick={() => act('zeroCoins')}>Monedas a 0</B>
             <B onClick={() => act('bucket', 'fill')}>Llenar bidón</B>
             <B onClick={() => act('bucket', 'empty')}>Vaciar bidón</B>
+            <B onClick={() => act('spins', 1)}>+1 tirada ruleta</B>
+            <B onClick={() => act('spins', 10)}>+10 tiradas ruleta</B>
+            <B onClick={() => act('spins', 0)}>Tiradas a 0</B>
           </Sec>
           <Sec title="Jugador">
             <B on={flags.god} onClick={() => act('god')}>Modo dios {flags.god ? 'ON' : 'OFF'}</B>
@@ -70,7 +73,8 @@ export default function Admin({ snap, flags, act, onClose }) {
           </Sec>
           <Sec title="Equipo">
             <span className="flex items-center gap-1 text-xs">Herramienta <Sel value={snap.lv.size} options={TOOLS.map((t) => t.name)} onChange={(v) => act('tool', v)} /></span>
-            <span className="flex items-center gap-1 text-xs">Vehículo <Sel value={snap.lv.veh || 0} options={VEHICLES.map((v, i) => ({ label: v.name, value: i }))} onChange={(v) => act('veh', v)} /></span>
+            <span className="flex items-center gap-1 text-xs">Vehículo <Sel value={rideIdx(snap)} options={VEHICLES
+.map((v, i) => ({ label: v.name, value: i }))} onChange={(v) => act('veh', v)} /></span>
             <span className="flex items-center gap-1 text-xs">Arma <Sel value={snap.lv.gun || 0} options={WEAPONS.map((w) => w.name)} onChange={(v) => act('gun', v)} /></span>
             <span className="flex items-center gap-1 text-xs">Robots (4 bahías) <Sel value={-1} options={[{ label: '—', value: -1 }, ...ROBOTS.map((r, i) => ({ label: r.name, value: i }))]} onChange={(v) => v >= 0 && act('robots', v)} /></span>
             <B onClick={() => act('maxUpgrades')}>Mejoras al máximo</B>
