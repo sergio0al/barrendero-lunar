@@ -4,13 +4,15 @@ import { BASE, BIG, DONE_AT, MAP_W, START_ZONE, WORLD_H, WORLD_W, ZH, ZONES, ZW,
 import { ROBOTS, drawRobot } from './robots'
 import { COLD_CAVE, COLD_DRAIN, COLD_MAX, COLD_WARM, FREEZE_T, HEATER_R, ICE_TEXT, clearGeysers, coldK, geyserOf, glide, hasGrip, iceMove, isIce, isWarm, migrateIce, nearGeyser, robotIceK, snowK } from './ice'
 import { drawColdBar, drawFrost, drawGeyser, drawIceBlock, drawSnow } from './iceDraw'
+import { CLOUD_R, DIZZY_T, FUNGI_TEXT, GLOW_R, GROW_EVERY, HEAL_R, LAMP_R, SPORE_DROP, SPORE_FILL, SPORE_MAX, clearFungi, cloudOf, glowsOf, growSpot, inCloud, isFriend, isFungi, isPure, lightR, migrateFungi, mossK, nearGlow, paintGrow, robotFungiK, rootK, shipHeals } from './fungi'
+import { drawDarkness, drawDizzy, drawEyes, drawGlowShroom, drawSporeBar, drawSporeCloud } from './fungiDraw'
 import { moon } from './moons'
 import { renderRock } from './surface'
 import { atBaseDoor, drawBase, pushBase, underBase } from './station'
 import { SUPER, brushOffset, drawVehicle, rideIdx, vehicle, vehicleExtras } from './vehicles'
 import { SPIN_MOON, SPIN_NEW, addSpin, spin, tickSpins, wheelPrompt } from './roulette'
 import { ENTRY, IH, IW, ROOMS, basePath, canWalk, drawInteriorDynamic, isExit, isLocked, lockedDoorNear, machineNear, nearDesk, nearWheel, padAt, renderInterior, roomAt, roomEntry, setUnlocked } from './interior'
-import { ENEMIES, MAX_HP, WEAPONS, drawBlast, drawBullet, drawChest, drawCrystal, drawEnemy, drawOrb, drawWeapon, iceType, makeEnemy, moonDmg, moonK, partyDmg, partyHp, weapon } from './aliens'
+import { ENEMIES, MAX_HP, WEAPONS, drawBlast, drawBullet, drawChest, drawCrystal, drawEnemy, drawOrb, drawWeapon, moonType, makeEnemy, moonDmg, moonK, partyDmg, partyHp, weapon } from './aliens'
 import { BOSSES, BOSS_DMG, caveBossFor, CONTACT_DMG, PHASE_NAMES, drawBoss, makeBoss, phaseOf, updateBoss } from './bosses'
 import { drawPart } from './parts'
 import { PARTS } from './parts'
@@ -54,9 +56,18 @@ import { EVENT_GAP, EVENT_TTL, FIRST_EVENT, drawGift, kindById, pickKind } from 
 import { uiScale } from '../ui'
 import { settings } from '../settings'
 import { setMood, sfx } from './audio'
-import { FINAL, GLACIER, LAVA_TALK, ROCK_FALL_T, drawFinalBoss, drawFinalGround, drawFinalOrb, drawFinalScreen, drawFinalWarnings, drawLavaRock, drawMark, drawRockFall, finalBlocks, finalHits, finalName, lightFire, makeFinal, nearLitFire, updateFinal } from './finalboss'
+import { FINAL, LAVA_TALK, MYCELIUM, ROCK_FALL_T, drawFinalBoss, drawFinalGround, drawFinalOrb, drawFinalScreen, drawFinalWarnings, drawLavaRock, drawMark, drawRockFall, finalBlocks, finalHits, finalKindFor, finalTitle, heartAt, hurtHeart, lightFire, makeFinal, nearLitFire, updateFinal } from './finalboss'
 
 const BOSS_DEATH = 1.4 // segundos que tarda el jefe en reventar
+// Cómo se llama el jefe final de cada luna, qué cae del cielo para despertarlo y de qué color es su flecha
+const finalLore = (moon) => isIce(moon)
+  ? { who: 'Glaciar Vivo', fell: '¡Ha caído un cristal glacial! Sigue la flecha azul y pulsa E junto a él', fellMate: '¡Ha caído un cristal glacial! Id todos: pulsad E junto a él para luchar contra el Glaciar Vivo', still: 'El cristal glacial sigue ahí: sigue la flecha azul y pulsa E para volver a pelear', stillMate: '¡El Glaciar Vivo os ha vencido! El cristal glacial sigue ahí: volved a intentarlo', col: '#38bdf8', text: '#e0f2fe', rock: true, blast: [[260, '#e0f2fe'], [170, '#38bdf8'], [90, '#ffffff']], shard: ['#7dd3fc', '#ffffff'] }
+  : isFungi(moon)
+    ? { who: 'Madre Micelio', fell: '¡Ha caído una vaina de esporas! Sigue la flecha verde y pulsa E junto a ella', fellMate: '¡Ha caído una vaina de esporas! Id todos: pulsad E junto a ella para luchar contra la Madre Micelio', still: 'La vaina de esporas sigue ahí: sigue la flecha verde y pulsa E para volver a pelear', stillMate: '¡La Madre Micelio os ha vencido! La vaina de esporas sigue ahí: volved a intentarlo', col: '#a3e635', text: '#ecfccb', rock: 'fungi', blast: [[260, '#ecfccb'], [170, '#a3e635'], [90, '#facc15']], shard: ['#bef264', '#a855f7'] }
+    : { who: 'Núcleo Lunar', fell: '¡Una piedra de lava! Sigue la flecha naranja y pulsa E junto a ella', fellMate: '¡Ha caído una piedra de lava! Id todos: pulsad E junto a ella para luchar contra el Núcleo Lunar', still: 'La piedra de lava sigue ahí: sigue la flecha naranja y pulsa E para volver a pelear', stillMate: '¡El Núcleo Lunar os ha vencido! La piedra de lava sigue ahí: volved a intentarlo', col: '#f97316', text: '#fed7aa', rock: false, blast: [[260, '#fde68a'], [170, '#f97316'], [90, '#ffffff']], shard: ['#f97316', '#57534e'] }
+// «al Núcleo Lunar» / «a la Madre Micelio»
+const alWho = (who) => (who === 'Madre Micelio' ? 'a la ' : 'al ') + who
+const elWho = (who) => (who === 'Madre Micelio' ? 'la ' : 'el ') + who
 
 const COLS = ZW / CELL
 const ROWS = ZH / CELL
@@ -95,6 +106,13 @@ export class Engine {
     const s0 = store.current
     if (s0?.newStuff != null) { s0.newRooms = [...new Set(moonUnlocks(s0.newStuff).map((x) => x.roomId))]; delete s0.newStuff } // aviso viejo → paseo por las salas
     migrateIce(store.current) // partidas de antes de la Luna Glacial (escaleras de objetos con 2 puestos más)
+    migrateFungi(store.current) // y de antes de la Luna Fúngica (otros 2 puestos más)
+    // Espora Dorada (ganar a la Madre Micelio): una 5ª bahía de robots
+    if (s0?.goldSpore && s0.bays && s0.bays.length < 5) s0.bays.push({ model: -1, paid: 0, load: 0, zone: null, wait: null })
+    this.spore = 0 // esporas (Luna Fúngica): a SPORE_MAX te mareas
+    this.dizzy = 0 // s mareado: los controles van al revés
+    this.growList = [] // manchas de polvo que han vuelto a crecer (se mandan a los invitados)
+    this.growT = 0
     this.cold = COLD_MAX // frío (Luna Glacial): a 0 te congelas un momento
     this.frozen = 0
     this.pl = { a: -Math.PI / 2, walk: 0, moving: false } // animación del barrendero
@@ -331,6 +349,9 @@ export class Engine {
   // Luna nueva: todo el polvo vuelve, con los colores de la siguiente luna
   newMoon() {
     clearGeysers() // los géiseres de la Luna Glacial dependen del mapa (rocas, tamaño)
+    clearFungi() // y las nubes y setas de la Luna Fúngica
+    this.spore = 0
+    this.dizzy = 0
     // cada luna es más grande que la anterior (nunca encoge: las partidas de antes ya eran grandes)
     const size = this.s.seed ? Math.max(moonMapSize(this.s.moon), BIG) : BIG // (el mapa clásico no cambia)
     if (size !== BIG) {
@@ -383,7 +404,9 @@ export class Engine {
   bot(b) {
     const m = ROBOTS[b.model], s = this.s
     const heart = s.glacialHeart ? 1.1 : 1 // Corazón Glacial (ganar al Glaciar Vivo): +10 % para siempre
-    return { ...m, tank: m.tank * fx.bottank(s), v: m.v * fx.botspeed(s) * heart, r: m.r * fx.botpow(s), pow: m.pow * fx.botpow(s) * robotIceK(s.moon, b.model) * heart } // en el hielo, los robots normales rinden menos
+    const gold = s.goldSpore ? 1.1 : 1 // Espora Dorada (ganar a la Madre Micelio): recogen un 10 % más
+    // en el hielo y entre las esporas, los robots normales rinden menos
+    return { ...m, tank: m.tank * fx.bottank(s), v: m.v * fx.botspeed(s) * heart, r: m.r * fx.botpow(s), pow: m.pow * fx.botpow(s) * robotIceK(s.moon, b.model) * robotFungiK(s.moon, b.model) * heart * gold }
   }
   capacity(p = this.s) {
     return stats.capacity(p.lv.cap) * (this.buffs.bag ? 3 : 1) * (hasSkill(this.s, 'cap') ? 1.15 : 1)
@@ -517,7 +540,7 @@ export class Engine {
     }
     const bo = brushOffset(veh)
     const brush = veh.w ? { x: px + ux * bo, y: py + uy * bo } : null
-    const pow = stats.power(this.s.lv.power) * snowK(this.s.moon, this.s) // nieve compacta (Luna Glacial)
+    const pow = stats.power(this.s.lv.power) * snowK(this.s.moon, this.s) * mossK(this.s.moon, this.s) // nieve compacta (Luna Glacial) y esporas pegajosas (Fúngica)
     // el recorrido se mide con la diferencia más corta (por si acabas de dar la vuelta al mundo)
     const from = (prev, now) => ({ x: now.x - wrapD(now.x - prev.x, WORLD_W), y: now.y - wrapD(now.y - prev.y, WORLD_H) })
     let got = 0
@@ -554,9 +577,10 @@ export class Engine {
   // Hacia dónde quieres ir: el joystick táctil (si lo estás usando) o WASD / flechas
   moveDir() {
     const st = this.stick
-    if (st && Math.hypot(st.x, st.y) > 0.18) return [st.x, st.y]
+    const inv = this.dizzy > 0 ? -1 : 1 // mareado por las esporas (Luna Fúngica): todo al revés
+    if (st && Math.hypot(st.x, st.y) > 0.18) return [st.x * inv, st.y * inv]
     const K = this.keys
-    return [(K.has('right') ? 1 : 0) - (K.has('left') ? 1 : 0), (K.has('down') ? 1 : 0) - (K.has('up') ? 1 : 0)]
+    return [((K.has('right') ? 1 : 0) - (K.has('left') ? 1 : 0)) * inv, ((K.has('down') ? 1 : 0) - (K.has('up') ? 1 : 0)) * inv]
   }
 
   // Teclado: WASD o flechas
@@ -1530,6 +1554,12 @@ export class Engine {
       type = !armed ? (q < 0.7 ? 'frostling' : 'yeti')
         : q < 0.2 ? 'frostling' : q < 0.32 ? 'moth' : q < 0.46 ? 'yeti' : q < 0.58 ? 'seal' : q < 0.7 ? 'icespitter' : q < 0.8 ? 'crystalid' : q < 0.9 ? 'shardbomb' : q < 0.96 ? 'frostgiant' : 'yeti'
     }
+    // Luna Fúngica: SOLO bichos de las setas
+    if (isFungi(s.moon)) {
+      const q = Math.random()
+      type = !armed ? (q < 0.6 ? 'sporeling' : q < 0.85 ? 'mimic' : 'splitmid')
+        : q < 0.18 ? 'sporeling' : q < 0.3 ? 'mimic' : q < 0.42 ? 'lurker' : q < 0.54 ? 'splitter' : q < 0.68 ? 'sporespitter' : q < 0.8 ? 'puffball' : q < 0.88 ? 'carrier' : q < 0.95 ? 'splitmid' : 'mimic'
+    }
     const a = Math.random() * Math.PI * 2, d = 650 + Math.random() * 300
     const x = mod(c.x + Math.cos(a) * d, WORLD_W), y = mod(c.y + Math.sin(a) * d, WORLD_H)
     if (Math.hypot(wrapD(x - BASE.x, WORLD_W), wrapD(y - BASE.y, WORLD_H)) > 900) this.enemies.push(makeEnemy(type, x, y, s.moon, this.party()))
@@ -1561,8 +1591,89 @@ export class Engine {
     if (this.cold < 30 && !this.coldWarned) { this.coldWarned = true; this.notices.push(ICE_TEXT.cold) }
     else if (this.cold > 70) this.coldWarned = false
   }
+  // Invitado: le llega una mancha de polvo que ha vuelto a crecer en el anfitrión
+  applyGrow(list) {
+    for (const q of list ?? []) {
+      const z = this.zones.get(q.z)
+      if (!z) continue
+      paintGrow(z.dust, COLS, ROWS, CELL, q.x, q.y, q.r)
+      this.dirtyRect(z, q.x, q.y, q.r + CELL)
+      z.cleanDirty = true
+    }
+  }
+  // ---------- Luna Fúngica ----------
+  // Esporas: suben dentro de una nube (o en la tormenta de la Madre Micelio lejos de una seta encendida)
+  // y bajan fuera; al llenarse te mareas DIZZY_T s y los controles van al revés. La Purificadora no las
+  // nota. Cada jugador lleva las suyas (lo calcula su navegador; los golpes le llegan con spore)
+  tickSpores(dt) {
+    const s = this.s
+    if (this.dizzy > 0) this.dizzy = Math.max(0, this.dizzy - dt)
+    if (!isFungi(s.moon) || this.moonTrans || s.scene === 'base' || this.dead) { this.spore = Math.max(0, this.spore - SPORE_DROP * dt); return }
+    // el Simbionte se cura junto a las setas luminosas (en el anfitrión; los invitados, en updateMatesHp)
+    if (!this.link && s.scene === 'moon' && shipHeals(s) && !this.final && nearGlow(s.px, s.py, HEAL_R)) s.hp = Math.min(this.maxHp(), s.hp + 8 * dt)
+    if (isPure(s) || this.god) { this.spore = 0; return }
+    let fill = false
+    if (s.scene === 'moon') {
+      if (this.final) fill = this.final.spores > 0 && !this.nearFire()
+      else fill = inCloud(s.px, s.py, Date.now() / 1000)
+    }
+    if (fill) {
+      this.spore = Math.min(SPORE_MAX, this.spore + SPORE_FILL * dt)
+      if (!this.sporeWarned && this.spore > 40) { this.sporeWarned = true; this.notices.push(FUNGI_TEXT.spores) }
+    } else this.spore = Math.max(0, this.spore - SPORE_DROP * dt)
+    if (this.spore >= SPORE_MAX) this.getDizzy()
+  }
+  getDizzy() {
+    this.spore = 0
+    this.dizzy = DIZZY_T
+    this.shake = Math.max(this.shake || 0, 0.6)
+    if ((this.dizzies = (this.dizzies || 0) + 1) <= 2) this.notices.push(FUNGI_TEXT.dizzy)
+  }
+  // Un bicho de las setas te llena de esporas (who = jugador: tú o un invitado, al que se lo manda en su ficha)
+  sporeHit(who, amt) {
+    if (!isFungi(this.s.moon) || !amt) return
+    if (who?.p) { if (!isPure(who.p)) who.p.sporeAcc = (who.p.sporeAcc || 0) + amt; return }
+    if (this.god || isPure(this.s) || this.dizzy > 0) return
+    this.spore = Math.min(SPORE_MAX, this.spore + amt)
+    if (this.spore >= SPORE_MAX) this.getDizzy()
+  }
+  // Nube de esporas alrededor de (x, y): a todos los jugadores que pille (bola de esporas al reventar)
+  sporeNear(x, y, r, amt) {
+    const s = this.s, sp = this.space()
+    if (Math.hypot(...sp.d(x, y, sp.px, sp.py)) < r + BODY_R) this.sporeHit(null, amt)
+    if (s.scene === 'moon') for (const m of this.mates) if (m.p && m.loc === 'moon' && Math.hypot(wrapD(m.x - x, WORLD_W), wrapD(m.y - y, WORLD_H)) < r + BODY_R) this.sporeHit(m, amt)
+  }
+  // Recrecimiento: cada medio segundo, en las mini-zonas cargadas sin robots (ni un Jardinero al lado),
+  // el polvo vuelve a salir poco a poco (solo el anfitrión; a los invitados se les manda en `grow`)
+  tickGrow(dt) {
+    const s = this.s
+    if (this.link || !isFungi(s.moon) || this.final || s.finalLock) { this.growList.length = 0; return }
+    this.growT += dt
+    if (this.growT < 0.5) return
+    const step = this.growT
+    this.growT = 0
+    const busy = new Set(), garden = new Set()
+    for (const b of s.bays) if (b.model >= 0 && b.zone != null) { busy.add(b.zone); if (ROBOTS[b.model]?.garden) garden.add(b.zone) }
+    const nearGarden = (i) => [...garden].some((g) => zoneDist(g, i) <= 1)
+    const k = rootK(s) // con el Arrancaraíces vuelve a la mitad
+    for (const [i, z] of this.zones) {
+      if (this.zoneClean[i] >= DONE_AT || this.zoneClean[i] < 0.05 || busy.has(i) || nearGarden(i)) continue
+      z.growAcc = (z.growAcc || 0) + step * k
+      if (z.growAcc < GROW_EVERY) continue
+      z.growAcc -= GROW_EVERY
+      const spot = growSpot(z.dust, COLS, ROWS, CELL)
+      if (!spot) continue
+      paintGrow(z.dust, COLS, ROWS, CELL, spot.x, spot.y, spot.r)
+      this.dirtyRect(z, spot.x, spot.y, spot.r + CELL)
+      z.cleanDirty = true
+      if (this.mates.some((m) => m.remote)) this.growList.push({ z: i, ...spot })
+      if (!this.growWarned) { this.growWarned = true; this.notices.push(FUNGI_TEXT.regrow) }
+    }
+    if (!this.mates.some((m) => m.remote)) this.growList.length = 0
+  }
   freeze() {
     this.cold = 0
+
     this.frozen = FREEZE_T
     this.shake = 1
     sfx('freeze')
@@ -1602,13 +1713,16 @@ export class Engine {
   }
   // Granada de deshielo: la mitad del daño a los que están alrededor del que ha tocado
   splashAt(e, b, sp) {
-    this.blasts.push({ x: e.x, y: e.y, r: b.splash, t: 0, cave: this.s.scene === 'cave', color: '#fb923c' })
+    this.blasts.push({ x: e.x, y: e.y, r: b.splash, t: 0, cave: this.s.scene === 'cave', color: b.seed ? '#84cc16' : b.reveal ? '#fde047' : '#fb923c' })
     for (const o of this.enemies) {
       if (o === e || o.hp <= 0.001) continue
       const [dx, dy] = sp.d(e.x, e.y, o.x, o.y)
       if (Math.hypot(dx, dy) > b.splash + ENEMIES[o.type].r) continue
-      o.hp -= b.dmg * 0.5
+      o.hp -= b.dmg * 0.5 * (b.uv && ENEMIES[o.type].fungus ? 1.5 : 1)
       o.hit = 0.15
+      if (b.seed) o.slow = Math.max(o.slow || 0, b.seed) // semillas: enredan a todos los de alrededor
+      if (b.reveal) o.revealed = 4
+
       if (o.hp <= 0.001) this.killEnemy(o, b.owner ?? this.s)
     }
   }
@@ -1633,6 +1747,14 @@ export class Engine {
     this.floats.push({ cave, x: e.x, y: e.y - 20, t: 0, text: `+${coins}` })
     // cristálido: revienta en escarcha que enfría a quien esté cerca
     if (T.burst) { this.blasts.push({ x: e.x, y: e.y, r: 90, t: 0, cave, color: '#bae6fd' }); this.chillNear(e.x, e.y, 90, T.burst) }
+    // hongo divisor: al morir se parte en dos más pequeños (dos veces)
+    if (T.split && this.enemies.length < 30) for (const s2 of [-1, 1]) {
+      const n = makeEnemy(T.split, e.x + s2 * 18, e.y + s2 * 10, this.s.moon, this.party())
+      n.hit = 0.2
+      this.enemies.push(n)
+    }
+    // bejín: revienta en una nube de esporas que marea a quien esté cerca
+    if (T.bomb && T.spore) { this.blasts.push({ x: e.x, y: e.y, r: 100, t: 0, cave, color: '#bef264' }); this.sporeNear(e.x, e.y, 100, T.spore) }
     // una chispa derribada explota y daña a los enemigos de alrededor (a ti no)
     if (T.bomb) {
       this.blasts.push({ x: e.x, y: e.y, r: 90, t: 0, cave, color: '#facc15' })
@@ -1660,6 +1782,7 @@ export class Engine {
     const base = B.base ?? b.i // jefes de hielo: cuentan como el de su cueva
     for (const id of [base, b.i]) if (!(s.bosses || []).includes(id)) s.bosses = [...(s.bosses || []), id]
     if (B.ice && !(s.iceBosses ||= []).includes(base)) s.iceBosses.push(base)
+    if (B.fungi && !(s.fungiBosses ||= []).includes(base)) s.fungiBosses.push(base)
     const wantPart = this.partWanted()
     if (wantPart) this.dropAt = { x: b.x, y: b.y } // la pieza cae donde muere el jefe: hay que ir a cogerla
     // cobra cada uno de los que están en la cueva (online: también los invitados, con su ficha)
@@ -1699,6 +1822,8 @@ export class Engine {
       m.regenWait = (m.regenWait ?? 0) - dt
       const fighting = this.final && m.loc === 'moon' // contra el jefe final nadie se cura solo
       if (m.regenWait <= 0 && !fighting) p.hp = Math.min(this.maxHp(p), p.hp + 4 * dt * (hasSkill(this.s, 'heal') ? 2 : 1) * fx.regen(p))
+      // Simbionte (Luna Fúngica): las setas luminosas le curan
+      if (!fighting && m.loc === 'moon' && isFungi(this.s.moon) && shipHeals(p) && nearGlow(m.x, m.y, HEAL_R)) p.hp = Math.min(this.maxHp(p), p.hp + 8 * dt)
       if (p.hp <= 0 && fighting) {
         // cooperativo: queda derribado mientras los demás siguen; si era el último en pie, perdéis todos
         p.hp = 0
@@ -1748,16 +1873,19 @@ export class Engine {
         this.caveSpawned.add(k)
         // desde la segunda luna, uno de cada tres brutos de las cuevas es un devastador
         let type = s.moon >= 1 && p.type === 'brute' && k % 3 === 0 ? 'ravager' : p.type
-        if (isIce(s.moon)) type = k % 4 === 1 && type === 'runner' ? 'moth' : k % 5 === 2 && type === 'brute' ? 'crystalid' : iceType(type, s.moon) // cuevas de hielo: solo bichos del hielo
+        if (isIce(s.moon)) type = k % 4 === 1 && type === 'runner' ? 'moth' : k % 5 === 2 && type === 'brute' ? 'crystalid' : moonType(type, s.moon) // cuevas de hielo: solo bichos del hielo
+        else if (isFungi(s.moon)) type = k % 3 === 1 && type === 'runner' ? 'lurker' : moonType(type, s.moon) // grutas de raíces: solo bichos de las setas
         this.enemies.push(makeEnemy(type, p.x, p.y, s.moon, this.party()))
       })
     }
     const flow = s.scene === 'cave' && this.enemies.length ? caveFlow(this.cave, players, performance.now() / 1000) : null
+    const fungi = isFungi(s.moon)
     for (const e of this.enemies) {
       const T = ENEMIES[e.type]
       if (e.hp <= 0.001) continue
       let dx = 0, dy = 0, d = Infinity, tgt = null
       for (const pl of players) {
+        if (fungi && T.small && isFriend(pl.p ?? s)) continue // Simbionte: los bichos pequeños no le atacan
         const [qx, qy] = sp.d(e.x, e.y, pl.x, pl.y)
         const qd = Math.hypot(qx, qy)
         if (qd < d) { dx = qx; dy = qy; d = qd; tgt = pl }
@@ -1765,15 +1893,23 @@ export class Engine {
       e.a = Math.atan2(dy, dx)
       e.hit = Math.max(0, e.hit - dt)
       if (e.slow > 0) e.slow -= dt
+      if (e.revealed > 0) e.revealed -= dt
       e.cd -= dt
+      // imitadora: parece una seta luminosa y no se mueve hasta que te acercas o le das
+      if (T.mimic) {
+        e.disguise ??= true
+        if (e.disguise && (d < 230 || e.hit > 0)) { e.disguise = false; e.cd = Math.max(e.cd, 0.35) }
+        if (e.disguise) continue
+      }
       // chispa: al llegar a tu lado se para, parpadea y explota
       if (T.bomb) {
         if (e.fuse != null) {
           e.fuse -= dt
           if (e.fuse <= 0) {
             e.hp = 0 // explota sola: no da monedas
-            this.blasts.push({ x: e.x, y: e.y, r: 90, t: 0, cave: s.scene === 'cave', color: T.chill ? '#bae6fd' : '#f97316' })
-            if (d < 90 + BODY_R) { this.hurt(30, tgt); if (T.chill) this.chill(tgt, T.chill) } // bola de escarcha: además te deja helado
+            this.blasts.push({ x: e.x, y: e.y, r: 90, t: 0, cave: s.scene === 'cave', color: T.chill ? '#bae6fd' : T.spore ? '#bef264' : '#f97316' })
+            if (d < 90 + BODY_R) { if (T.dmg !== 0) this.hurt(30, tgt); if (T.chill) this.chill(tgt, T.chill) } // bola de escarcha: además te deja helado
+            if (T.spore) this.sporeNear(e.x, e.y, 100, T.spore) // bejín: nube de esporas que marea
           }
           continue
         }
@@ -1808,7 +1944,7 @@ export class Engine {
         if (d < 560 && e.cd <= 0) {
           e.cd = T.shotCd ?? 2.2
           const a = e.a + (Math.random() - 0.5) * 0.12, v = T.shotV ?? 320
-          this.orbs.push({ x: e.x + Math.cos(a) * T.r, y: e.y + Math.sin(a) * T.r, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: 7, dmg: T.dmg, color: T.shotColor ?? '#a3e635', life: 2.5, chill: T.shotChill })
+          this.orbs.push({ x: e.x + Math.cos(a) * T.r, y: e.y + Math.sin(a) * T.r, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: 7, dmg: T.dmg, color: T.shotColor ?? '#a3e635', life: 2.5, chill: T.shotChill, spore: T.shotSpore })
         }
       }
       if (d < 1600 && (d > T.r + BODY_R - 4 || T.ranged)) {
@@ -1820,6 +1956,7 @@ export class Engine {
         e.cd = T.hitCd
         this.hurt(T.dmg, tgt)
         if (T.chill) this.chill(tgt, T.chill) // bichos del hielo: te quitan calor (también con escudo)
+        if (T.spore) this.sporeHit(tgt, T.spore) // bichos de las setas: te llenan de esporas
         if (!this.ghost && !tgt?.p) sfx('bite', e.type)
       }
     }
@@ -1832,8 +1969,8 @@ export class Engine {
       for (const q of players) if (Math.hypot(q.x - b.x, q.y - b.y) < Math.hypot(tg.x - b.x, tg.y - b.y)) tg = q
       updateBoss(b, dt, {
         px: tg.x, py: tg.y, arena: A,
-        shoot: (x, y, a, speed, r, dmg, color) => this.orbs.push({ x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, r, dmg: dmg * BOSS_DMG, color, life: 4, chill: BOSSES[b.i].ice ? 6 : 0 }),
-        ring: (x, y, max, speed, dmg, color) => this.rings.push({ x, y, r: 10, max, speed, dmg: dmg * BOSS_DMG, color, hit: false, chill: BOSSES[b.i].ice ? 14 : 0 }),
+        shoot: (x, y, a, speed, r, dmg, color) => this.orbs.push({ x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, r, dmg: dmg * BOSS_DMG, color, life: 4, chill: BOSSES[b.i].ice ? 6 : 0, spore: BOSSES[b.i].fungi ? 9 : 0 }),
+        ring: (x, y, max, speed, dmg, color) => this.rings.push({ x, y, r: 10, max, speed, dmg: dmg * BOSS_DMG, color, hit: false, chill: BOSSES[b.i].ice ? 14 : 0, spore: BOSSES[b.i].fungi ? 18 : 0 }),
         mark: (x, y, r, delay, dmg, color) => this.marks.push({ x, y, r, t: delay, total: delay, dmg: dmg * BOSS_DMG, color }),
         spawn: (type, x, y) => { if (this.enemies.length < 12 && caveWalk(this.cave, x, y, 12)) this.enemies.push(makeEnemy(type, x, y, s.moon, this.party())) },
       })
@@ -1849,7 +1986,7 @@ export class Engine {
       if (blocked) o.life = 0
       else {
         const pl = players.find((q) => Math.hypot(...sp.d(o.x, o.y, q.x, q.y)) < o.r + BODY_R - 2)
-        if (pl) { o.life = 0; this.hurt(o.dmg, pl); if (o.chill) this.chill(pl, o.chill) } // bolas de hielo: te enfrían
+        if (pl) { o.life = 0; this.hurt(o.dmg, pl); if (o.chill) this.chill(pl, o.chill); if (o.spore) this.sporeHit(pl, o.spore) } // bolas de hielo: te enfrían; de esporas: te marean
 
       }
     }
@@ -1867,7 +2004,8 @@ export class Engine {
         if (rd > r0 - 20 && rd < w.r + 20) {
           const ra = Math.atan2(rdy, rdx)
           const safe = w.gaps?.some((gp) => Math.abs(Math.atan2(Math.sin(ra - gp.a), Math.cos(ra - gp.a))) < gp.w / 2)
-          if (!safe) { (w.hitBy ||= []).push(key); this.hurt(w.dmg, q); if (w.chill) this.chill(q, w.chill) } // ondas heladas: te enfrían
+          if (!safe) { (w.hitBy ||= []).push(key); this.hurt(w.dmg, q); if (w.chill) this.chill(q, w.chill); if (w.spore) this.sporeHit(q, w.spore) } // ondas heladas: te enfrían
+
         }
       }
     }
@@ -1928,7 +2066,7 @@ export class Engine {
         this.fireCd = 1 / gun.rate
         for (let i = 0; i < gun.shots; i++) {
           const a = this.aimA + (gun.shots > 1 ? (i / (gun.shots - 1) - 0.5) * gun.spread * 2 : 0)
-          this.bullets.push({ x: sp.px + Math.cos(a) * 20, y: sp.py + Math.sin(a) * 20, sx: sp.px, sy: sp.py, a, life: gun.life ?? 1.1, dmg: gun.dmg, pierce: gun.pierce, hits: new Set(), color: gun.color, speed: gun.speed, crit: fx.crit(s), heat: gun.heat, freeze: gun.freeze, splash: gun.splash })
+          this.bullets.push({ x: sp.px + Math.cos(a) * 20, y: sp.py + Math.sin(a) * 20, sx: sp.px, sy: sp.py, a, life: gun.life ?? 1.1, dmg: gun.dmg, pierce: gun.pierce, hits: new Set(), color: gun.color, speed: gun.speed, crit: fx.crit(s), heat: gun.heat, freeze: gun.freeze, splash: gun.splash, uv: gun.uv, seed: gun.seed, reveal: gun.reveal })
         }
         if (gun.shots) sfx('shoot', s.lv.gun)
       }
@@ -1960,11 +2098,15 @@ export class Engine {
       for (const [, e] of near) {
         const crit = Math.random() < (b.crit ?? CRIT_CHANCE)
         const T = ENEMIES[e.type]
-        const dmg = b.dmg * (crit ? CRIT_MULT : 1) * (T.armor && !b.heat ? T.armor : 1) // armadura de hielo: solo el calor la rompe bien
+        // armadura de hielo: solo el calor la rompe bien · luz ultravioleta: ×1,5 contra los hongos
+        const dmg = b.dmg * (crit ? CRIT_MULT : 1) * (T.armor && !b.heat ? T.armor : 1) * (b.uv && T.fungus ? 1.5 : 1)
         e.hp -= dmg
         this.dmgFloat(e.x, e.y - T.r, dmg, crit)
         e.hit = 0.15
         if (b.freeze) e.slow = b.freeze // carámbanos: lo dejan lento
+        if (b.seed) e.slow = Math.max(e.slow || 0, b.seed) // semillas: brotan y lo enredan
+        if (b.reveal) e.revealed = 4 // bombas de luz: se ve al acechador un rato
+
         b.hits.add(e)
         if (b.splash) this.splashAt(e, b, sp) // granada de deshielo: daño en área
         if (e.hp <= 0.001) this.killEnemy(e, b.owner ?? s)
@@ -2226,7 +2368,8 @@ export class Engine {
     const base = CAVES[s.cave].boss, bi = caveBossFor(base, s.moon)
     // sale si a alguien de los que están aquí le falta su pieza (cada uno la suya: con 3 jugadores, 3 veces);
     // en la Luna Glacial, además, si aún no habéis vencido al jefe de hielo de esta cueva
-    const iceLeft = isIce(s.moon) && !(s.iceBosses || []).includes(base)
+    // (y en la Fúngica, si aún no habéis vencido al de las grutas)
+    const iceLeft = (isIce(s.moon) && !(s.iceBosses || []).includes(base)) || (isFungi(s.moon) && !(s.fungiBosses || []).includes(base))
     if (this.boss || this.bossDeath || this.dropAt || !(this.partWanted() || iceLeft) || Math.hypot(x - A.x, y - A.y) >= A.r - 90) return
 
     const a = Math.atan2(y - A.y, x - A.x) + Math.PI
@@ -2334,12 +2477,12 @@ export class Engine {
       this.s.lavaRock = { x: R.x, y: R.y }
       if (!this.link) this.clearArenaRocks(R.x, R.y) // (el invitado se entera con la copia de la partida)
       this.rockShake = 26
-      const ice = isIce(this.s.moon)
-      for (const [r, c] of ice ? [[260, '#e0f2fe'], [170, '#38bdf8'], [90, '#ffffff']] : [[260, '#fde68a'], [170, '#f97316'], [90, '#ffffff']]) this.blasts.push({ x: R.x, y: R.y, r, t: 0, cave: false, color: c })
-      for (let k = 0; k < 40; k++) this.shards.push(this.shard(R.x, R.y, 40, ice ? (k % 3 ? '#7dd3fc' : '#ffffff') : k % 3 ? '#f97316' : '#57534e', 1.2))
+      const L = finalLore(this.s.moon)
+      for (const [r, c] of L.blast) this.blasts.push({ x: R.x, y: R.y, r, t: 0, cave: false, color: c })
+      for (let k = 0; k < 40; k++) this.shards.push(this.shard(R.x, R.y, 40, k % 3 ? L.shard[0] : L.shard[1], 1.2))
       if (!this.link) { // (en el invitado no: se lo cuenta el anfitrión)
-        this.notices.push(ice ? '¡Ha caído un cristal glacial! Sigue la flecha azul y pulsa E junto a él' : '¡Una piedra de lava! Sigue la flecha naranja y pulsa E junto a ella')
-        for (const m of this.mates) if (m.p) this.tell(m.p, ice ? '¡Ha caído un cristal glacial! Id todos: pulsad E junto a él para luchar contra el Glaciar Vivo' : '¡Ha caído una piedra de lava! Id todos: pulsad E junto a ella para luchar contra el Núcleo Lunar')
+        this.notices.push(L.fell)
+        for (const m of this.mates) if (m.p) this.tell(m.p, L.fellMate)
       }
     }
     if (R.t >= ROCK_FALL_T + 1.5) this.rockFall = null
@@ -2349,8 +2492,8 @@ export class Engine {
   checkLava() {
     const L = this.s.lavaRock
     if (!L || this.final || (this.rockFall && !this.rockFall.hit) || this.dist(L.x, L.y) > LAVA_TALK) return
-    const who = isIce(this.s.moon) ? 'Glaciar Vivo' : 'Núcleo Lunar'
-    this.prompt = { text: this.mates.length ? `Pulsa E: despertar al ${who} (lucharéis todos)` : `Pulsa E: despertar al ${who}`, ok: true, lava: true }
+    const who = finalLore(this.s.moon).who
+    this.prompt = { text: this.mates.length ? `Pulsa E: despertar ${alWho(who)} (lucharéis todos)` : `Pulsa E: despertar ${alWho(who)}`, ok: true, lava: true }
   }
 
   // Flecha naranja hacia la piedra de lava (si no se ve en pantalla)
@@ -2364,17 +2507,17 @@ export class Engine {
     const x = this.W / 2 + Math.cos(a) * R, y = this.H / 2 + Math.sin(a) * R
     g.save()
     g.translate(x, y); g.rotate(a); g.scale(pulse, pulse)
-    const ice = isIce(this.s.moon), col = ice ? '#38bdf8' : '#f97316' // Luna Glacial: flecha azul hacia el cristal
+    const Lr = finalLore(this.s.moon), col = Lr.col // Luna Glacial: flecha azul hacia el cristal; Fúngica: verde hacia la vaina
     g.shadowColor = col; g.shadowBlur = 14
     g.fillStyle = col; g.strokeStyle = '#0f172a'; g.lineWidth = 2
     g.beginPath(); g.moveTo(18, 0); g.lineTo(-10, -13); g.lineTo(-4, 0); g.lineTo(-10, 13); g.closePath(); g.fill(); g.stroke()
     g.restore()
-    const label = `${ice ? 'GLACIAR VIVO' : 'NÚCLEO LUNAR'} · ${Math.round(Math.hypot(dx, dy) / 20)} M`
+    const label = `${Lr.who.toUpperCase()} · ${Math.round(Math.hypot(dx, dy) / 20)} M`
     g.font = '700 12px "Chakra Petch", system-ui'; g.textAlign = 'center'
     const w = g.measureText(label).width + 14
     const tx = this.W / 2 + Math.cos(a) * (R + 26 + (w / 2) * Math.abs(Math.cos(a))), ty = this.H / 2 + Math.sin(a) * (R + 32)
     plate(g, tx, ty - 10, w, 20, 'rgba(15,23,42,0.92)', col)
-    g.fillStyle = ice ? '#e0f2fe' : '#fed7aa'; g.fillText(label, tx, ty + 4)
+    g.fillStyle = Lr.text; g.fillText(label, tx, ty + 4)
   }
 
   // Empieza el terremoto: la arena se forma alrededor de la piedra de lava y todos los que estáis en
@@ -2395,8 +2538,8 @@ export class Engine {
     for (const m of this.mates) if (!m.remote) { m.x = mod(s.px + 45, WORLD_W); m.y = mod(s.py + 30, WORLD_H) }
     const party = this.party()
     this.clearFight()
-    this.final = makeFinal(finalHp(s.moon, party), isIce(s.moon) ? GLACIER : null)
-    const name = finalName(this.final) === 'GLACIAR VIVO' ? 'Glaciar Vivo' : 'Núcleo Lunar'
+    this.final = makeFinal(finalHp(s.moon, party), finalKindFor(s.moon))
+    const name = finalTitle(this.final.kind)
     // más deprisa en cada luna (hasta +45 %) y un 12 % más por cada jugador de más
     this.final.pace = Math.min(1.45, 1 + 0.06 * s.moon) * (1 + 0.12 * (party - 1))
     this.final.party = party
@@ -2407,9 +2550,11 @@ export class Engine {
     this.tip = this.brush = this.auraP = null
     this.stat('finalTries')
     if ((s.stats.finalTries || 0) <= 1) this.notices.push('¡La Luna entera tiembla! Tus robots se han apagado…')
-    if (party > 1) this.notices.push(`¡Contra el ${name} entre ${party}! Es más duro, pero sois más`)
+    const El = elWho(name).replace(/^./, (c) => c.toUpperCase())
+    if (party > 1) this.notices.push(`¡Contra ${elWho(name)} entre ${party}! Es más duro, pero sois más`)
     if (name === 'Glaciar Vivo') this.notices.push('Hace un frío terrible: enciende las hogueras a tiros y quédate cerca')
-    for (const m of this.mates) if (m.p && m.loc !== 'base') this.tell(m.p, m.loc === 'moon' ? `¡El ${name} ha despertado! Luchad todos juntos` : `¡El ${name} ha despertado! Sal de la cueva para ayudar`) // los de la base salen solos a la pelea
+    if (name === 'Madre Micelio') this.notices.push('Cuidado con las sombras del suelo: de ahí salen raíces. Si apaga las luces, enciende las setas a tiros')
+    for (const m of this.mates) if (m.p && m.loc !== 'base') this.tell(m.p, m.loc === 'moon' ? `¡${El} ha despertado! Luchad todos juntos` : `¡${El} ha despertado! Sal de la cueva para ayudar`) // los de la base salen solos a la pelea
   }
 
   // Invitados online que siguen en pie en la pelea (en la superficie y sin derribar)
@@ -2449,7 +2594,23 @@ export class Engine {
     const F = this.final
     void sp
     const [lx, ly] = this.toLocal(b.x, b.y)
-    if (lightFire(F, lx, ly)) { b.life = 0; return } // Glaciar Vivo: un disparo enciende la hoguera
+    if (lightFire(F, lx, ly)) { b.life = 0; return } // Glaciar Vivo: un disparo enciende la hoguera (Madre Micelio: la seta)
+    // Madre Micelio, fase 3: solo los corazones reciben daño
+    if (F.hearts) {
+      const h = heartAt(F, lx, ly)
+      if (h && !b.hits.has(h)) {
+        b.hits.add(h)
+        if (!b.pierce) b.life = 0
+        const crit = Math.random() < (b.crit ?? CRIT_CHANCE)
+        const dmg = b.dmg * (crit ? CRIT_MULT : 1) * (b.uv ? 1.5 : 1)
+        const [wx, wy] = this.toWorld(h.x, h.y - 40)
+        this.dmgFloat(wx, wy, dmg, crit)
+        if (hurtHeart(F, h, dmg)) this.finalDies()
+        return
+      }
+      if (finalHits(F, lx, ly) && !b.hits.has(F)) { b.hits.add(F); if (!b.pierce) b.life = 0; const [wx, wy] = this.toWorld(F.x, F.y - FINAL.r); this.dmgFloat(wx, wy, 0, false, '¡LOS CORAZONES!') }
+      return
+    }
     if (finalBlocks(F, lx, ly)) {
       b.life = 0
       this.blasts.push({ x: b.x, y: b.y, r: 14, t: 0, cave: false, color: '#d6d3d1' })
@@ -2461,7 +2622,7 @@ export class Engine {
     const [wx, wy] = this.toWorld(F.x, F.y - FINAL.r)
     if (F.shield > 0) return this.dmgFloat(wx, wy, 0, false, 'ESCUDO')
     const crit = Math.random() < (b.crit ?? CRIT_CHANCE)
-    const dmg = b.dmg * (crit ? CRIT_MULT : 1)
+    const dmg = b.dmg * (crit ? CRIT_MULT : 1) * (b.uv && F.kind === MYCELIUM ? 1.5 : 1) // la luz ultravioleta quema a la Madre Micelio
     F.hp -= dmg
     F.hit = 0.12
     this.dmgFloat(wx, wy, dmg, crit)
@@ -2489,12 +2650,19 @@ export class Engine {
   // ¡Ganado! Siguiente luna (cobráis todos, también los que estaban derribados)
   winFinal() {
     const s = this.s
-    const name = this.final?.kind === GLACIER ? 'Glaciar Vivo' : 'Núcleo Lunar'
+    const name = finalTitle(this.final?.kind)
     // Corazón Glacial (efecto bola de nieve): al ganar al Glaciar Vivo tus robots trabajan un 10 % más para siempre
-    if (this.final?.kind === GLACIER && !s.glacialHeart) {
+    if (name === 'Glaciar Vivo' && !s.glacialHeart) {
       s.glacialHeart = true
       this.notices.push(ICE_TEXT.heart)
       for (const m of this.mates) if (m.p) this.tell(m.p, ICE_TEXT.heartMate)
+    }
+    // Espora Dorada: al ganar a la Madre Micelio, una 5ª bahía de robots y todos recogen un 10 % más
+    if (name === 'Madre Micelio' && !s.goldSpore) {
+      s.goldSpore = true
+      if (s.bays.length < 5) s.bays.push({ model: -1, paid: 0, load: 0, zone: null, wait: null })
+      this.notices.push(FUNGI_TEXT.relic)
+      for (const m of this.mates) if (m.p) this.tell(m.p, FUNGI_TEXT.relicMate)
     }
     addSpin(s) // la ruleta de la base: una tirada más por luna limpia (a cada uno, la suya)
     this.notices.push(SPIN_MOON)
@@ -2505,7 +2673,7 @@ export class Engine {
       const c = Math.round(5000 * this.price(m.p) * (1 + s.moon))
       m.p.coins += c
       m.p.hp = this.maxHp(m.p)
-      this.tell(m.p, `¡Habéis derrotado al ${name}! +${fmt(c)} monedas`)
+      this.tell(m.p, `¡Habéis derrotado ${alWho(name)}! +${fmt(c)} monedas`)
     }
     for (const m of this.mates) m.down = false
     this.down = false
@@ -2526,18 +2694,22 @@ export class Engine {
 
     if (moonUnlocks(s.moon).length) for (const q of this.mates) if (q.p) this.tell(q.p, '¡Hay cosas nuevas en las tiendas de la base!')
     const m = moon(s.moon)
-    this.notices.push(`¡Has derrotado al ${name}! +${fmt(coins)} monedas`)
+    this.notices.push(`¡Has derrotado ${alWho(name)}! +${fmt(coins)} monedas`)
     this.notices.push(`¡Luna completada! Ahora: ${m.name} · polvo ×${fmt(m.mult)}`)
     if (isIce(s.moon)) {
       this.notices.push(ICE_TEXT.intro)
       for (const q of this.mates) if (q.p) this.tell(q.p, ICE_TEXT.intro)
+    }
+    if (isFungi(s.moon)) {
+      this.notices.push(FUNGI_TEXT.intro)
+      for (const q of this.mates) if (q.p) this.tell(q.p, FUNGI_TEXT.intro)
     }
   }
 
   // Os ha ganado a todos: cada uno vuelve a la base (los robots siguen apagados). La piedra de lava
   // se queda donde estaba: vuelve a ella y pulsa E para intentarlo otra vez
   loseFinal() {
-    const name = this.final?.kind === GLACIER ? 'Glaciar Vivo' : 'Núcleo Lunar'
+    const name = finalTitle(this.final?.kind), L = finalLore(this.s.moon)
     this.final = null
     this.clearFight()
     this.down = false
@@ -2547,13 +2719,13 @@ export class Engine {
         m.p.hp = this.maxHp(m.p)
         m.p.bucket = 0
         m.deaths = (m.deaths ?? 0) + 1 // su navegador le devuelve a la puerta de la base
-        this.tell(m.p, name === 'Glaciar Vivo' ? '¡El Glaciar Vivo os ha vencido! El cristal glacial sigue ahí: volved a intentarlo' : `¡El ${name} os ha vencido! La piedra de lava sigue ahí: volved a intentarlo`)
+        this.tell(m.p, L.stillMate)
       }
       m.down = false
     }
     this.stat('finalDeaths')
-    this.notices.push(`¡El ${name} te ha vencido! Vuelves a la base…`)
-    this.notices.push(name === 'Glaciar Vivo' ? 'El cristal glacial sigue ahí: sigue la flecha azul y pulsa E para volver a pelear' : 'La piedra de lava sigue ahí: sigue la flecha naranja y pulsa E para volver a pelear')
+    this.notices.push(`¡${elWho(name).replace(/^./, (c) => c.toUpperCase())} te ha vencido! Vuelves a la base…`)
+    this.notices.push(L.still)
   }
 
   // Todos derribados (el último ha sido un invitado mientras tú ya estabas en el suelo): a la base
@@ -2616,7 +2788,7 @@ export class Engine {
     }
     // fase 3 del Glaciar Vivo: el suelo resbala (a pie no hay clavos que valgan)
     const speed = 210 * fx.stride(this.s) * this.speedMul * this.staminaMul(dt, p.moving) // con Shift esprintas para esquivar
-    const [mx, my] = iceMove(p, this.paused ? 0 : dx, this.paused ? 0 : dy, speed, dt, F.kind === GLACIER && F.phase === 2)
+    const [mx, my] = iceMove(p, this.paused ? 0 : dx, this.paused ? 0 : dy, speed, dt, F.kind === 'glacier' && F.phase === 2)
     nx += mx
     ny += my
 
@@ -2815,10 +2987,18 @@ export class Engine {
   updateRobots(dt) {
     const s = this.s
     const turbo = (this.buffs.turbo ? 2 : 1) * (hasSkill(s, 'robots') ? 1.2 : 1)
+    // Luna Fúngica: los Portadores infectan a los robots que tienen cerca (se paran hasta que lo mates)
+    const carriers = isFungi(s.moon) && s.scene === 'moon' ? this.enemies.filter((e) => e.hp > 0 && ENEMIES[e.type].infect) : []
     for (const rb of this.robots) {
       const b = s.bays[rb.bay]
       const m = this.bot(b)
       if (b.load >= m.tank) continue // lleno: espera a volver a la base
+      rb.infected = carriers.some((e) => Math.hypot(wrapD(e.x - zoneX(rb.zone) - rb.x, WORLD_W), wrapD(e.y - zoneY(rb.zone) - rb.y, WORLD_H)) < ENEMIES[e.type].infect)
+      if (rb.infected) {
+        if (!this.infectWarned) { this.infectWarned = true; this.notices.push('¡Un Portador ha infectado a tus robots! Se han parado: mátalo para que sigan') }
+        continue
+      }
+
       const z = this.zones.get(rb.zone)
       rb.retarget -= dt
       const arrived = rb.tx !== null && Math.hypot(rb.tx - rb.x, rb.ty - rb.y) < m.r * 0.3
@@ -2951,6 +3131,9 @@ export class Engine {
     tickTeam(this, (g, coins) => this.notices.push(t('team.reached', { g: fmt(g), c: fmt(coins) }))) // contador del equipo (cooperativo)
     this.tickRoulette(dt)
     this.tickCold(dt)
+    this.tickSpores(dt)
+    this.tickGrow(dt)
+
 
     if (!this.pl.moving || this.trans) this.staminaMul(dt, false) // quieto (o entrando/saliendo): recuperas estamina
     this.updateShards(dt)
@@ -3728,10 +3911,58 @@ export class Engine {
     if (sh > 0.2) g.restore()
     if (F) drawFinalScreen(g, F, this.W, this.H, performance.now() / 1000)
     this.drawIce(g)
+    this.drawFungi(g)
     if (F && this.down) this.drawDowned(g)
+
     this.drawTrans(g)
     this.drawMoonTrans(g)
     if (settings().fps) this.drawFps(g)
+  }
+
+  // Luna Fúngica: agujeros de luz en la noche (en pantalla): tú y tus compañeros (según la nave), la base,
+  // las balizas encendidas, las setas luminosas, los robots (el Dron faro mucho), los cristales y la vaina.
+  // Contra la Madre Micelio: las setas de la arena; con las luces apagadas, casi solo ellas
+  fungiLights(glowSpots, F, fS) {
+    const s = this.s, out = []
+    const me = this.heroScreen ?? [this.W / 2, this.H / 2]
+    if (F) {
+      for (const f of F.fires) if (f.lit > 0) { const [x, y] = fS(f.x, f.y); out.push({ x, y, r: 260, k: Math.min(1, f.lit / 2) }) }
+      for (const h of F.hearts ?? []) if (h.hp > 0) { const [x, y] = fS(h.x, h.y); out.push({ x, y, r: 110, k: 0.8 }) }
+      const r = F.dark > 0 ? 130 : lightR(s)
+      out.push({ x: me[0], y: me[1], r, k: 1 })
+      for (const m of this.mates) if (!m.hidden) { const [x, y] = this.toScreen(m.x, m.y); out.push({ x, y, r: F.dark > 0 ? 130 : lightR(m.p ?? s), k: 1 }) }
+      { const [x, y] = fS(F.x, F.y); out.push({ x, y, r: 200, k: F.dark > 0 ? 0.35 : 0.9 }) }
+      return out
+    }
+    out.push({ x: me[0], y: me[1], r: lightR(s), k: 1 })
+    for (const m of this.mates) if (!m.hidden) { const [x, y] = this.toScreen(m.x, m.y); out.push({ x, y, r: lightR(m.p ?? s), k: 1 }) }
+    { const [x, y] = this.toScreen(BASE.x, BASE.y); out.push({ x, y, r: BASE.r * 5, k: 1 }) }
+    if (lvOf(s, 'beacon') > 0) for (const b of (this.beaconList ||= beacons())) { const [x, y] = this.toScreen(b.x, b.y); out.push({ x, y, r: 260, k: 0.9 }) }
+    for (const [x, y] of glowSpots) out.push({ x, y, r: GLOW_R, k: 0.9 })
+    for (const rb of this.robots) {
+      const lamp = ROBOTS[s.bays[rb.bay]?.model]?.lamp
+      const [x, y] = this.toScreen(zoneX(rb.zone) + rb.x, zoneY(rb.zone) + rb.y)
+      out.push({ x, y, r: lamp ? LAMP_R : 90, k: lamp ? 1 : 0.7 })
+    }
+    for (const c of this.crystals) { const [x, y] = this.toScreen(c.x, c.y); out.push({ x, y, r: 60, k: 0.8 }) }
+    if (s.lavaRock) { const [x, y] = this.toScreen(s.lavaRock.x, s.lavaRock.y); out.push({ x, y, r: 250, k: 1 }) }
+    for (const b of this.blasts) if (!b.cave) { const [x, y] = this.toScreen(b.x, b.y); out.push({ x, y, r: b.r * 1.4, k: 0.6 * Math.max(0, 1 - b.t) }) }
+    return out
+  }
+  // ¿(x, y) en pantalla está dentro de la luz de un jugador (k = parte del radio)?
+  inPlayerLight(x, y, k = 1) {
+    const me = this.heroScreen ?? [this.W / 2, this.H / 2]
+    if (Math.hypot(x - me[0], y - me[1]) < lightR(this.s) * k) return true
+    return this.mates.some((m) => { if (m.hidden) return false; const [mx, my] = this.toScreen(m.x, m.y); return Math.hypot(x - mx, y - my) < lightR(m.p ?? this.s) * k })
+  }
+  // Luna Fúngica: barra de esporas encima de ti y la pantalla mareada
+  drawFungi(g) {
+    const s = this.s
+    if (!isFungi(s.moon) || s.scene === 'base' || this.moonTrans || this.trans) return
+    const t = performance.now() / 1000
+    drawDizzy(g, this.W, this.H, this.dizzy, t)
+    const [hx, hy] = this.heroScreen ?? [this.W / 2, this.H / 2]
+    if (!this.dead && !(this.final && this.down)) drawSporeBar(g, hx, hy - 46, this.spore, this.dizzy, t)
   }
 
   // Luna Glacial: ventisca en la superficie, escarcha en la pantalla con mucho frío, bloque de hielo
@@ -3877,6 +4108,21 @@ export class Engine {
         if (this.onScreen(sx, sy, 140)) drawGeyser(g, sx, sy, t)
       }
     }
+    // Luna Fúngica: setas luminosas (dan luz) y nubes de esporas (marean)
+    const fungi = isFungi(this.s.moon), glowSpots = [], cloudSpots = []
+    if (fungi && !this.final) {
+      const z0 = zoneAt(this.s.px, this.s.py), zx = z0 % MAP_W, zy = Math.floor(z0 / MAP_W), now = Date.now() / 1000
+      for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+        const z = mod(zy + j, ZONES / MAP_W) * MAP_W + mod(zx + i, MAP_W)
+        for (const gl of glowsOf(z)) {
+          const [sx, sy] = this.toScreen(gl.x, gl.y)
+          if (!this.onScreen(sx, sy, GLOW_R)) continue
+          glowSpots.push([sx, sy, gl.s, gl.h]) // (se dibujan encima de la noche: dan luz)
+        }
+        const c = cloudOf(z, now)
+        if (c) { const [sx, sy] = this.toScreen(c.x, c.y); if (this.onScreen(sx, sy, CLOUD_R * 1.4)) cloudSpots.push([sx, sy, c.s]) }
+      }
+    }
     // balizas de venta
     {
       const on = lvOf(this.s, 'beacon') > 0
@@ -3894,11 +4140,12 @@ export class Engine {
     const RF = this.rockFall
     if (this.s.lavaRock && !this.final && !(RF && !RF.hit)) {
       const [sx, sy] = this.toScreen(this.s.lavaRock.x, this.s.lavaRock.y)
-      if (this.onScreen(sx, sy, 300)) drawLavaRock(g, sx, sy, t, this.prompt?.lava, isIce(this.s.moon))
+      if (this.onScreen(sx, sy, 300)) drawLavaRock(g, sx, sy, t, this.prompt?.lava, finalLore(this.s.moon).rock)
     }
     if (RF && !RF.hit) {
       const [sx, sy] = this.toScreen(RF.x, RF.y)
-      drawRockFall(g, sx, sy, Math.min(1, RF.t / ROCK_FALL_T), t, isIce(this.s.moon))
+      drawRockFall(g, sx, sy, Math.min(1, RF.t / ROCK_FALL_T), t, finalLore(this.s.moon).rock)
+
     }
     // jefe final: grietas del suelo y muro de la arena
     const F = this.final
@@ -3921,6 +4168,11 @@ export class Engine {
       const m = this.bot(b)
       const [sx, sy] = this.toScreen(zoneX(rb.zone) + rb.x, zoneY(rb.zone) + rb.y)
       if (this.onScreen(sx, sy, m.r * 2)) drawRobot(g, m.id, sx, sy, m.r, rb.a, t, b.load, m.tank)
+      // infectado por un Portador: esporas verdes alrededor (está parado)
+      if (rb.infected && this.onScreen(sx, sy, m.r * 2)) {
+        g.fillStyle = 'rgba(190,242,100,0.75)'
+        for (let k = 0; k < 8; k++) { const a = t * 2 + k * 0.785; g.beginPath(); g.arc(sx + Math.cos(a) * m.r * 0.9, sy + Math.sin(a) * m.r * 0.9, 3, 0, Math.PI * 2); g.fill() }
+      }
     }
     // cristales y piezas
     for (const c of this.crystals) {
@@ -3943,10 +4195,19 @@ export class Engine {
       drawBase(g, bx, by, BASE.r, t, this.doorNear())
       g.restore()
     }
+    // Luna Fúngica: lo que da luz en la noche (en pantalla). Fuera de ella solo se ven los ojos de los bichos
+    const holes = fungi ? this.fungiLights(glowSpots, F, fS) : null
+    const lit = (x, y, pad = 0) => holes.some((h) => Math.hypot(x - h.x, y - h.y) < h.r * 0.8 + pad)
     // enemigos y disparos
     for (const e of this.enemies) {
       const [sx, sy] = this.toScreen(e.x, e.y)
       if (!this.onScreen(sx, sy)) continue
+      if (fungi) {
+        const T = ENEMIES[e.type]
+        // acechador: invisible fuera de tu luz (salvo que una bomba de luz lo haya descubierto)
+        if (T.lurk && !(e.revealed > 0) && !this.inPlayerLight(sx, sy, 0.75)) continue
+        if (!(e.revealed > 0) && !lit(sx, sy, T.r) && !(T.mimic && e.disguise)) continue // (sus ojos se dibujan encima de la noche)
+      }
       // polilla de nieve: de lejos solo se ve su sombra
       if (ENEMIES[e.type].hidden && isIce(this.s.moon) && Math.hypot(sx - this.W / 2, sy - this.H / 2) > 170) {
         g.fillStyle = 'rgba(15,23,42,0.18)'; g.beginPath(); g.ellipse(sx + 3, sy + 5, 11, 8, 0, 0, Math.PI * 2); g.fill()
@@ -3970,6 +4231,34 @@ export class Engine {
       const [sx, sy] = this.toScreen(b.x, b.y)
       drawBlast(g, sx, sy, b.r, b.t, b.color)
     }
+    // Luna Fúngica: nubes de esporas y, encima de todo, la noche
+    if (fungi) {
+      for (const [sx, sy, cs] of cloudSpots) drawSporeCloud(g, sx, sy, t, cs)
+      drawDarkness(g, this.W, this.H, holes, F ? (F.dark > 0 ? 0.93 : 0.55) : 0.84)
+      for (const [sx, sy, gs, gh] of glowSpots) drawGlowShroom(g, sx, sy, t, gs, gh)
+      // a oscuras contra la Madre Micelio: las setas apagadas se ven un poco (hay que encenderlas a tiros)
+      if (F?.dark > 0) for (const f of F.fires) {
+        if (f.lit > 0) continue
+        const [sx, sy] = fS(f.x, f.y)
+        g.save()
+        g.globalAlpha = 0.5 + 0.35 * Math.sin(t * 5)
+        g.strokeStyle = '#bef264'; g.lineWidth = 2; g.setLineDash([5, 5])
+        g.beginPath(); g.arc(sx, sy - 10, 34, 0, Math.PI * 2); g.stroke()
+        g.setLineDash([])
+        g.fillStyle = '#4c1d95'; g.beginPath(); g.ellipse(sx, sy - 18, 24, 14, 0, Math.PI, 0); g.closePath(); g.fill()
+        g.restore()
+      }
+
+
+      // los ojos de los bichos se ven en la oscuridad
+      for (const e of this.enemies) {
+        const T = ENEMIES[e.type]
+        if (T.lurk || (T.mimic && e.disguise) || e.revealed > 0) continue
+        const [sx, sy] = this.toScreen(e.x, e.y)
+        if (this.onScreen(sx, sy) && !lit(sx, sy, T.r)) drawEyes(g, sx, sy, e.a, t, T.r)
+      }
+    }
+
     const cx = this.W / 2, cy = this.H / 2
     const p = this.pl
     // partículas volando a la mochila

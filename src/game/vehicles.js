@@ -19,7 +19,11 @@ export const VEHICLES = [
   { id: 'sled', name: 'Trineo polar', v: 1240, w: 76, len: 52, cost: 2.5e10, moon: 1, light: 540, bo: 26, ice: { grip: true }, perk: 'Clavos: no resbala sobre el hielo' },
   { id: 'icebreaker', name: 'Rompehielos', v: 1300, w: 80, len: 56, cost: 9e10, moon: 1, light: 560, bo: 28, ice: { grip: true, warm: true, melt: true }, perk: 'No resbala, motor caliente (no te congelas) y derrite la nieve compacta' },
   { id: 'manta', name: 'Aurora boreal', v: 1370, w: 84, len: 56, cost: 3e11, moon: 1, light: 580, bo: 28, ice: { grip: true, warm: true, melt: true, glide: 1.25 }, fx: { rear: true }, perk: 'Todo lo del Rompehielos, +25 % de velocidad sobre el hielo y cepillo trasero' },
-  { id: 'comet', name: 'Cometa errante', v: 1420, w: 86, len: 56, cost: 1.2e13, moon: 2, light: 600, perk: 'Imán: atrae los cristales de lejos' },
+  // Luna Fúngica: fungi.light = radio de tu luz en la oscuridad · fungi.pure = inmune a las esporas ·
+  // fungi.heal = las setas luminosas te curan · fungi.friend = los bichos pequeños no te atacan
+  { id: 'firefly', name: 'Luciérnaga', v: 1390, w: 84, len: 54, cost: 1.1e12, moon: 2, light: 900, bo: 28, fungi: { light: 900 }, perk: 'Luz enorme: ves lejísimos en la noche de la Luna Fúngica' },
+  { id: 'purifier', name: 'Purificadora', v: 1410, w: 86, len: 56, cost: 4e12, moon: 2, light: 760, bo: 30, fungi: { light: 760, pure: true }, perk: 'Inmune a las esporas (no te mareas) y luz grande' },
+  { id: 'comet', name: 'Simbionte', v: 1440, w: 88, len: 56, cost: 1.2e13, moon: 2, light: 820, fungi: { light: 820, pure: true, heal: true, friend: true }, perk: 'Inmune a las esporas, las setas luminosas te curan, los bichos pequeños no te atacan e imán' },
   { id: 'hive', name: 'Colmena orbital', v: 1550, w: 92, len: 56, cost: 8e14, moon: 3, light: 640, perk: 'Dos drones barredores giran a tu alrededor' },
   { id: 'leviathan', name: 'Leviatán del vacío', v: 1700, w: 100, len: 60, cost: 6e16, moon: 4, light: 700, perk: 'Cepillos en las alas: barre a los dos lados' },
   { id: 'singularity', name: 'Singularidad', v: 1900, w: 110, len: 62, cost: 4e18, moon: 5, light: 780, perk: 'Anillo que barre todo alrededor e imán enorme' },
@@ -251,20 +255,61 @@ const designs = {
     brush(g, v.len + 28, v.w, t, '#67e8f9')
   },
 
-  // Cometa errante: núcleo de hielo con cola larga y anillo magnético
-  comet(g, v, t) {
-    for (let i = 0; i < 9; i++) {
-      g.fillStyle = `hsla(${190 + i * 6},90%,${70 - i * 3}%,${0.4 - i * 0.04})`
-      g.beginPath(); g.ellipse(-30 - i * 11, Math.sin(t * 6 + i) * i * 0.8, 16 - i, 10 - i * 0.8, 0, 0, Math.PI * 2); g.fill()
+  // Luciérnaga: cuerpo de insecto con alas transparentes que zumban y un abdomen que brilla mucho
+  firefly(g, v, t) {
+    const glow = 0.65 + 0.35 * Math.sin(t * 5)
+    const halo = g.createRadialGradient(-26, 0, 4, -26, 0, 70)
+    halo.addColorStop(0, `rgba(253,224,71,${0.55 * glow})`); halo.addColorStop(1, 'rgba(253,224,71,0)')
+    g.fillStyle = halo; g.beginPath(); g.arc(-26, 0, 70, 0, Math.PI * 2); g.fill()
+    const fl = Math.sin(t * 40) * 0.25
+    g.fillStyle = 'rgba(224,231,255,0.45)'; g.strokeStyle = 'rgba(165,180,252,0.8)'; g.lineWidth = 1.2
+    for (const s of [-1, 1]) for (const k of [0, 1]) { g.save(); g.translate(4 - k * 14, s * 8); g.rotate(s * (0.9 + k * 0.35 + fl)); g.beginPath(); g.ellipse(18, 0, 22, 8, 0, 0, Math.PI * 2); g.fill(); g.stroke(); g.restore() }
+    g.fillStyle = `rgb(${Math.round(200 + 55 * glow)},${Math.round(190 + 40 * glow)},60)`
+    g.beginPath(); g.ellipse(-24, 0, 20, 13, 0, 0, Math.PI * 2); g.fill()
+    g.strokeStyle = '#854d0e'; g.lineWidth = 1.5; for (let k = 0; k < 3; k++) { g.beginPath(); g.moveTo(-34 + k * 8, -11); g.lineTo(-34 + k * 8, 11); g.stroke() }
+    g.fillStyle = '#1e1b4b'; g.beginPath(); g.ellipse(6, 0, 16, 10, 0, 0, Math.PI * 2); g.fill()
+    g.fillStyle = '#312e81'; g.beginPath(); g.arc(24, 0, 9, 0, Math.PI * 2); g.fill()
+    g.fillStyle = '#a5b4fc'; for (const s of [-1, 1]) { g.beginPath(); g.arc(28, s * 5, 3, 0, Math.PI * 2); g.fill() }
+    g.strokeStyle = '#312e81'; g.lineWidth = 2; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(30, s * 4); g.quadraticCurveTo(42, s * 14, 46, s * 8); g.stroke() }
+    brush(g, v.len + 28, v.w, t, '#fde047')
+  },
+
+  // Purificadora: nave blanca con filtros que giran y aire limpio que sale por detrás
+  purifier(g, v, t) {
+    for (let i = 0; i < 5; i++) { const q = (t * 1.5 + i / 5) % 1; g.fillStyle = `rgba(167,243,208,${0.4 * (1 - q)})`; g.beginPath(); g.arc(-34 - q * 50, Math.sin(i * 2.1 + t * 3) * 10 * q, 6 + q * 12, 0, Math.PI * 2); g.fill() }
+    const hull = g.createLinearGradient(0, -22, 0, 22)
+    hull.addColorStop(0, '#f8fafc'); hull.addColorStop(0.5, '#e2e8f0'); hull.addColorStop(1, '#94a3b8')
+    g.fillStyle = hull
+    g.beginPath(); g.moveTo(v.len - 4, 0); g.quadraticCurveTo(v.len - 14, -20, -18, -22); g.lineTo(-30, -12); g.lineTo(-30, 12); g.lineTo(-18, 22); g.quadraticCurveTo(v.len - 14, 20, v.len - 4, 0); g.fill()
+    g.strokeStyle = '#475569'; g.lineWidth = 1.5; g.stroke()
+    for (const s of [-1, 1]) {
+      g.save(); g.translate(-10, s * 15)
+      g.fillStyle = '#0f766e'; g.beginPath(); g.arc(0, 0, 9, 0, Math.PI * 2); g.fill()
+      g.rotate(t * 8 * s); g.strokeStyle = '#5eead4'; g.lineWidth = 2
+      for (let k = 0; k < 4; k++) { const a = (k / 4) * Math.PI * 2; g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.cos(a) * 8, Math.sin(a) * 8); g.stroke() }
+      g.restore()
     }
-    g.strokeStyle = `rgba(196,181,253,${0.35 + 0.25 * Math.sin(t * 6)})`; g.lineWidth = 2; g.setLineDash([6, 6]); g.lineDashOffset = -t * 40
-    g.beginPath(); g.arc(4, 0, 44, 0, Math.PI * 2); g.stroke(); g.setLineDash([])
-    const core = g.createRadialGradient(10, -6, 2, 4, 0, 28)
-    core.addColorStop(0, '#ffffff'); core.addColorStop(0.5, '#a5f3fc'); core.addColorStop(1, '#4f46e5')
-    g.fillStyle = core; g.beginPath(); g.moveTo(34, 0); g.lineTo(10, -22); g.lineTo(-20, -16); g.lineTo(-26, 0); g.lineTo(-20, 16); g.lineTo(10, 22); g.closePath(); g.fill()
-    g.strokeStyle = '#e0e7ff'; g.lineWidth = 1.5; g.stroke()
-    g.fillStyle = 'rgba(255,255,255,0.8)'; g.beginPath(); g.ellipse(16, 0, 9, 5, 0, 0, Math.PI * 2); g.fill()
-    brush(g, v.len + 30, v.w, t, '#c4b5fd')
+    g.fillStyle = 'rgba(94,234,212,0.85)'; g.beginPath(); g.ellipse(18, 0, 12, 7, 0, 0, Math.PI * 2); g.fill()
+    g.fillStyle = '#ffffff'; g.beginPath(); g.ellipse(21, -2, 4, 2, 0, 0, Math.PI * 2); g.fill()
+    brush(g, v.len + 30, v.w, t, '#5eead4')
+  },
+
+  // Simbionte: nave viva, una seta enorme con raíces que se mueven, esporas que brillan y anillo magnético
+  comet(g, v, t) {
+    g.strokeStyle = `rgba(190,242,100,${0.3 + 0.25 * Math.sin(t * 6)})`; g.lineWidth = 2; g.setLineDash([6, 6]); g.lineDashOffset = -t * 40
+    g.beginPath(); g.arc(4, 0, 46, 0, Math.PI * 2); g.stroke(); g.setLineDash([])
+    g.strokeStyle = '#4c1d95'; g.lineWidth = 4; g.lineCap = 'round'
+    for (let i = 0; i < 6; i++) { const s = i % 2 ? 1 : -1, w = Math.sin(t * 5 + i) * 6; g.beginPath(); g.moveTo(-8 - (i >> 1) * 8, s * 10); g.quadraticCurveTo(-26 - (i >> 1) * 10, s * (22 + w), -40 - (i >> 1) * 6, s * (14 - w)); g.stroke() }
+    g.lineCap = 'butt'
+    const cap = g.createRadialGradient(4, -8, 3, 4, 0, 30)
+    cap.addColorStop(0, '#f0abfc'); cap.addColorStop(0.6, '#a21caf'); cap.addColorStop(1, '#581c87')
+    g.fillStyle = cap; g.beginPath(); g.ellipse(4, 0, 30, 26, 0, 0, Math.PI * 2); g.fill()
+    g.strokeStyle = '#3b0764'; g.lineWidth = 2; g.stroke()
+    const glow = 0.6 + 0.4 * Math.sin(t * 4)
+    g.fillStyle = `rgba(217,249,157,${glow})`
+    for (const [x, y, r] of [[-8, -10, 4], [10, -14, 3.5], [16, 6, 4.5], [-4, 12, 3], [2, -2, 5], [-16, 2, 3]]) { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill() }
+    for (let k = 0; k < 6; k++) { const a = t * 1.4 + (k / 6) * Math.PI * 2; g.fillStyle = `rgba(190,242,100,${0.5 + 0.3 * Math.sin(t * 7 + k)})`; g.beginPath(); g.arc(4 + Math.cos(a) * 40, Math.sin(a) * 34, 2.5, 0, Math.PI * 2); g.fill() }
+    brush(g, v.len + 30, v.w, t, '#bef264')
   },
 
   // Colmena orbital: casco hexagonal con celdas que brillan

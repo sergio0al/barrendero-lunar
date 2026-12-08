@@ -22,6 +22,7 @@ import { t } from '../i18n'
 import { LAVA_TALK, finalView } from './finalboss'
 import { LOCKERS } from './research'
 import { glide, hasGrip, iceMove, isIce, migrateIce } from './ice'
+import { isFungi, migrateFungi } from './fungi'
 import { CELL, fmt, goal, newState, stats } from './config'
 import { GUEST_BUYS, buildSuper, buyRoom, payBay } from './shop'
 import { BIG, WORLD_H, WORLD_W, ZH, ZONES, ZW, decode, encode, mod, wrapD, zoneAt, zoneDist, setMapSize, sizeOf } from './map'
@@ -37,13 +38,14 @@ const INPUT_EVERY = 1 / 20 // s entre mensajes del invitado
 // datos de la partida que son de cada uno (no se copian del anfitrión)
 const OWN = ['px', 'py', 'ix', 'iy', 'scene', 'sector', 'cave', 'cx', 'cy', 'tut', 'tips', 'savedAt']
 // la ficha de cada jugador: lo que es suyo aunque juegue en la Luna de otro
-export const WALLET = ['bucket', 'coins', 'hp', 'total', 'lv', 'suit', 'suits', 'superShip', 'goal', 'parts', 'spins', 'spinT', 'lucky', 'iceV'] // parts: piezas de la nave (cada uno las suyas)
+export const WALLET = ['bucket', 'coins', 'hp', 'total', 'lv', 'suit', 'suits', 'superShip', 'goal', 'parts', 'spins', 'spinT', 'lucky', 'iceV', 'fungiV'] // parts: piezas de la nave (cada uno las suyas)
 export function walletOf(s) {
   const base = newState()
   const w = {}
   for (const k of WALLET) w[k] = s?.[k] ?? base[k]
   w.lv = migrateSkills({ ...base.lv, ...(s?.lv ?? {}) })
   migrateIce(w) // Luna Glacial: sube los niveles de herramienta, arma y nave por lo nuevo que se ha metido en medio
+  migrateFungi(w) // y lo mismo con lo de la Luna Fúngica
 
   w.hp ??= 100
   w.goal ??= 0
@@ -478,6 +480,7 @@ export class HostLink {
     const rects = this.packDust()
     const clears = [...e.dustClears]
     e.dustClears.clear()
+    const grows = e.growList.splice(0) // Luna Fúngica: manchas de polvo que han vuelto a crecer
     // dónde está cada uno (loc) y en qué coordenadas: las de la Luna o las del interior en el que esté
     const hostLoc = e.loc()
     const [mx, my] = s.scene === 'base' ? [s.ix, s.iy] : s.scene === 'cave' ? [s.cx, s.cy] : [s.px, s.py]
@@ -545,8 +548,9 @@ export class HostLink {
         crew: m.loc === 'base' ? crew() : null,
         dust: rects.filter((r) => g.sent.has(r.i) && !fresh.has(r.i)),
         clears: clears.filter((i) => g.sent.has(i) && !fresh.has(i)),
+        grow: grows.filter((q) => g.sent.has(q.z) && !fresh.has(q.z)),
         zones,
-        you: { ...plain({ bucket: p.bucket, coins: p.coins, hp: p.hp, total: p.total, lv: p.lv, goal: p.goal, suit: p.suit, suits: p.suits, superShip: p.superShip, parts: p.parts ?? [], spins: p.spins ?? 1, spinT: p.spinT ?? 0, lucky: !!p.lucky, spinRes: p.spinRes ?? null }), dead: !!m.dead, passive: (() => { const v = p.passiveAcc || 0; p.passiveAcc = 0; return v })(), chill: (() => { const v = p.chillAcc || 0; p.chillAcc = 0; return v })(), quest: p.quest ? plain(p.quest) : null, questOffer: p.questOffer ? plain(p.questOffer) : null, stats: plain(p.stats ?? {}), deaths: m.deaths ?? 0, down: !!m.down, notes: (p.notes ?? []).splice(0) },
+        you: { ...plain({ bucket: p.bucket, coins: p.coins, hp: p.hp, total: p.total, lv: p.lv, goal: p.goal, suit: p.suit, suits: p.suits, superShip: p.superShip, parts: p.parts ?? [], spins: p.spins ?? 1, spinT: p.spinT ?? 0, lucky: !!p.lucky, spinRes: p.spinRes ?? null }), dead: !!m.dead, passive: (() => { const v = p.passiveAcc || 0; p.passiveAcc = 0; return v })(), chill: (() => { const v = p.chillAcc || 0; p.chillAcc = 0; return v })(), spore: (() => { const v = p.sporeAcc || 0; p.sporeAcc = 0; return v })(), quest: p.quest ? plain(p.quest) : null, questOffer: p.questOffer ? plain(p.questOffer) : null, stats: plain(p.stats ?? {}), deaths: m.deaths ?? 0, down: !!m.down, notes: (p.notes ?? []).splice(0) },
         mySuit: m.suit,
       }
       if (full) { msg.s = this.state(); msg.zoneClean = [...e.zoneClean] }
@@ -660,6 +664,7 @@ export class GuestEngine extends Engine {
     this.dead = !!you.dead
     this.passiveGain = (this.passiveGain || 0) + (you.passive || 0) // lo de la Refinería: se ve pero no suena
     if (you.chill) this.chill(null, you.chill) // un bicho del hielo te ha quitado calor (Luna Glacial)
+    if (you.spore) this.sporeHit(null, you.spore) // uno de las setas te ha llenado de esporas (Luna Fúngica)
     s.quest = you.quest ?? null
     s.questOffer = you.questOffer ?? null
     s.stats = you.stats ?? {}
@@ -788,6 +793,7 @@ export class GuestEngine extends Engine {
       zz.dirty = true
     }
     for (const i of d.clears) { const z = this.zones.get(i); if (z) { z.dust.fill(0); z.dirty = true } }
+    if (d.grow?.length) this.applyGrow(d.grow) // Luna Fúngica: el polvo vuelve a crecer
     for (const r of d.dust) {
       const z = this.zones.get(r.i)
       if (!z) continue
@@ -822,6 +828,7 @@ export class GuestEngine extends Engine {
     else this.pl.moving = false
     this.updateRockFall(dt)
     this.tickCold(dt) // tu frío lo llevas tú (Luna Glacial)
+    this.tickSpores(dt) // y tus esporas (Luna Fúngica)
     if (this.final?.tx != null) { const f = Math.min(1, dt * 14); this.final.x += (this.final.tx - this.final.x) * f; this.final.y += (this.final.ty - this.final.y) * f }
     // robots: avanzan con su velocidad y se van corrigiendo hacia donde dice el anfitrión
     for (const rb of this.robots ?? []) {
@@ -1074,7 +1081,8 @@ export class GuestEngine extends Engine {
       if (v) return { text: `Pulsa E: ayudar a ${v.name} (${v.role})`, ok: true, lost: true }
     }
     const L = s.lavaRock
-    if (L && !(this.rockFall && !this.rockFall.hit) && this.dist(L.x, L.y) < LAVA_TALK) return { text: isIce(this.s.moon) ? 'Pulsa E: despertar al Glaciar Vivo (lucharéis todos)' : 'Pulsa E: despertar al Núcleo Lunar (lucharéis todos)', ok: true, lava: true }
+    if (L && !(this.rockFall && !this.rockFall.hit) && this.dist(L.x, L.y) < LAVA_TALK) return { text: isIce(this.s.moon) ? 'Pulsa E: despertar al Glaciar Vivo (lucharéis todos)' : isFungi(this.s.moon) ? 'Pulsa E: despertar a la Madre Micelio (lucharéis todos)' : 'Pulsa E: despertar al Núcleo Lunar (lucharéis todos)', ok: true, lava: true }
+
     for (const [i, c] of CAVES.entries()) {
       if (!s.caves.includes(i)) continue
       const [x, y] = this.caveXY(c)

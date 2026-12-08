@@ -300,6 +300,10 @@ export function renderCaveTile(cv, P, tx, ty) {
       rock: '#1e3a5f', rockLit: '#2b5a8a', rockDark: '#142a46', edge: '#0b1a2e',
       ground: '#a5c8e4', groundLit: '#c3def2', groundDark: '#87aed0', crack: '#e0f2fe',
     }
+    : P.fungi ? { // gruta de raíces: paredes de raíces moradas y suelo de musgo con micelio que brilla
+      rock: '#2e1065', rockLit: '#4c1d95', rockDark: '#1e0b45', edge: '#0f0520',
+      ground: '#3b3b5c', groundLit: '#4a4a72', groundDark: '#2c2c48', crack: '#a3e635',
+    }
     : {
       rock: shade(base, 0.3), rockLit: shade(base, 0.34), rockDark: shade(base, 0.25), edge: shade(base, 0.13),
       ground: shade(base, 0.6), groundLit: shade(base, 0.66), groundDark: shade(base, 0.5), crack: shade(base, 0.38),
@@ -316,6 +320,11 @@ export function renderCaveTile(cv, P, tx, ty) {
     const pts = chunk(x, y, r, 5, v, rot)
     g.fillStyle = v < 0.5 ? col.rockLit : col.rockDark; poly(g, pts); g.fill()
     // cueva de hielo: cristales que brillan en la pared
+    // gruta de raíces: setas que brillan en la pared
+    if (P.fungi && v < 0.4) {
+      g.fillStyle = v < 0.2 ? 'rgba(217,249,157,0.7)' : 'rgba(240,171,252,0.65)'
+      for (let k = 0; k < 3; k++) { g.beginPath(); g.arc(x + (k - 1) * r * 0.3, y - r * 0.2 + (k % 2) * r * 0.25, r * (0.12 + k * 0.03), 0, Math.PI * 2); g.fill() }
+    }
     if (P.ice && v < 0.45) {
       g.fillStyle = 'rgba(125,211,252,0.55)'
       poly(g, [[x, y - r * 0.9], [x + r * 0.25, y], [x, y + r * 0.3], [x - r * 0.25, y]]); g.fill()
@@ -369,7 +378,8 @@ export function renderCaveTile(cv, P, tx, ty) {
   // charcos irregulares (en la cueva de hielo, helados)
   for (const [x, y, r, v] of cv.deco.puddles) if (near(x, y, r)) {
     const pts = chunk(x, y, r, 9, v).map(([px, py]) => [px, y + (py - y) * 0.55])
-    g.fillStyle = P.ice ? 'rgba(240,249,255,0.6)' : 'rgba(56,189,248,0.22)'; poly(g, pts); g.fill()
+    g.fillStyle = P.ice ? 'rgba(240,249,255,0.6)' : P.fungi ? 'rgba(45,212,191,0.45)' : 'rgba(56,189,248,0.22)'; poly(g, pts); g.fill() // (gruta: agua fosforescente)
+
 
     g.strokeStyle = 'rgba(186,230,253,0.35)'; g.lineWidth = 1.5; g.stroke()
     g.strokeStyle = 'rgba(255,255,255,0.3)'; g.lineWidth = 2; g.beginPath(); g.moveTo(x - r * 0.4, y - 3); g.lineTo(x - r * 0.1, y - 5); g.stroke()

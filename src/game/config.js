@@ -21,7 +21,11 @@ export const TOOLS = [
   { id: 'frostrake', name: 'Rastrillo de escarcha', r: 57, cost: 8e9, moon: 1, ice: true, perk: 'Barre la nieve compacta de una pasada' },
   { id: 'thermal', name: 'Soplador térmico', r: 60, cost: 3.5e10, moon: 1, ice: true, warmK: 0.5, perk: 'Nieve compacta de una pasada y el frío te baja la mitad de rápido' },
   { id: 'nebula', name: 'Quitanieves gigante', r: 64, cost: 1.2e11, moon: 1, ice: true, warmK: 0.5, perk: 'El más ancho del hielo: nieve compacta de una pasada y menos frío' },
-  { id: 'galactic', name: 'Escoba galáctica', r: 72, cost: 8e12, moon: 2 },
+  // Luna Fúngica: barren las esporas pegajosas al 100 % (las demás, al 65 %); light = más luz en la
+  // oscuridad; root = el polvo vuelve a crecer la mitad de rápido
+  { id: 'scythe', name: 'Segadora', r: 66, cost: 5.5e11, moon: 2, fungi: {}, perk: 'Barre las esporas pegajosas de una pasada' },
+  { id: 'lantern', name: 'Linterna-escoba', r: 69, cost: 2.4e12, moon: 2, fungi: { light: 160 }, perk: 'Esporas de una pasada y su luz ve mucho más lejos en la oscuridad' },
+  { id: 'galactic', name: 'Arrancaraíces', r: 72, cost: 8e12, moon: 2, fungi: { root: true, light: 80 }, perk: 'Esporas de una pasada y el polvo vuelve a crecer la mitad de rápido' },
   { id: 'plasma', name: 'Barredora de plasma', r: 82, cost: 5.6e14, moon: 3 },
   { id: 'vortex', name: 'Aspiradora vórtice', r: 93, cost: 4e16, moon: 4 },
   { id: 'quantum', name: 'Escoba cuántica', r: 106, cost: 2.8e18, moon: 5 },

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { fmt, moonOk } from '../game/config'
-import { BAYS, ROBOTS, drawRobot, meters, robotCost, speed } from '../game/robots'
+import { ROBOTS, drawRobot, meters, robotCost, speed } from '../game/robots'
 import { renderFit } from './fitDraw'
 import { btn, Key, panel } from './Hud'
 import { Close, Coin } from './Icons'
@@ -167,7 +167,7 @@ function Fleet({ snap, onPick }) {
 }
 
 export default function Garage({ snap, onPay, onClose }) {
-  const [tab, setTab] = useState(0) // 0..BAYS-1 = bahía, 'fleet' = flota
+  const [tab, setTab] = useState(0) // 0..bahías-1 = bahía, 'fleet' = flota (con la Espora Dorada hay 5)
 
   return (
     <div className="absolute inset-0 z-20 grid place-items-center bg-slate-950/60 backdrop-blur-sm font-game text-white" onMouseDown={onClose}>
@@ -186,7 +186,8 @@ export default function Garage({ snap, onPay, onClose }) {
         </header>
 
         <div className="flex gap-2 px-6 pt-4">
-          {Array.from({ length: BAYS }, (_, i) => (
+          {snap.bays.map((_, i) => (
+
             <button
               key={i}
               onClick={() => setTab(i)}

@@ -26,9 +26,20 @@ const GLOW = ['#fde68a', '#fca5a5', '#f5d0fe']
 export const GLACIER = 'glacier'
 const ICOL = ['#7dd3fc', '#38bdf8', '#a5f3fc']
 const IGLOW = ['#e0f2fe', '#bae6fd', '#ecfeff']
-const colOf = (F) => (F?.kind === GLACIER ? ICOL : COL)
-const glowOf = (F) => (F?.kind === GLACIER ? IGLOW : GLOW)
-export const finalName = (F) => (F?.kind === GLACIER ? 'GLACIAR VIVO' : FINAL.name)
+// Luna Fúngica: la MADRE MICELIO, un árbol-seta gigante que no se mueve. Saca raíces del suelo (su sombra
+// avisa), suelta tormentas de esporas (quédate junto a una seta encendida), apaga las luces (enciende a
+// tiros las setas de la arena para ver) y en la fase 3 se reparte en 3 corazones que hay que matar casi a
+// la vez: cuando cae el primero tienes 10 s para los otros dos o reviven (en cooperativo, uno cada uno)
+export const MYCELIUM = 'mycelium'
+const MCOL = ['#a3e635', '#d946ef', '#facc15']
+const MGLOW = ['#ecfccb', '#f5d0fe', '#fef9c3']
+const colOf = (F) => (F?.kind === GLACIER ? ICOL : F?.kind === MYCELIUM ? MCOL : COL)
+const glowOf = (F) => (F?.kind === GLACIER ? IGLOW : F?.kind === MYCELIUM ? MGLOW : GLOW)
+export const finalName = (F) => (F?.kind === GLACIER ? 'GLACIAR VIVO' : F?.kind === MYCELIUM ? 'MADRE MICELIO' : FINAL.name)
+// Qué jefe final sale en cada luna y cómo se llama en los avisos
+export const finalKindFor = (moon) => (moon === 1 ? GLACIER : moon === 2 ? MYCELIUM : null)
+export const finalTitle = (kind) => (kind === GLACIER ? 'Glaciar Vivo' : kind === MYCELIUM ? 'Madre Micelio' : 'Núcleo Lunar')
+export const HEART_T = 10 // s para matar los otros corazones de la Madre Micelio cuando cae el primero
 export const FIRE_R = 150 // radio de calor de una hoguera encendida
 export const FIRE_HIT = 34 // radio para encenderla de un disparo
 const FIRE_T = 12 // s que dura encendida
@@ -83,7 +94,9 @@ export function makeFinal(hp, kind = null) {
   const R0 = FINAL.R
   return {
     kind, under: null, blizzard: 0, chillK: kind === GLACIER ? 1.6 : 1, path: [],
-    fires: kind === GLACIER ? [0, 1, 2, 3].map((i) => ({ x: Math.cos(Math.PI / 4 + (i * Math.PI) / 2) * R0 * 0.55, y: Math.sin(Math.PI / 4 + (i * Math.PI) / 2) * R0 * 0.55, lit: 0 })) : [],
+    spores: 0, dark: 0, hearts: null, heartT: 0, // Madre Micelio: tormenta de esporas, luces apagadas y sus 3 corazones
+    // Glaciar Vivo: hogueras · Madre Micelio: setas luminosas (las dos se encienden a tiros)
+    fires: kind === GLACIER || kind === MYCELIUM ? [0, 1, 2, 3].map((i) => ({ x: Math.cos(Math.PI / 4 + (i * Math.PI) / 2) * R0 * 0.55, y: Math.sin(Math.PI / 4 + (i * Math.PI) / 2) * R0 * 0.55, lit: kind === MYCELIUM ? FIRE_T : 0 })) : [],
     state: 'quake', t: 0, clock: 0, hp, max: hp, trail: hp,
     x: 0, y: 0, a: Math.PI / 2, R: FINAL.R, phase: 0, shield: 0, hit: 0, touchCd: 0,
     next: 1.4, queue: [], lasers: [], spin: null, dash: null, hold: 0, pull: 0, last: null,
@@ -215,6 +228,38 @@ const ATTACKS = {
         })
     return 1.7
   },
+  // --- Madre Micelio ---
+  // raíces que salen del suelo debajo de cada jugador y en línea hacia ellos (la sombra avisa)
+  roots(F, ctx) {
+    const n = [5, 7, 9][F.phase]
+    for (const q of ctx.players ?? [{ x: ctx.px, y: ctx.py }]) {
+      for (let i = 0; i < n; i++)
+        sched(F, i * 0.1, () => {
+          const a = Math.random() * TAU, d = i === 0 ? 0 : 60 + Math.random() * 220
+          ctx.mark(q.x + Math.cos(a) * d, q.y + Math.sin(a) * d, 48, 1.0 - F.phase * 0.1, 22, colOf(F)[F.phase], 'root')
+        })
+      const a0 = Math.atan2(q.y - F.y, q.x - F.x)
+      for (let k = 0; k < 8; k++) sched(F, 0.4 + k * 0.08, () => ctx.mark(F.x + Math.cos(a0) * (110 + k * 70), F.y + Math.sin(a0) * (110 + k * 70), 44, 0.6, 22, colOf(F)[F.phase], 'root'))
+    }
+    return 1.9
+  },
+  // tormenta de esporas: durante unos segundos te mareas en toda la arena salvo junto a una seta encendida
+  spores(F, ctx) {
+    F.spores = [5, 6, 7][F.phase]
+    F.banner = { text: '✺ TORMENTA DE ESPORAS ✺', sub: 'Quédate junto a una seta encendida (dispárale para encenderla)', t: 0, color: '#d9f99d' }
+    F.kick = 8
+    sched(F, 0.5, () => waves(F, ctx, 2, 0.6))
+    return 2.2
+  },
+  // se apagan todas las luces: solo ves junto a las setas que enciendas a tiros
+  lightsout(F, ctx) {
+    F.dark = [0, 8, 10][F.phase]
+    for (const f of F.fires) f.lit = 0
+    F.banner = { text: '🌑 OSCURIDAD 🌑', sub: 'Enciende las setas a tiros para ver', t: 0, color: '#f5d0fe' }
+    F.kick = 10
+    sched(F, 0.8, () => crown(F, ctx, [14, 18, 22][F.phase], Math.random() * TAU, 210, 10, 15, colOf(F)[F.phase]))
+    return 2.4
+  },
   // ventisca: apaga las hogueras y el frío sube muchísimo durante unos segundos
   blizzard(F, ctx) {
     F.blizzard = [0, 7, 9][F.phase]
@@ -229,6 +274,11 @@ const GLACIER_POOLS = [
   ['fan', 'icicles', 'burrow', 'ring', 'spiral'],
   ['fan', 'icicles', 'burrow', 'ring', 'blizzard', 'sweep', 'fissures'],
   ['icicles', 'burrow', 'blizzard', 'sweep', 'fissures', 'cross', 'hell'],
+]
+const MYCELIUM_POOLS = [
+  ['fan', 'roots', 'ring', 'spiral', 'spores'],
+  ['fan', 'roots', 'ring', 'spores', 'lightsout', 'sweep', 'fissures'],
+  ['roots', 'spores', 'lightsout', 'sweep', 'fissures', 'hell'],
 ]
 const POOLS = [
   ['fan', 'ring', 'meteors', 'dash', 'spiral'],
@@ -248,8 +298,14 @@ function enterPhase(F, ph, ctx) {
   F.flash = { color: colOf(F)[ph], a: 0.9, speed: 1.1 }
   F.kick = 26
   F.under = null
-  const ice = F.kind === GLACIER
-  F.banner = { text: FINAL_PHASES[ph], sub: ice ? (ph === 1 ? 'El Glaciar se enfurece: llegan las ventiscas' : '¡El hielo se vuelve resbaladizo!') : ph === 1 ? 'El Núcleo se enfurece' : '¡La corteza se rompe! Ataca al núcleo', t: 0, color: colOf(F)[ph] }
+  const ice = F.kind === GLACIER, myc = F.kind === MYCELIUM
+  F.banner = { text: FINAL_PHASES[ph], sub: ice ? (ph === 1 ? 'El Glaciar se enfurece: llegan las ventiscas' : '¡El hielo se vuelve resbaladizo!') : myc ? (ph === 1 ? 'La Madre Micelio apaga las luces' : '¡Se reparte en 3 corazones! Matadlos casi a la vez') : ph === 1 ? 'El Núcleo se enfurece' : '¡La corteza se rompe! Ataca al núcleo', t: 0, color: colOf(F)[ph] }
+  // Madre Micelio, fase 3: el cuerpo ya no recibe daño; lo que le queda se reparte en 3 corazones
+  if (myc && ph === 2) {
+    const each = Math.max(1, F.hp / 3)
+    F.hearts = [0, 1, 2].map((i) => { const a = -Math.PI / 2 + (i * TAU) / 3; return { x: Math.cos(a) * F.R * 0.5, y: Math.sin(a) * F.R * 0.5, hp: each, max: each, hit: 0, cd: 1 + i * 0.7 } })
+    F.heartT = 0
+  }
   ctx.slow(0.8)
   burst(F, F.x, F.y, 90, colOf(F)[ph], 420, 1.4)
   burst(F, F.x, F.y, 40, '#ffffff', 300, 0.8)
@@ -257,6 +313,8 @@ function enterPhase(F, ph, ctx) {
   sched(F, 1.4, () => waves(F, ctx, 3))
   const adds = ice
     ? ph === 1 ? ['frostling', 'icespitter', 'yeti', 'seal', 'shardbomb'] : ['icespitter', 'icespitter', 'yeti', 'seal', 'crystalid', 'shardbomb', 'moth', 'frostgiant']
+    : myc ? ph === 1 ? ['sporeling', 'sporespitter', 'mimic', 'puffball', 'sporeling'] : ['sporespitter', 'sporespitter', 'mimic', 'splitter', 'puffball', 'lurker', 'carrier', 'sporeling']
+
     : ph === 1 ? ['spitter', 'spitter', 'bomber', 'bomber'] : ['spitter', 'spitter', 'bomber', 'bomber', 'bomber', 'brute', 'brute']
   adds.forEach((type, i) => {
     const a = (i / adds.length) * TAU
@@ -281,6 +339,10 @@ export function updateFinal(F, dt, ctx) {
   // Glaciar Vivo: hogueras que se apagan solas, ventisca y el rastro del cuerpo
   for (const f of F.fires) f.lit = Math.max(0, f.lit - dt)
   if (F.blizzard > 0) F.blizzard = Math.max(0, F.blizzard - dt)
+  if (F.spores > 0) F.spores = Math.max(0, F.spores - dt)
+  if (F.dark > 0) F.dark = Math.max(0, F.dark - dt)
+  // Madre Micelio: con las luces encendidas las setas brillan solas; a oscuras hay que encenderlas a tiros
+  if (F.kind === MYCELIUM && F.dark <= 0) for (const f of F.fires) f.lit = FIRE_T
   if (F.kind === GLACIER) {
     F.chillK = F.blizzard > 0 ? 4 : 1.6
     const last = F.path[F.path.length - 1]
@@ -316,7 +378,8 @@ export function updateFinal(F, dt, ctx) {
     if (F.t >= RISE_T) {
       F.state = 'fight'
       F.t = 0
-      F.banner = { text: FINAL_PHASES[0], sub: F.kind === GLACIER ? 'El Glaciar Vivo ha despertado' : 'El corazón de la Luna ha despertado', t: 0, color: colOf(F)[0] }
+      F.banner = { text: FINAL_PHASES[0], sub: F.kind === GLACIER ? 'El Glaciar Vivo ha despertado' : F.kind === MYCELIUM ? 'La Madre Micelio ha despertado: cuidado con las raíces' : 'El corazón de la Luna ha despertado', t: 0, color: colOf(F)[0] }
+
       waves(F, ctx, 2)
     }
     return
@@ -378,7 +441,27 @@ export function updateFinal(F, dt, ctx) {
   if (F.phase === 2) {
     F.R = Math.max(FINAL.R * 0.7, F.R - dt * 7)
     F.meteorCd -= dt
-    if (F.meteorCd <= 0) { F.meteorCd = 0.85; ctx.mark(ctx.px + (Math.random() - 0.5) * 80, ctx.py + (Math.random() - 0.5) * 80, 54, 1.05, 24, colOf(F)[2], F.kind === GLACIER ? 'ice' : true) }
+    if (F.meteorCd <= 0) { F.meteorCd = 0.85; ctx.mark(ctx.px + (Math.random() - 0.5) * 80, ctx.py + (Math.random() - 0.5) * 80, 54, 1.05, 24, colOf(F)[2], F.kind === GLACIER ? 'ice' : F.kind === MYCELIUM ? 'root' : true) }
+    // Madre Micelio: los corazones disparan y, si cae uno, hay HEART_T s para los otros o reviven
+    if (F.hearts) {
+      for (const h of F.hearts) {
+        h.hit = Math.max(0, h.hit - dt)
+        if (h.hp <= 0) continue
+        h.cd -= dt
+        if (h.cd <= 0) { h.cd = 1.6 / (F.pace || 1); const o = Math.random() * TAU; for (let k = 0; k < 8; k++) ctx.shoot(h.x, h.y, o + (k / 8) * TAU, 190, 9, 12, MCOL[h === F.hearts[1] ? 1 : 0]) }
+
+      }
+      if (F.heartT > 0) {
+        F.heartT -= dt
+        if (F.heartT <= 0) {
+          F.heartT = 0
+          for (const h of F.hearts) if (h.hp <= 0) { h.hp = h.max * 0.6; ctx.blast(h.x, h.y, 110, '#a3e635'); burst(F, h.x, h.y, 40, '#bef264', 260, 1) }
+          F.banner = { text: '¡LOS CORAZONES REVIVEN!', sub: `Matadlos los 3 en menos de ${HEART_T} segundos`, t: 0, color: '#a3e635' }
+          F.kick = 14
+        }
+      }
+      F.hp = F.hearts.reduce((a, h) => a + Math.max(0, h.hp), 0)
+    }
     // último aliento: dos láseres que ya no se apagan
     if (!F.desperate && F.hp < F.max * 0.15) {
       F.desperate = true
@@ -480,8 +563,8 @@ export function updateFinal(F, dt, ctx) {
     }
     if (S.t <= 0) F.spin = null
   }
-  // moverse: a media distancia de ti, rodeándote
-  if (F.hold > 0) F.hold -= dt
+  // moverse: a media distancia de ti, rodeándote (la Madre Micelio es un árbol: no se mueve)
+  if (F.kind === MYCELIUM) { F.x = 0; F.y = 0 } else if (F.hold > 0) F.hold -= dt
   else if (!F.spin) {
     const d = Math.hypot(dpx, dpy), a = Math.atan2(dpy, dpx)
     const side = Math.sin(F.clock * 0.7) > 0 ? 1 : -1
@@ -492,7 +575,7 @@ export function updateFinal(F, dt, ctx) {
   keepIn()
   F.next -= dt
   if (F.next <= 0 && !F.spin && !F.dash && F.hold <= 0) {
-    const pool = (F.kind === GLACIER ? GLACIER_POOLS : POOLS)[F.phase].filter((id) => id !== F.last)
+    const pool = (F.kind === GLACIER ? GLACIER_POOLS : F.kind === MYCELIUM ? MYCELIUM_POOLS : POOLS)[F.phase].filter((id) => id !== F.last)
     const id = pool[Math.floor(Math.random() * pool.length)]
     F.last = id
     F.next = ATTACKS[id](F, ctx) / k
@@ -511,6 +594,26 @@ export function finalBlocks(F, x, y) {
 }
 
 export const finalHits = (F, x, y) => F.state === 'fight' && !F.under && Math.hypot(x - F.x, y - F.y) < FINAL.r + 4
+// Madre Micelio, fase 3: ¿una bala en (x, y) da a uno de sus corazones vivos?
+export const HEART_R = 34
+export const heartAt = (F, x, y) => (F.state === 'fight' && F.hearts ? F.hearts.find((h) => h.hp > 0 && Math.hypot(x - h.x, y - h.y) < HEART_R + 4) : null) ?? null
+// Daño a un corazón. Devuelve true si con eso mueren los 3 (se acaba la pelea)
+export function hurtHeart(F, h, dmg) {
+  h.hp -= dmg
+  h.hit = 0.12
+  if (h.hp > 0) return false
+  h.hp = 0
+  burst(F, h.x, h.y, 50, '#fde047', 320, 1.1)
+  F.kick = 12
+  const alive = F.hearts.filter((q) => q.hp > 0).length
+  if (!alive) return true
+  if (F.heartT <= 0) {
+    F.heartT = HEART_T
+    F.banner = { text: '¡UN CORAZÓN MENOS!', sub: `${HEART_T} segundos para los otros ${alive} o reviven`, t: 0, color: '#fde047' }
+  }
+  return false
+}
+
 // ¿Una bala en (x, y) enciende una hoguera? (Glaciar Vivo)
 export function lightFire(F, x, y) {
   const f = F.fires?.find((q) => Math.hypot(x - q.x, y - q.y) < FIRE_HIT)
@@ -595,7 +698,51 @@ export function drawFinalGround(g, F, toS, t) {
     for (let i = 0; i < 9; i++) { const a = i * 0.7, r1 = F.R * (0.15 + (i % 3) * 0.25); g.beginPath(); g.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1); g.lineTo(cx + Math.cos(a) * (r1 + 90), cy + Math.sin(a) * (r1 + 90)); g.stroke() }
     g.globalAlpha = 1
   }
-  for (const f of F.fires ?? []) drawFire(g, ...toS(f.x, f.y), f.lit, t)
+  for (const f of F.fires ?? []) (F.kind === MYCELIUM ? drawLampShroom : drawFire)(g, ...toS(f.x, f.y), f.lit, t)
+  // Madre Micelio: raíces por el suelo que salen del árbol hacia el borde
+  if (F.kind === MYCELIUM && F.state !== 'quake') {
+    g.globalAlpha = F.state === 'rise' ? F.rise : 1
+    g.strokeStyle = '#3b1d3f'
+    g.lineCap = 'round'
+    for (let i = 0; i < 9; i++) {
+      const a = i * 0.698 + 0.2
+      g.lineWidth = 14 - (i % 3) * 3
+      g.beginPath(); g.moveTo(cx, cy)
+      for (let k = 1; k <= 6; k++) { const r = k * F.R * 0.14, w = Math.sin(k * 1.7 + i) * 0.18; g.lineTo(cx + Math.cos(a + w) * r, cy + Math.sin(a + w) * r) }
+      g.stroke()
+    }
+    g.globalAlpha = 1
+  }
+  g.restore()
+}
+
+// Seta luminosa de la arena de la Madre Micelio: encendida da luz (y te protege de las esporas)
+function drawLampShroom(g, x, y, lit, t) {
+  g.save()
+  const a = lit > 0 ? Math.min(1, lit / 2) : 0
+  if (a > 0) {
+    const halo = g.createRadialGradient(x, y, 4, x, y, FIRE_R)
+    halo.addColorStop(0, `rgba(190,242,100,${0.4 * a})`)
+    halo.addColorStop(1, 'rgba(190,242,100,0)')
+    g.fillStyle = halo
+    circle(g, x, y, FIRE_R); g.fill()
+  }
+  g.fillStyle = '#e9d5ff'
+  g.fillRect(x - 5, y - 18, 10, 20)
+  g.fillStyle = a > 0 ? '#a3e635' : '#4c1d95'
+  g.shadowColor = '#bef264'; g.shadowBlur = a > 0 ? 18 + 6 * Math.sin(t * 4) : 0
+  g.beginPath(); g.ellipse(x, y - 18, 24, 14, 0, Math.PI, 0); g.closePath(); g.fill()
+  g.shadowBlur = 0
+  g.fillStyle = a > 0 ? '#ecfccb' : '#6d28d9'
+  for (const [dx, dy] of [[-10, -24], [3, -28], [12, -22]]) { circle(g, x + dx, y + dy, 3); g.fill() }
+  if (a <= 0) {
+    g.globalAlpha = 0.45 + 0.35 * Math.sin(t * 5)
+    g.strokeStyle = '#bef264'
+    g.lineWidth = 2
+    g.setLineDash([5, 5])
+    circle(g, x, y - 10, FIRE_HIT); g.stroke()
+    g.setLineDash([])
+  }
   g.restore()
 }
 
@@ -675,9 +822,19 @@ export function drawMark(g, sx, sy, m, t) {
   g.globalAlpha = 0.6 + 0.4 * Math.sin(t * 25)
   circle(g, sx, sy, m.r); g.stroke()
   g.globalAlpha = 1
-  g.fillStyle = m.meteor === 'ice' ? `rgba(125,211,252,${0.12 + k * 0.38})` : `rgba(239,68,68,${0.12 + k * 0.38})`
+  g.fillStyle = m.meteor === 'ice' ? `rgba(125,211,252,${0.12 + k * 0.38})` : m.meteor === 'root' ? `rgba(20,6,24,${0.2 + k * 0.5})` : `rgba(239,68,68,${0.12 + k * 0.38})`
   circle(g, sx, sy, m.r * k); g.fill()
-  if (m.meteor === 'ice') {
+  if (m.meteor === 'root') {
+    // la tierra se abomba y, al final, asoman las puntas de la raíz
+    g.strokeStyle = '#581c87'; g.lineWidth = 2
+    for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU + sx * 0.01, r = m.r * k * 0.9; g.beginPath(); g.moveTo(sx, sy); g.lineTo(sx + Math.cos(a) * r, sy + Math.sin(a) * r * 0.7); g.stroke() }
+    if (k > 0.7) {
+      const h = (k - 0.7) / 0.3
+      g.fillStyle = '#7e22ce'
+      for (let i = 0; i < 3; i++) { const ox = (i - 1) * m.r * 0.35; g.beginPath(); g.moveTo(sx + ox - 7, sy); g.lineTo(sx + ox, sy - 30 * h - (i === 1 ? 14 * h : 0)); g.lineTo(sx + ox + 7, sy); g.closePath(); g.fill() }
+    }
+  } else if (m.meteor === 'ice') {
+
     // carámbano que cae
     const h = (1 - k) * 380
     g.fillStyle = `rgba(0,0,0,${0.12 + k * 0.25})`
@@ -749,6 +906,7 @@ export function drawFinalBoss(g, F, toS, t) {
     g.globalAlpha = 1
   }
   if (F.kind === GLACIER && F.state !== 'quake' && F.state !== 'done') drawGlacier(g, F, toS, t)
+  else if (F.kind === MYCELIUM && F.state !== 'quake' && F.state !== 'done') drawMycelium(g, F, toS, t)
   else if (F.state !== 'quake' && F.state !== 'done') {
     const R = FINAL.r
     const rise = F.state === 'rise' ? easeOut(F.rise) : 1
@@ -891,6 +1049,115 @@ export function drawFinalBoss(g, F, toS, t) {
 
 // El Glaciar Vivo: gusano de hielo con el cuerpo en segmentos que siguen a la cabeza. Bajo tierra
 // solo se ve el montículo de nieve que se mueve (y entonces no se le puede dar)
+// Madre Micelio: un árbol-seta gigante con un sombrero que late; en la fase 3, sus 3 corazones
+function drawMycelium(g, F, toS, t) {
+  const R = FINAL.r, col = colOf(F)[F.phase], glow = glowOf(F)[F.phase]
+  const [sx, sy] = toS(F.x, F.y)
+  const rise = F.state === 'rise' ? easeOut(F.rise) : 1
+  const dk = F.state === 'dying' ? F.t / DIE_T : 0
+  const hit = F.hit > 0 || (dk && Math.floor(F.t * (10 + dk * 20)) % 2)
+  g.save()
+  if (dk) g.translate((Math.random() - 0.5) * (4 + dk * 14), (Math.random() - 0.5) * (4 + dk * 14))
+  const auraR = R * (2.1 + F.phase * 0.3 + 0.1 * Math.sin(t * 3)) * rise
+  const aura = g.createRadialGradient(sx, sy, R * 0.4, sx, sy, auraR)
+  aura.addColorStop(0, col + '77'); aura.addColorStop(1, col + '00')
+  g.fillStyle = aura
+  circle(g, sx, sy, auraR); g.fill()
+  g.translate(sx, sy)
+  g.scale(rise * (1 + dk * 0.3), rise * (1 + dk * 0.3))
+  // sombra
+  g.fillStyle = 'rgba(0,0,0,0.35)'
+  g.beginPath(); g.ellipse(8, R * 0.9, R * 1.5, R * 0.5, 0, 0, TAU); g.fill()
+  // tronco retorcido
+  const trunk = g.createLinearGradient(-R * 0.4, 0, R * 0.4, 0)
+  trunk.addColorStop(0, hit ? '#fecaca' : '#4a1d4f'); trunk.addColorStop(0.5, hit ? '#ffffff' : '#a78bfa'); trunk.addColorStop(1, hit ? '#fecaca' : '#3b0d40')
+  g.fillStyle = trunk
+  g.beginPath()
+  g.moveTo(-R * 0.55, R * 0.95)
+  g.quadraticCurveTo(-R * 0.2 + Math.sin(t * 1.3) * 6, R * 0.1, -R * 0.32, -R * 0.4)
+  g.lineTo(R * 0.32, -R * 0.4)
+  g.quadraticCurveTo(R * 0.2 + Math.sin(t * 1.3) * 6, R * 0.1, R * 0.55, R * 0.95)
+  g.closePath(); g.fill()
+  g.strokeStyle = '#1e0b22'; g.lineWidth = 3; g.stroke()
+  // sombrero enorme que late
+  const puls = 1 + 0.04 * Math.sin(t * (2.5 + F.phase))
+  const cap = g.createRadialGradient(-R * 0.3, -R * 0.9, 4, 0, -R * 0.55, R * 1.5)
+  cap.addColorStop(0, hit ? '#ffffff' : glow); cap.addColorStop(0.45, hit ? '#fca5a5' : '#c026d3'); cap.addColorStop(1, hit ? '#ef4444' : '#3b0764')
+  g.fillStyle = cap
+  g.beginPath(); g.ellipse(0, -R * 0.45, R * 1.45 * puls, R * 0.95 * puls, 0, Math.PI, 0); g.quadraticCurveTo(0, -R * 0.15, -R * 1.45 * puls, -R * 0.45); g.fill()
+  g.strokeStyle = '#1e0b22'; g.lineWidth = 3; g.stroke()
+  // motas que brillan en el sombrero
+  for (let i = 0; i < 9; i++) {
+    const a = Math.PI + (i + 0.5) / 9 * Math.PI, rr = R * (0.55 + (i % 3) * 0.25)
+    g.fillStyle = i % 2 ? '#bef264' : '#fef08a'
+    g.globalAlpha = 0.6 + 0.4 * Math.sin(t * 3 + i)
+    circle(g, Math.cos(a) * rr * 1.2, -R * 0.5 + Math.sin(a) * rr * 0.7, 4 + (i % 3) * 2); g.fill()
+  }
+  g.globalAlpha = 1
+  // ojos en el tronco
+  for (const s of [-1, 1]) {
+    g.fillStyle = '#0b0410'
+    g.beginPath(); g.ellipse(s * R * 0.16, -R * 0.12, R * 0.12, R * 0.08, 0, 0, TAU); g.fill()
+    g.fillStyle = F.phase === 2 ? '#fde047' : '#bef264'
+    circle(g, s * R * 0.16, -R * 0.12, R * 0.045); g.fill()
+  }
+  g.restore()
+  // escudo de cambio de fase
+  if (F.shield > 0) {
+    g.save(); g.translate(sx, sy); g.rotate(t * 1.2)
+    g.strokeStyle = '#ffffff'; g.lineWidth = 3; g.globalAlpha = 0.5 + 0.3 * Math.sin(t * 14)
+    g.beginPath()
+    for (let i = 0; i <= 6; i++) { const a = (i / 6) * TAU; g[i ? 'lineTo' : 'moveTo'](Math.cos(a) * R * 1.6, Math.sin(a) * R * 1.6) }
+    g.stroke(); g.fillStyle = col + '33'; g.fill()
+    g.restore()
+  }
+  // vainas de esporas que orbitan (paran tus balas)
+  if (F.state !== 'dying') {
+    const n = ORBIT[F.phase], OR = R * 1.75 * rise
+    for (let i = 0; i < n; i++) {
+      const a = F.orbitA + (i / n) * TAU
+      const ox = sx + Math.cos(a) * OR, oy = sy + Math.sin(a) * OR
+      g.fillStyle = col + '44'
+      circle(g, ox, oy, 22 * rise); g.fill()
+      g.fillStyle = '#6b21a8'
+      g.beginPath(); g.ellipse(ox, oy, 15 * rise, 12 * rise, a, 0, TAU); g.fill()
+      g.strokeStyle = '#d9f99d'; g.lineWidth = 2; g.stroke()
+    }
+  }
+  // corazones (fase 3): hay que matarlos casi a la vez
+  for (const h of F.hearts ?? []) {
+    const [hx, hy] = toS(h.x, h.y)
+    // raíz que une el corazón al árbol
+    g.strokeStyle = h.hp > 0 ? '#86198f' : '#3b1d3f'
+    g.lineWidth = 6
+    g.beginPath(); g.moveTo(sx, sy); g.quadraticCurveTo((sx + hx) / 2 + 40, (sy + hy) / 2 - 40, hx, hy); g.stroke()
+    if (h.hp <= 0) {
+      g.fillStyle = '#3f3f46'
+      circle(g, hx, hy, HEART_R * 0.6); g.fill()
+      continue
+    }
+    const b = 1 + 0.12 * Math.sin(t * 7 + h.x)
+    const hg = g.createRadialGradient(hx - 6, hy - 6, 2, hx, hy, HEART_R * b)
+    hg.addColorStop(0, h.hit > 0 ? '#ffffff' : '#fef9c3'); hg.addColorStop(0.5, h.hit > 0 ? '#fca5a5' : '#facc15'); hg.addColorStop(1, '#a21caf')
+    g.shadowColor = '#facc15'; g.shadowBlur = 20
+    g.fillStyle = hg
+    circle(g, hx, hy, HEART_R * b); g.fill()
+    g.shadowBlur = 0
+    // vida del corazón
+    g.fillStyle = 'rgba(2,6,23,0.8)'; g.fillRect(hx - 30, hy - HEART_R - 14, 60, 7)
+    g.fillStyle = '#facc15'; g.fillRect(hx - 30, hy - HEART_R - 14, 60 * (h.hp / h.max), 7)
+  }
+  if (dk) {
+    g.save(); g.translate(sx, sy); g.globalCompositeOperation = 'lighter'
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * TAU + t * 0.6, w = 0.05 + dk * 0.12, L = 300 + dk * 1400
+      g.fillStyle = `rgba(236,252,203,${0.15 + dk * 0.35})`
+      g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.cos(a - w) * L, Math.sin(a - w) * L); g.lineTo(Math.cos(a + w) * L, Math.sin(a + w) * L); g.closePath(); g.fill()
+    }
+    g.restore()
+  }
+}
+
 function drawGlacier(g, F, toS, t) {
   const R = FINAL.r, col = colOf(F)[F.phase], glow = glowOf(F)[F.phase]
   const [sx, sy] = toS(F.x, F.y)
@@ -1108,7 +1375,8 @@ export function drawFinalScreen(g, F, W, H, t) {
     g.textAlign = 'right'
     g.font = '700 13px "Chakra Petch", system-ui'
     g.fillStyle = col
-    g.fillText(F.shield > 0 ? 'INVULNERABLE' : FINAL_PHASES[F.phase], x + w, y + 20)
+    g.fillText(F.shield > 0 ? 'INVULNERABLE' : F.heartT > 0 ? `¡CORAZONES: ${Math.ceil(F.heartT)} s!` : FINAL_PHASES[F.phase], x + w, y + 20)
+
     const by = y + 30, bh = 16
     g.fillStyle = '#1e1b2e'
     g.fillRect(x, by, w, bh)
@@ -1160,7 +1428,9 @@ const LAVA_SHAPE = (() => {
   return Array.from({ length: 14 }, (_, i) => [(i / 14) * TAU, 0.82 + r() * 0.26])
 })()
 
+// ice: false (lava) · true (cristal glacial) · 'fungi' (vaina de esporas de la Luna Fúngica)
 export function drawLavaRock(g, x, y, t, near = false, ice = false) {
+  if (ice === 'fungi') return drawSporePod(g, x, y, t, near)
   if (ice) return drawIceCrystal(g, x, y, t, near)
   const R = LAVA_R
   const p = 0.5 + 0.5 * Math.sin(t * 3)
@@ -1265,8 +1535,74 @@ export function drawIceCrystal(g, x, y, t, near = false) {
   g.restore()
 }
 
+// Luna Fúngica: vaina de esporas dorada medio enterrada entre raíces; dentro duerme la Madre Micelio
+export function drawSporePod(g, x, y, t, near = false) {
+  const R = LAVA_R
+  const p = 0.5 + 0.5 * Math.sin(t * 2.1)
+  g.save()
+  g.translate(x, y)
+  const glow = g.createRadialGradient(0, 0, R * 0.4, 0, 0, R * (3 + p * 0.6))
+  glow.addColorStop(0, `rgba(190,242,100,${0.4 + p * 0.2})`); glow.addColorStop(1, 'rgba(190,242,100,0)')
+  g.fillStyle = glow; g.beginPath(); g.arc(0, 0, R * (3 + p * 0.6), 0, TAU); g.fill()
+  // raíces alrededor
+  g.strokeStyle = '#3b1d3f'; g.lineCap = 'round'
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * TAU + 0.3, L = R * (1.5 + (i % 3) * 0.4)
+    g.lineWidth = 7 - (i % 3) * 2
+    g.beginPath(); g.moveTo(0, R * 0.2); g.quadraticCurveTo(Math.cos(a + 0.4) * L * 0.6, Math.sin(a + 0.4) * L * 0.45, Math.cos(a) * L, Math.sin(a) * L * 0.7); g.stroke()
+  }
+  g.lineCap = 'butt'
+  g.fillStyle = 'rgba(10,4,14,0.4)'; g.beginPath(); g.ellipse(6, R * 0.45, R * 1.05, R * 0.45, 0, 0, TAU); g.fill()
+  // la vaina, que late
+  const s = 1 + 0.05 * Math.sin(t * 3.2)
+  const pod = g.createRadialGradient(-R * 0.3, -R * 0.6, 3, 0, -R * 0.3, R * 1.2)
+  pod.addColorStop(0, '#fef9c3'); pod.addColorStop(0.45, '#facc15'); pod.addColorStop(1, '#7e22ce')
+  g.fillStyle = pod
+  g.beginPath(); g.ellipse(0, -R * 0.3, R * 0.75 * s, R * 1.0 * s, 0, 0, TAU); g.fill()
+  g.strokeStyle = '#3b0764'; g.lineWidth = 2.5; g.stroke()
+  g.strokeStyle = 'rgba(59,7,100,0.55)'; g.lineWidth = 1.5
+  for (const k of [-0.45, 0, 0.45]) { g.beginPath(); g.ellipse(0, -R * 0.3, R * 0.75 * s * Math.abs(k || 0.05), R * 1.0 * s, 0, 0, TAU); g.stroke() }
+  // el ojo dormido (se abre cuando te acercas)
+  const open = near ? 0.6 + 0.4 * p : 0.12
+  g.fillStyle = '#1e0b22'
+  g.beginPath(); g.ellipse(0, -R * 0.4, 10, 10 * open + 1, 0, 0, TAU); g.fill()
+  g.fillStyle = near ? '#ecfccb' : '#a3e635'
+  g.beginPath(); g.ellipse(0, -R * 0.4, 4, 4.5 * open + 0.5, 0, 0, TAU); g.fill()
+  // esporas que suben
+  for (let k = 0; k < 8; k++) {
+    const f = (t * 0.35 + k / 8) % 1
+    g.fillStyle = `rgba(217,249,157,${1 - f})`
+    g.beginPath(); g.arc(Math.sin(k * 2.3 + f * 4) * R * 0.8, -R * 0.8 - f * 110, 2.5, 0, TAU); g.fill()
+  }
+  g.strokeStyle = near ? `rgba(236,252,203,${0.6 + p * 0.4})` : `rgba(163,230,53,${0.35 + p * 0.3})`
+  g.lineWidth = 4; g.setLineDash([14, 10]); g.lineDashOffset = -t * 40
+  g.beginPath(); g.arc(0, 0, LAVA_TALK - 10, 0, TAU); g.stroke()
+  g.setLineDash([])
+  g.restore()
+}
+
 export function drawRockFall(g, x, y, k, t, ice = false) {
   const e = k * k
+  if (ice === 'fungi') {
+    // la vaina baja flotando como una semilla, soltando esporas
+    const fx = x + (1 - e) * 300, fy = y - (1 - e) * 760 + Math.sin(t * 5) * 8 * (1 - e)
+    g.save()
+    g.fillStyle = `rgba(10,4,14,${0.1 + 0.3 * e})`
+    g.beginPath(); g.ellipse(x, y + 6, LAVA_R * (0.4 + e), LAVA_R * (0.3 + e * 0.7), 0, 0, TAU); g.fill()
+    g.strokeStyle = `rgba(163,230,53,${0.4 + 0.4 * Math.sin(t * 14)})`; g.lineWidth = 3
+    g.beginPath(); g.arc(x, y, LAVA_R * 2.2 * (1.2 - e * 0.4), 0, TAU); g.stroke()
+    for (let i = 10; i >= 1; i--) {
+      const q = Math.max(0, e - i * 0.03)
+      g.fillStyle = `rgba(217,249,157,${0.45 - i * 0.04})`
+      g.beginPath(); g.arc(x + (1 - q) * 300 + Math.sin(i * 1.7) * 14, y - (1 - q) * 760, LAVA_R * (0.5 - i * 0.03), 0, TAU); g.fill()
+    }
+    const halo = g.createRadialGradient(fx, fy, 4, fx, fy, LAVA_R * 1.3)
+    halo.addColorStop(0, '#fef9c3'); halo.addColorStop(0.5, '#facc15'); halo.addColorStop(1, 'rgba(126,34,206,0)')
+    g.fillStyle = halo; g.beginPath(); g.arc(fx, fy, LAVA_R * 1.3, 0, TAU); g.fill()
+    g.fillStyle = '#a16207'; g.beginPath(); g.ellipse(fx, fy, LAVA_R * 0.45, LAVA_R * 0.65, 0.3, 0, TAU); g.fill()
+    g.restore()
+    return
+  }
   if (ice) {
     // cometa de hielo: estela blanca y azul, sin fuego
     const fx = x + (1 - e) * 520, fy = y - (1 - e) * 760

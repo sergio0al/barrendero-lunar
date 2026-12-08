@@ -413,7 +413,53 @@ const tools = {
     g.fillStyle = '#fef08a'; for (const x of [-w / 2 + 8, w / 2 - 8]) { g.beginPath(); g.arc(x, -d / 2 + 6, 4, 0, Math.PI * 2); g.fill() }
     g.restore()
   },
-  galactic(g, r, t = 0) { tinted(g, 'hue-rotate(210deg) saturate(1.6) brightness(1.15)', (q) => tools.cosmic(q, r, t)) },
+  // Segadora: cuchilla curva de guadaña morada con dientes verdes
+  scythe(g, r, t = 0) {
+    handle(g, r * 0.1, r * 2.6, 9, ['#d8b4fe', '#6b21a8'], '#2e1065')
+    const w = r * 2.1, d = r * 0.5
+    g.save()
+    g.rotate(HANDLE - Math.PI / 2)
+    shadow(g, () => { g.beginPath(); g.moveTo(-w / 2, 0); g.quadraticCurveTo(0, d * 1.4, w / 2, 0); g.quadraticCurveTo(0, d * 0.5, -w / 2, 0); g.fill() })
+    const bl = g.createLinearGradient(0, 0, 0, d)
+    bl.addColorStop(0, '#e9d5ff'); bl.addColorStop(1, '#7e22ce')
+    g.fillStyle = bl
+    g.beginPath(); g.moveTo(-w / 2, 0); g.quadraticCurveTo(0, d * 1.4, w / 2, 0); g.quadraticCurveTo(0, d * 0.5, -w / 2, 0); g.fill()
+    g.fillStyle = '#a3e635'
+    for (let i = 0; i < 9; i++) { const x = -w / 2 + 10 + (i * (w - 20)) / 8, y = d * 0.62 - Math.abs(x / w) * d * 0.5; g.beginPath(); g.moveTo(x - 3, y); g.lineTo(x + 3, y); g.lineTo(x, y + 6 + Math.sin(t * 8 + i) * 1.5); g.closePath(); g.fill() }
+    g.restore()
+  },
+  // Linterna-escoba: cepillo con un farol que brilla en el centro
+  lantern(g, r, t = 0) {
+    handle(g, r * 0.1, r * 2.6, 10, ['#fef9c3', '#a16207'], '#422006')
+    const w = r * 2.05, d = r * 0.5
+    g.save()
+    g.rotate(HANDLE - Math.PI / 2)
+    const glow = 0.6 + 0.4 * Math.sin(t * 5)
+    const hl = g.createRadialGradient(0, 0, 3, 0, 0, r * 1.4)
+    hl.addColorStop(0, `rgba(254,240,138,${0.45 * glow})`); hl.addColorStop(1, 'rgba(254,240,138,0)')
+    g.fillStyle = hl; g.beginPath(); g.arc(0, 0, r * 1.4, 0, Math.PI * 2); g.fill()
+    shadow(g, () => { rr(g, -w / 2, -d / 2, w, d, 5); g.fill() })
+    g.fillStyle = '#3f3f46'; rr(g, -w / 2, -d / 2, w, d * 0.5, 5); g.fill()
+    g.fillStyle = '#d9f99d'; for (let i = 0; i < 14; i++) { const x = -w / 2 + 4 + (i * (w - 8)) / 13; g.fillRect(x - 1.5, 0, 3, d / 2 + 2) }
+    g.fillStyle = '#facc15'; g.beginPath(); g.arc(0, -d * 0.1, d * 0.42, 0, Math.PI * 2); g.fill()
+    g.fillStyle = '#fffbeb'; g.beginPath(); g.arc(0, -d * 0.1, d * 0.2, 0, Math.PI * 2); g.fill()
+    g.restore()
+  },
+  // Arrancaraíces: horquilla de tres púas que arranca las raíces, con raíces enredadas
+  galactic(g, r, t = 0) {
+    handle(g, r * 0.1, r * 2.7, 12, ['#e7e5e4', '#57534e'], '#1c1917')
+    const w = r * 2.2, d = r * 0.85
+    g.save()
+    g.rotate(HANDLE - Math.PI / 2)
+    shadow(g, () => { rr(g, -w / 2, -d * 0.2, w, d * 0.3, 5); g.fill() })
+    g.fillStyle = '#78716c'; rr(g, -w / 2, -d * 0.2, w, d * 0.28, 5); g.fill()
+    g.fillStyle = '#d6d3d1'
+    for (let i = 0; i < 5; i++) { const x = -w / 2 + 8 + (i * (w - 16)) / 4; g.beginPath(); g.moveTo(x - 5, d * 0.05); g.lineTo(x + 5, d * 0.05); g.lineTo(x, d * 0.75); g.closePath(); g.fill() }
+    g.strokeStyle = '#7c3aed'; g.lineWidth = 2.5; g.lineCap = 'round'
+    for (let i = 0; i < 4; i++) { const x = -w / 2 + 14 + i * (w - 28) / 3, s = Math.sin(t * 4 + i) * 4; g.beginPath(); g.moveTo(x, d * 0.3); g.quadraticCurveTo(x + 10 + s, d * 0.5, x - 4, d * 0.8); g.stroke() }
+    g.lineCap = 'butt'
+    g.restore()
+  },
   // lunas siguientes: la cósmica con otros colores y un halo que crece con cada una
   plasma(g, r, t = 0) { halo(g, r, t, '#fb923c'); tinted(g, 'hue-rotate(300deg) saturate(1.8) brightness(1.1)', (q) => tools.cosmic(q, r, t)) },
   vortex(g, r, t = 0) { halo(g, r, t, '#2dd4bf', 2); tinted(g, 'hue-rotate(60deg) saturate(1.7) brightness(1.15)', (q) => tools.cosmic(q, r, t)) },

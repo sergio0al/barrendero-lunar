@@ -48,6 +48,14 @@ const icons = {
       <path d="M8 1.5 L8 13.5" stroke="#7dd3fc" strokeWidth="1" />
     </svg>
   ),
+  // vaina de esporas (jefe final de la Luna Fúngica): vaina dorada que late
+  pod: (
+    <svg viewBox="0 0 16 16" className="size-5 animate-pulse">
+      <circle cx="8" cy="8" r="7.5" fill="rgba(163,230,53,0.35)" />
+      <ellipse cx="8" cy="8" rx="4.2" ry="6" fill="#facc15" stroke="#7e22ce" strokeWidth="1.3" />
+      <circle cx="8" cy="7" r="1.4" fill="#1e0b22" />
+    </svg>
+  ),
   // piedra de lava (jefe final): roca oscura con grietas naranjas que late
   lava: (
     <svg viewBox="0 0 16 16" className="size-5 animate-pulse">
@@ -156,7 +164,7 @@ export default function Minimap({ snap }) {
         })}
         {snap.lavaRock && (() => {
           const L = snap.lavaRock, cx = Math.floor(L.x / ZW), cy = Math.floor(L.y / ZH)
-          return mark('lava', pos(cy * MAP_W + cx, L.x / ZW - cx, L.y / ZH - cy), P.ice ? icons.crystal : icons.lava, P.ice ? 'Cristal glacial: pulsa E junto a él para despertar al Glaciar Vivo' : 'Piedra de lava: pulsa E junto a ella para despertar al Núcleo Lunar')
+          return mark('lava', pos(cy * MAP_W + cx, L.x / ZW - cx, L.y / ZH - cy), P.ice ? icons.crystal : P.fungi ? icons.pod : icons.lava, P.ice ? 'Cristal glacial: pulsa E junto a él para despertar al Glaciar Vivo' : P.fungi ? 'Vaina de esporas: pulsa E junto a ella para despertar a la Madre Micelio' : 'Piedra de lava: pulsa E junto a ella para despertar al Núcleo Lunar')
 
         })()}
         {mark('base', pos(START_ZONE), icons.base, 'Base lunar')}

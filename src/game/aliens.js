@@ -15,7 +15,11 @@ export const WEAPONS = [
   { id: 'flamer', name: 'Lanzallamas', dmg: 2.6, rate: 9, shots: 1, spread: 0.12, speed: 560, cost: 7e8, pierce: true, color: '#fb923c', moon: 1, heat: true, life: 0.42, perk: 'Corto alcance; derrite la armadura de hielo' },
   { id: 'icicle', name: 'Cañón de carámbanos', dmg: 8, rate: 2, shots: 2, spread: 0.08, speed: 1150, cost: 3e9, pierce: true, color: '#a5f3fc', moon: 1, freeze: 1.4, perk: 'Atraviesa y deja lentos a los bichos' },
   { id: 'storm', name: 'Granada de deshielo', dmg: 8, rate: 2.2, shots: 3, spread: 0.25, speed: 900, cost: 1.2e10, color: '#f97316', moon: 1, heat: true, splash: 70, perk: 'Explota en área y derrite la armadura de hielo' },
-  { id: 'quasar', name: 'Cañón cuásar', dmg: 12, rate: 2.5, shots: 5, spread: 0.35, speed: 1200, cost: 2e11, pierce: true, color: '#f472b6', moon: 2 },
+  // Luna Fúngica: uv = ×1,5 de daño a los bichos de las setas; seed = revienta en área y deja lentos a
+  // los de alrededor; reveal = ilumina a los acechadores
+  { id: 'uvflamer', name: 'Lanzallamas UV', dmg: 4.4, rate: 9, shots: 1, spread: 0.12, speed: 580, cost: 1.8e10, pierce: true, color: '#c084fc', moon: 2, uv: true, life: 0.45, perk: 'Corto alcance; la luz UV quema a los bichos de las setas (×1,5)' },
+  { id: 'seeder', name: 'Rifle de semillas', dmg: 13, rate: 2, shots: 2, spread: 0.1, speed: 1000, cost: 6e10, color: '#a3e635', moon: 2, splash: 80, seed: 1.6, perk: 'Semillas que revientan en área y dejan lentos a los bichos' },
+  { id: 'quasar', name: 'Bombas de luz', dmg: 12, rate: 2.5, shots: 5, spread: 0.35, speed: 1200, cost: 2e11, pierce: true, color: '#fde047', moon: 2, uv: true, reveal: true, perk: 'Atraviesan, queman a los bichos de las setas (×1,5) y hacen visibles a los acechadores' },
   { id: 'pulsar', name: 'Lanza púlsar', dmg: 20, rate: 2.8, shots: 5, spread: 0.32, speed: 1300, cost: 1.4e13, pierce: true, color: '#facc15', moon: 3 },
   { id: 'nebulon', name: 'Desintegrador nebular', dmg: 34, rate: 3, shots: 6, spread: 0.4, speed: 1350, cost: 1e15, pierce: true, color: '#34d399', moon: 4 },
   { id: 'supernova', name: 'Cañón supernova', dmg: 58, rate: 3.2, shots: 7, spread: 0.45, speed: 1400, cost: 7e16, pierce: true, color: '#fb7185', moon: 5 },
@@ -57,10 +61,31 @@ export const ENEMIES = {
   shardbomb: { name: 'Bola de escarcha', hp: 1.5, dmg: 0, hitCd: 9, v: 285, r: 12, coins: 18, bomb: true, chill: 45 },
   // (en vez del titán) gigante con armadura de hielo: al morir revienta en escarcha
   frostgiant: { name: 'Gigante de hielo', hp: 18, dmg: 60, hitCd: 1.1, v: 52, r: 32, coins: 150, armor: 0.5, chill: 22, burst: 40 },
+  // Luna Fúngica: sustituyen a todos los anteriores y aguantan más. fungus = las armas UV les hacen ×1,5;
+  // spore = esporas que te mete al tocarte (te marean); small = el Simbionte los vuelve amigos
+  // (en vez del saltarín) esporín: pequeño, rápido y te llena de esporas
+  sporeling: { name: 'Esporín', hp: 2.4, dmg: 16, hitCd: 0.6, v: 190, r: 11, coins: 20, fungus: true, small: true, spore: 18 },
+  // (en vez del bruto) imitadora: quieta parece una seta luminosa; si te acercas, despierta y te muerde
+  mimic: { name: 'Imitadora', hp: 7, dmg: 44, hitCd: 0.9, v: 125, r: 20, coins: 46, fungus: true, mimic: true },
+  // (en vez del titán) portador: enorme y lento; los robots que tiene cerca se infectan y se paran
+  carrier: { name: 'Portador', hp: 20, dmg: 58, hitCd: 1.1, v: 50, r: 30, coins: 160, fungus: true, spore: 20, infect: 300 },
+  // (en vez del escupidor) lanzaesporas: escupe bolas de esporas que te marean
+  sporespitter: { name: 'Lanzaesporas', hp: 3.4, dmg: 15, hitCd: 0.8, v: 120, r: 14, coins: 28, fungus: true, ranged: true, shotCd: 1.5, shotV: 360, shotColor: '#bef264', shotSpore: 26 },
+  // (en vez de la chispa) bejín: seta hinchada que rueda hacia ti y revienta en una nube de esporas
+  puffball: { name: 'Bejín', hp: 1.8, dmg: 0, hitCd: 9, v: 270, r: 12, coins: 20, fungus: true, bomb: true, spore: 60 },
+  // (en vez del devastador) hongo divisor: al morir se divide en 2, y esos otra vez (mejor con daño en área)
+  splitter: { name: 'Hongo divisor', hp: 8, dmg: 30, hitCd: 0.8, v: 95, r: 21, coins: 30, fungus: true, split: 'splitmid' },
+  splitmid: { name: 'Hongo divisor', hp: 4, dmg: 22, hitCd: 0.7, v: 135, r: 15, coins: 14, fungus: true, split: 'splitlet' },
+  splitlet: { name: 'Hongo divisor', hp: 1.6, dmg: 14, hitCd: 0.55, v: 185, r: 10, coins: 8, fungus: true, small: true },
+  // acechador: invisible fuera de tu luz (las Bombas de luz lo descubren)
+  lurker: { name: 'Acechador', hp: 4, dmg: 34, hitCd: 0.7, v: 205, r: 15, coins: 38, fungus: true, lurk: true },
 }
-// Luna Glacial: qué sale en lugar de cada bicho de la primera luna (cuevas y refuerzos de los jefes)
+// Qué sale en lugar de cada bicho de la primera luna (cuevas y refuerzos de los jefes):
+// en la Luna Glacial los del hielo y en la Fúngica los de las setas
 export const ICE_SWAP = { runner: 'frostling', brute: 'yeti', titan: 'frostgiant', spitter: 'icespitter', bomber: 'shardbomb', ravager: 'seal' }
-export const iceType = (type, moon) => (moon === 1 ? ICE_SWAP[type] ?? type : type)
+export const FUNGI_SWAP = { runner: 'sporeling', brute: 'mimic', titan: 'carrier', spitter: 'sporespitter', bomber: 'puffball', ravager: 'splitter' }
+export const moonType = (type, moon) => (moon === 1 ? ICE_SWAP : moon === 2 ? FUNGI_SWAP : {})[type] ?? type
+
 
 // Dificultad según cuántos jugadores hay en la partida (solo los bichos y los jefes; la economía no
 // cambia): con 2 los enemigos aguantan ×1,75, con 3 ×2,5… y pegan un 25 % más por cada jugador de más
@@ -106,7 +131,7 @@ export function drawWeapon(g, id, x, y, a, k = 1) {
   g.translate(x, y)
   g.rotate(a)
   g.scale(k, k)
-  const len = { pistol: 14, rifle: 22, triple: 20, ray: 26, nova: 28, flamer: 24, icicle: 31, storm: 30, quasar: 32, pulsar: 34, nebulon: 35, supernova: 37 }[id] ?? 30
+  const len = { pistol: 14, rifle: 22, triple: 20, ray: 26, nova: 28, flamer: 24, icicle: 31, storm: 30, uvflamer: 25, seeder: 30, quasar: 32, pulsar: 34, nebulon: 35, supernova: 37 }[id] ?? 30
   const big = id === 'pulsar' || id === 'nebulon' || id === 'supernova'
   g.fillStyle = '#1f2937'
   rr(g, -6, -4, len + 6, 8, 3); g.fill()
@@ -117,6 +142,8 @@ export function drawWeapon(g, id, x, y, a, k = 1) {
   if (id === 'flamer') { g.fillStyle = '#b91c1c'; rr(g, -4, 4, 14, 8, 3); g.fill(); g.fillStyle = `rgba(251,146,60,${0.5 + 0.4 * Math.sin(performance.now() / 60)})`; circle(g, len + 4, 0, 3.5); g.fill() } // depósito y llama piloto
   if (id === 'icicle') { g.fillStyle = '#e0f2fe'; g.beginPath(); g.moveTo(len + 8, 0); g.lineTo(len - 2, -4); g.lineTo(len - 2, 4); g.closePath(); g.fill(); g.strokeStyle = '#a5f3fc'; g.lineWidth = 1.5; for (const yy of [-5, 5]) { g.beginPath(); g.moveTo(2, yy); g.lineTo(len - 6, yy * 0.5); g.stroke() } }
 
+  if (id === 'uvflamer') { g.fillStyle = '#581c87'; rr(g, -4, 4, 14, 8, 3); g.fill(); g.fillStyle = `rgba(192,132,252,${0.5 + 0.4 * Math.sin(performance.now() / 60)})`; circle(g, len + 4, 0, 3.5); g.fill() } // depósito y llama UV
+  if (id === 'seeder') { g.fillStyle = '#65a30d'; for (let k = 0; k < 3; k++) { circle(g, 2 + k * 6, -6, 2.5); g.fill() } g.strokeStyle = '#a3e635'; g.lineWidth = 2; g.beginPath(); g.moveTo(len - 8, -4); g.quadraticCurveTo(len, -10, len + 4, -4); g.stroke() } // cargador de semillas y brote
   if (id === 'storm' || id === 'quasar' || big) { g.strokeStyle = w.color; g.lineWidth = 1.5; for (const yy of [-6, 6]) { g.beginPath(); g.moveTo(0, yy); g.lineTo(len - 6, yy * 0.6); g.stroke() } }
   if (id === 'quasar' || big) { g.fillStyle = '#fff'; circle(g, len, 0, 2.5); g.fill() }
   if (big) { // aletas y núcleo que late
@@ -364,6 +391,89 @@ designs.ravager = (g, r, t, hit, e) => {
   g.beginPath(); g.moveTo(r * 0.9, r * 0.25); g.lineTo(r * 1.4, r * 0.45); g.lineTo(r * 0.9, r * 0.5); g.fill()
   g.fillStyle = charging || dashing ? '#ef4444' : '#fbbf24'
   for (const s of [-1, 1]) { circle(g, r * 0.75, s * r * 0.42, 3); g.fill() }
+}
+
+// ---- Luna Fúngica
+// sombrero de seta visto desde arriba (con motas)
+function cap(g, r, col, dark, spots = '#f5f3ff') {
+  const gr = g.createRadialGradient(-r * 0.3, -r * 0.3, 1, 0, 0, r)
+  gr.addColorStop(0, col); gr.addColorStop(1, dark)
+  g.fillStyle = gr; circle(g, 0, 0, r); g.fill()
+  g.strokeStyle = 'rgba(0,0,0,0.35)'; g.lineWidth = 1.5; g.stroke()
+  g.fillStyle = spots
+  for (const [x, y, s] of [[-0.35, -0.2, 0.16], [0.2, -0.4, 0.12], [0.3, 0.25, 0.15], [-0.15, 0.4, 0.1], [0.05, 0, 0.11]]) { circle(g, x * r, y * r, s * r); g.fill() }
+}
+// Esporín: setita que corre a saltitos con dos ojos y una nube de esporas detrás
+designs.sporeling = (g, r, t, hit) => {
+  g.fillStyle = 'rgba(190,242,100,0.3)'; for (let k = 0; k < 3; k++) { circle(g, -r * (1 + k * 0.5), Math.sin(t * 7 + k) * 3, r * (0.35 - k * 0.07)); g.fill() }
+  const hop = 1 + Math.abs(Math.sin(t * 12)) * 0.12
+  g.scale(hop, hop)
+  cap(g, r, hit ? '#fecaca' : '#d946ef', hit ? '#b91c1c' : '#701a75')
+  for (const s of [-1, 1]) { g.fillStyle = '#fef9c3'; circle(g, r * 0.55, s * r * 0.3, r * 0.2); g.fill(); g.fillStyle = '#000'; circle(g, r * 0.62, s * r * 0.3, r * 0.09); g.fill() }
+}
+// Imitadora: dormida es una seta luminosa más; despierta, abre una boca llena de dientes
+designs.mimic = (g, r, t, hit, e) => {
+  if (e?.disguise) {
+    const p = 0.6 + 0.4 * Math.sin(t * 2.5)
+    g.fillStyle = `rgba(190,242,100,${0.18 * p})`; circle(g, 0, 0, r * 2.2); g.fill()
+    cap(g, r * 0.9, '#d9f99d', '#65a30d', `rgba(255,255,255,${0.6 + 0.3 * p})`)
+    return
+  }
+  cap(g, r, hit ? '#fecaca' : '#a3e635', hit ? '#b91c1c' : '#3f6212', '#ecfccb')
+  const open = 0.35 + 0.25 * Math.sin(t * 10)
+  g.fillStyle = '#1a2e05'
+  g.beginPath(); g.moveTo(r * 0.1, 0); g.arc(r * 0.1, 0, r * 0.85, -open, open); g.closePath(); g.fill()
+  g.fillStyle = '#f8fafc'
+  for (let k = 0; k < 5; k++) { const a = -open + (k / 4) * open * 2; g.beginPath(); g.moveTo(r * 0.1 + Math.cos(a) * r * 0.85, Math.sin(a) * r * 0.85); g.lineTo(r * 0.1 + Math.cos(a) * r * 0.55, Math.sin(a) * r * 0.55 + 2); g.lineTo(r * 0.1 + Math.cos(a + 0.12) * r * 0.85, Math.sin(a + 0.12) * r * 0.85); g.closePath(); g.fill() }
+  for (const s of [-1, 1]) { g.fillStyle = '#facc15'; circle(g, -r * 0.2, s * r * 0.45, r * 0.14); g.fill(); g.fillStyle = '#000'; circle(g, -r * 0.15, s * r * 0.45, r * 0.06); g.fill() }
+}
+// Portador: bulto de hongo enorme y lento lleno de pústulas, con una nube de esporas alrededor
+designs.carrier = (g, r, t, hit) => {
+  g.fillStyle = `rgba(163,230,53,${0.12 + 0.06 * Math.sin(t * 3)})`; circle(g, 0, 0, r * 1.7); g.fill()
+  for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2 + t * 0.4; g.fillStyle = hit ? '#fecaca' : '#6b21a8'; circle(g, Math.cos(a) * r * 0.85, Math.sin(a) * r * 0.85, r * 0.32); g.fill() }
+  cap(g, r * 0.9, hit ? '#fee2e2' : '#a855f7', hit ? '#dc2626' : '#3b0764', '#d9f99d')
+  g.fillStyle = `rgba(217,249,157,${0.6 + 0.4 * Math.sin(t * 5)})`
+  for (let k = 0; k < 6; k++) { const a = k * 1.7; circle(g, Math.cos(a) * r * 0.5, Math.sin(a) * r * 0.5, r * 0.1); g.fill() }
+  for (const s of [-1, 1]) { g.fillStyle = '#fef08a'; circle(g, r * 0.62, s * r * 0.22, r * 0.11); g.fill() }
+}
+// Lanzaesporas: seta con una trompa que apunta hacia ti y escupe esporas
+designs.sporespitter = (g, r, t, hit, e) => {
+  const pump = e?.cd != null && e.cd < 0.4 ? 1.25 : 1
+  g.fillStyle = hit ? '#fecaca' : '#4d7c0f'; rr(g, r * 0.3, -r * 0.22 * pump, r * 1.0, r * 0.44 * pump, r * 0.2); g.fill()
+  g.fillStyle = '#bef264'; circle(g, r * 1.3, 0, r * 0.2 * pump); g.fill()
+  cap(g, r, hit ? '#fecaca' : '#84cc16', hit ? '#b91c1c' : '#365314', '#f7fee7')
+  for (const s of [-1, 1]) { g.fillStyle = '#1a2e05'; circle(g, r * 0.3, s * r * 0.4, r * 0.12); g.fill() }
+}
+// Bejín: bola blanca hinchada que tiembla antes de reventar
+designs.puffball = (g, r, t, hit, e) => {
+  const sw = e?.fuse != null ? 1 + 0.25 * Math.abs(Math.sin(t * 30)) : 1 + 0.05 * Math.sin(t * 8)
+  g.scale(sw, sw)
+  const gr = g.createRadialGradient(-r * 0.3, -r * 0.3, 1, 0, 0, r)
+  gr.addColorStop(0, hit ? '#fee2e2' : '#fafaf9'); gr.addColorStop(1, hit ? '#ef4444' : '#a8a29e')
+  g.fillStyle = gr; circle(g, 0, 0, r); g.fill()
+  g.strokeStyle = '#78716c'; g.lineWidth = 1.2; g.stroke()
+  g.fillStyle = '#d6d3d1'; for (let k = 0; k < 7; k++) { const a = k * 0.9; circle(g, Math.cos(a) * r * 0.55, Math.sin(a) * r * 0.55, r * 0.1); g.fill() }
+  g.fillStyle = 'rgba(190,242,100,0.8)'; circle(g, 0, 0, r * 0.18); g.fill()
+}
+// Hongo divisor: seta naranja con una raya en medio por donde se parte (más pequeño, más rápido)
+const splitDesign = (g, r, t, hit) => {
+  cap(g, r, hit ? '#fecaca' : '#fb923c', hit ? '#b91c1c' : '#9a3412', '#ffedd5')
+  g.strokeStyle = '#431407'; g.lineWidth = Math.max(1.5, r * 0.12)
+  g.beginPath(); g.moveTo(-r * 0.9, 0); for (let k = 1; k <= 6; k++) g.lineTo(-r * 0.9 + (k * r * 1.8) / 6, (k % 2 ? 1 : -1) * r * 0.12); g.stroke()
+  for (const s of [-1, 1]) { g.fillStyle = '#000'; circle(g, r * 0.5, s * r * 0.35, Math.max(1.5, r * 0.1)); g.fill() }
+}
+designs.splitter = splitDesign
+designs.splitmid = splitDesign
+designs.splitlet = splitDesign
+// Acechador: sombra alargada con muchos ojos verdes que brillan (fuera de la luz no se ve)
+designs.lurker = (g, r, t, hit) => {
+  g.fillStyle = hit ? '#fecaca' : '#1e1b4b'
+  g.beginPath(); g.ellipse(0, 0, r * 1.25, r * 0.75, 0, 0, Math.PI * 2); g.fill()
+  g.strokeStyle = hit ? '#fecaca' : '#312e81'; g.lineWidth = 3; g.lineCap = 'round'
+  for (let k = 0; k < 4; k++) for (const s of [-1, 1]) { const w = Math.sin(t * 14 + k) * 0.3; g.beginPath(); g.moveTo(-r * 0.6 + k * r * 0.4, s * r * 0.6); g.lineTo(-r * 0.9 + k * r * 0.4, s * r * (1.2 + w)); g.stroke() }
+  g.lineCap = 'butt'
+  g.fillStyle = '#a3e635'
+  for (const [x, y] of [[0.75, -0.25], [0.75, 0.25], [0.5, -0.4], [0.5, 0.4], [0.95, 0]]) { circle(g, x * r, y * r, r * 0.1); g.fill() }
 }
 
 export function drawEnemy(g, e, x, y, t) {

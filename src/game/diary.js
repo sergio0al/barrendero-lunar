@@ -31,6 +31,15 @@ const CREATURE_TEXT = {
   icespitter: 'Escupe bolas de hielo desde lejos que te enfrían. Muévete de lado.',
   shardbomb: 'Rueda hacia ti y revienta en escarcha: te daña y te deja casi congelado. Dispárale antes.',
   frostgiant: 'Un coloso de hielo con armadura. Aguanta muchísimo; usa el calor contra él.',
+  sporeling: 'Bichito de la Luna Fúngica. Rápido, y cada mordisco te llena de esporas. Al Simbionte no le ataca.',
+  mimic: 'Parece una seta luminosa más… hasta que te acercas. No te fíes de las setas que están solas.',
+  carrier: 'Grande y lento. Infecta a los robots que tiene cerca y los deja parados: mátalo cuanto antes.',
+  sporespitter: 'Escupe bolas de esporas desde lejos que te marean. Muévete de lado.',
+  puffball: 'Rueda hacia ti y revienta en una nube de esporas que te marea. Dispárale antes.',
+  splitter: 'Al morir se parte en dos más pequeños, y esos otra vez en dos. Las armas de área van muy bien.',
+  splitmid: 'La mitad de un hongo divisor. Al morir se parte otra vez en dos.',
+  splitlet: 'El trocito más pequeño de un hongo divisor. Rápido, pero cae de un disparo.',
+  lurker: 'Invisible fuera de tu luz: solo lo ves cuando está muy cerca. Las bombas de luz lo descubren.',
 }
 const BOSS_TEXT = {
   larva: 'Un gusano gigante hecho de segmentos. Se mueve sin parar por su guarida.',
@@ -41,6 +50,11 @@ const BOSS_TEXT = {
   hydra: 'Jefe de hielo de tres cabezas: dispara tres abanicos a la vez y hace llover carámbanos.',
   wraith: 'El jefe de hielo más duro: se desvanece, cambia de fase con escudo y desata ventiscas.',
   mammoth: 'Jefe de hielo enorme: embiste, pisotea el suelo con ondas heladas y llama a las focas.',
+  toadstool: 'Jefe de las grutas de raíces. Embiste, lanza abanicos de esporas y llama a sus esporines.',
+  mossgolem: 'Jefe de musgo y roca: ondas de musgo, raíces en línea hacia ti y coronas de esporas.',
+  myceye: 'El jefe más duro de las grutas: se hunde y sale en otro sitio, cambia de fase con escudo y suelta nubes de esporas.',
+  rootking: 'Jefe de raíces enredadas: cruces de raíces bajo tus pies, pisotones y hongos divisores.',
+
 
 }
 const MINERAL_TEXT = {

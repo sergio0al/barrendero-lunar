@@ -212,7 +212,7 @@ export function fireMate(eng, m, dt, want) {
   m.fireCd = 1 / gun.rate
   for (let i = 0; i < gun.shots; i++) {
     const a = m.aimA + (gun.shots > 1 ? (i / (gun.shots - 1) - 0.5) * gun.spread * 2 : 0)
-    eng.bullets.push({ x: m.x + Math.cos(a) * 20, y: m.y + Math.sin(a) * 20, sx: m.x, sy: m.y, a, heat: gun.heat, freeze: gun.freeze, splash: gun.splash,
+    eng.bullets.push({ x: m.x + Math.cos(a) * 20, y: m.y + Math.sin(a) * 20, sx: m.x, sy: m.y, a, heat: gun.heat, freeze: gun.freeze, splash: gun.splash, uv: gun.uv, seed: gun.seed, reveal: gun.reveal,
 
       life: gun.life ?? 1.1, dmg: gun.dmg, pierce: gun.pierce, hits: new Set(), color: gun.color, speed: gun.speed, owner: p, crit: fx.crit(p) })
   }

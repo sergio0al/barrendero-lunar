@@ -232,6 +232,33 @@ function iceFloor(g, R, W, H) {
   for (let k = 0; k < (W * H) / 9000; k++) { const x = R() * W, y = R() * H; g.fillRect(x - 2, y - 0.5, 4, 1); g.fillRect(x - 0.5, y - 2, 1, 4) }
 }
 
+// Luna Fúngica: manchas de musgo, raíces que serpentean, setitas pequeñas y motas que brillan
+function fungiFloor(g, R, W, H) {
+  for (let k = 0; k < 10; k++) {
+    const x = R() * W, y = R() * H, rx = 50 + R() * 130, ry = rx * (0.4 + R() * 0.4)
+    g.fillStyle = R() < 0.5 ? 'rgba(88,28,135,0.35)' : 'rgba(21,94,117,0.25)'
+    g.beginPath(); g.ellipse(x, y, rx, ry, R() * Math.PI, 0, Math.PI * 2); g.fill()
+  }
+  g.lineCap = 'round'
+  for (let k = 0; k < 7; k++) {
+    let x = R() * W, y = R() * H, a = R() * Math.PI * 2
+    g.strokeStyle = 'rgba(46,16,101,0.7)'
+    g.lineWidth = 3 + R() * 4
+    g.beginPath(); g.moveTo(x, y)
+    for (let s = 0; s < 9; s++) { a += (R() - 0.5) * 0.9; x += Math.cos(a) * 26; y += Math.sin(a) * 26; g.lineTo(x, y) }
+    g.stroke()
+  }
+  g.lineCap = 'butt'
+  for (let k = 0; k < 22; k++) { // setitas
+    const x = R() * W, y = R() * H, r = 3 + R() * 6
+    const hue = R() < 0.6 ? 290 + R() * 40 : 170 + R() * 30
+    g.fillStyle = 'rgba(0,0,0,0.3)'; g.beginPath(); g.ellipse(x + 2, y + 2, r, r * 0.8, 0, 0, Math.PI * 2); g.fill()
+    g.fillStyle = `hsl(${hue},70%,55%)`; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill()
+    g.fillStyle = 'rgba(255,255,255,0.75)'; g.beginPath(); g.arc(x - r * 0.3, y - r * 0.3, r * 0.25, 0, Math.PI * 2); g.fill()
+  }
+  for (let k = 0; k < (W * H) / 7000; k++) { const x = R() * W, y = R() * H; g.fillStyle = R() < 0.5 ? 'rgba(217,249,157,0.7)' : 'rgba(240,171,252,0.6)'; g.fillRect(x - 1, y - 1, 2, 2) }
+}
+
 // ---------------------------------------------------------------- suelo de una mini-zona
 export function renderRock(g, W, H, P, seed) {
   const R = rng(seed)
@@ -255,6 +282,8 @@ export function renderRock(g, W, H, P, seed) {
   // grietas
   for (let k = 0; k < 5; k++) crack(g, R, R() * W, R() * H, 8 + Math.floor(R() * 10), c)
   if (P.ice) iceFloor(g, R, W, H)
+  if (P.fungi) fungiFloor(g, R, W, H)
+
   // cráteres: unos pocos grandes y varios pequeños
   const n = 2 + Math.floor(R() * 3)
   for (let k = 0; k < n; k++) crater(g, R, R() * W, R() * H, 30 + R() ** 2 * 70, c)

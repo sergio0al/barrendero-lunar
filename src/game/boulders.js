@@ -166,6 +166,7 @@ function poly(g, pts, ox, oy, s = 1) {
 // Roca facetada vista desde arriba (luz de arriba a la izquierda), con los colores de la luna
 export function drawBoulder(g, sx, sy, b, P, t = 0, progress = 0) {
   if (P.ice) return drawIceBoulder(g, sx, sy, b, t, progress)
+  if (P.fungi) return drawMushroomBoulder(g, sx, sy, b, t, progress)
   const base = P.floorRgb.map((v, k) => v * 0.55 + P.dust[k] * 0.45)
   // sombra proyectada hacia abajo a la derecha
   g.fillStyle = 'rgba(0,0,0,0.28)'
@@ -258,7 +259,45 @@ function drawIceBoulder(g, sx, sy, b, t, progress) {
   if (b.mineral !== 'stone') drawGems(g, sx, sy, b, t, progress)
 }
 
+// Luna Fúngica: seta gigante vista desde arriba (sombrero con láminas por debajo, motas que brillan)
+// o costra de raíces, según la roca
+function drawMushroomBoulder(g, sx, sy, b, t, progress) {
+  const h = Math.abs(Math.round(b.x * 7 + b.y * 13)) % 3 // 0, 1: seta · 2: costra de raíces
+  g.fillStyle = 'rgba(0,0,0,0.35)'
+  poly(g, b.pts, sx + b.r * 0.2, sy + b.r * 0.26, 1.04)
+  g.fill()
+  if (h === 2) {
+    g.fillStyle = '#3b0764'
+    poly(g, b.pts, sx, sy)
+    g.fill()
+    g.strokeStyle = '#1e0538'; g.lineWidth = 2.5; g.stroke()
+    g.strokeStyle = '#6b21a8'; g.lineWidth = 4; g.lineCap = 'round'
+    for (let k = 0; k < 6; k++) {
+      const a = k * 1.05 + b.r
+      g.beginPath(); g.moveTo(sx + Math.cos(a) * b.r * 0.2, sy + Math.sin(a) * b.r * 0.2)
+      g.quadraticCurveTo(sx + Math.cos(a + 0.5) * b.r * 0.6, sy + Math.sin(a + 0.5) * b.r * 0.6, sx + Math.cos(a + 0.2) * b.r * 0.85, sy + Math.sin(a + 0.2) * b.r * 0.85); g.stroke()
+    }
+    g.lineCap = 'butt'
+  } else {
+    const hue = h ? 300 : 175
+    const R = b.r * 1.02
+    const gr = g.createRadialGradient(sx - R * 0.3, sy - R * 0.35, 2, sx, sy, R)
+    gr.addColorStop(0, `hsl(${hue},75%,68%)`); gr.addColorStop(0.7, `hsl(${hue},60%,38%)`); gr.addColorStop(1, `hsl(${hue},55%,22%)`)
+    g.fillStyle = gr
+    g.beginPath(); g.arc(sx, sy, R, 0, Math.PI * 2); g.fill()
+    g.strokeStyle = `hsl(${hue},60%,16%)`; g.lineWidth = 2.5; g.stroke()
+    // láminas del borde (se ven por debajo del sombrero)
+    g.strokeStyle = `hsla(${hue},50%,85%,0.35)`; g.lineWidth = 1.2
+    for (let k = 0; k < 18; k++) { const a = (k / 18) * Math.PI * 2; g.beginPath(); g.moveTo(sx + Math.cos(a) * R * 0.86, sy + Math.sin(a) * R * 0.86); g.lineTo(sx + Math.cos(a) * R * 0.98, sy + Math.sin(a) * R * 0.98); g.stroke() }
+    const p = 0.55 + 0.45 * Math.sin(t * 2 + b.r)
+    g.fillStyle = `rgba(236,252,203,${0.55 + p * 0.4})`
+    for (let k = 0; k < 7; k++) { const a = k * 2.2 + b.r, d = R * (0.2 + ((k * 37) % 50) / 100); g.beginPath(); g.arc(sx + Math.cos(a) * d, sy + Math.sin(a) * d, R * (0.07 + (k % 3) * 0.03), 0, Math.PI * 2); g.fill() }
+  }
+  if (b.mineral !== 'stone') drawGems(g, sx, sy, b, t, progress)
+}
+
 // Cristales de mineral encima de la roca. Los raros brillan y los legendarios tienen aura.
+
 function drawGems(g, sx, sy, b, t, progress) {
   const m = mineralById(b.mineral)
   const tier = MINERALS.indexOf(m) // 1 = común … 5 = legendario

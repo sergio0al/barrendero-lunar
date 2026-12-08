@@ -17,14 +17,20 @@ export const ROBOTS = [
   { id: 'penguin', name: 'Pingüibot', r: 112, v: 300, tank: 110000, pow: 0.82, cost: 4e10, moon: 1, ice: true, perk: 'Robot de hielo: rinde al 100 % en la Luna Glacial (los demás, al 70 %)' },
   { id: 'plowbot', name: 'Quitanieves autónomo', r: 122, v: 340, tank: 170000, pow: 0.86, cost: 1.6e11, moon: 1, ice: true, perk: 'Robot de hielo: rinde al 100 % en la Luna Glacial (los demás, al 70 %)' },
   { id: 'swarm', name: 'Dron calefactor', r: 130, v: 380, tank: 240000, pow: 0.9, cost: 6e11, moon: 1, ice: true, heater: true, perk: 'Robot de hielo que da calor: los que estén cerca no se congelan' },
+  // Luna Fúngica: fungi = rinden al 100 % con las esporas (los demás, al 70 %); garden = las mini-zonas de
+  // alrededor tampoco vuelven a crecer; lamp = ilumina su zona
+  { id: 'gardener', name: 'Jardinero', r: 138, v: 400, tank: 330000, pow: 0.93, cost: 1.8e12, moon: 2, fungi: true, garden: true, perk: 'Robot de setas: rinde al 100 % en la Luna Fúngica y las zonas de al lado tampoco vuelven a crecer' },
+  { id: 'lighthouse', name: 'Dron faro', r: 146, v: 430, tank: 450000, pow: 0.96, cost: 7e12, moon: 2, fungi: true, lamp: true, perk: 'Robot de setas que da luz: ilumina la zona en la que trabaja' },
+  { id: 'microbots', name: 'Enjambre de microbots', r: 160, v: 470, tank: 650000, pow: 1, cost: 2.4e13, moon: 2, fungi: true, perk: 'Robot de setas: cientos de microbots, el que más barre' },
+
 
 ]
 
 // Modelos que vuelan: sombra más separada y suave
-const FLYING = new Set(['drone', 'ufo', 'mothership', 'swarm'])
+const FLYING = new Set(['drone', 'ufo', 'mothership', 'swarm', 'lighthouse'])
 
 export const BAYS = 4
-export const bayMult = (i) => [1, 1.6, 2.5, 4][i] // las bahías siguientes cuestan más
+export const bayMult = (i) => [1, 1.6, 2.5, 4, 6.5][i] ?? 6.5 // las bahías siguientes cuestan más (la 5ª, de la Espora Dorada)
 export const robotCost = (bay, model) => Math.round(ROBOTS[model].cost * bayMult(bay))
 
 // Unidades "bonitas" para la tarjeta
@@ -401,6 +407,51 @@ designs.plowbot = (g, r, t) => {
   g.fillStyle = '#94a3b8'
   g.beginPath(); g.moveTo(r * 0.75, -r * 0.95); g.quadraticCurveTo(r * 1.05, 0, r * 0.75, r * 0.95); g.lineTo(r * 0.62, r * 0.95); g.quadraticCurveTo(r * 0.9, 0, r * 0.62, -r * 0.95); g.closePath(); g.fill()
   g.fillStyle = Math.sin(t * 10) > 0 ? '#fb923c' : '#7c2d12'; circle(g, -r * 0.18, 0, r * 0.1); g.fill()
+}
+// Jardinero: robot redondo verde con una regadera delante, tijeras que cortan y una seta en el lomo
+designs.gardener = (g, r, t) => {
+  spinner(g, r * 0.85, -r * 0.45, r * 0.3, t * 9, '#a3e635', 6)
+  spinner(g, r * 0.85, r * 0.45, r * 0.3, -t * 9, '#a3e635', 6)
+  for (const s of [-1, 1]) wheel(g, -r * 0.2, s * r * 0.9, r * 0.75, r * 0.26)
+  const body = g.createRadialGradient(-r * 0.3, -r * 0.3, 2, 0, 0, r)
+  body.addColorStop(0, '#bbf7d0'); body.addColorStop(1, '#15803d')
+  g.fillStyle = body; circle(g, 0, 0, r * 0.82); g.fill()
+  g.strokeStyle = '#14532d'; g.lineWidth = 2; g.stroke()
+  g.fillStyle = '#7c3aed'; g.beginPath(); g.ellipse(-r * 0.15, 0, r * 0.42, r * 0.42, 0, 0, Math.PI * 2); g.fill() // sombrero de la seta
+  g.fillStyle = '#f5f3ff'
+  for (const [x, y] of [[-r * 0.3, -r * 0.15], [-r * 0.05, r * 0.2], [0, -r * 0.22], [-r * 0.32, r * 0.18]]) { circle(g, x, y, r * 0.07); g.fill() }
+  g.fillStyle = `rgba(190,242,100,${0.5 + 0.3 * Math.sin(t * 4)})`; circle(g, r * 0.5, 0, r * 0.12); g.fill()
+}
+// Dron faro: dron con un foco giratorio que ilumina alrededor
+designs.lighthouse = (g, r, t) => {
+  const beam = t * 2.2
+  g.save(); g.rotate(beam)
+  const cone = g.createLinearGradient(0, 0, r * 2.4, 0)
+  cone.addColorStop(0, 'rgba(254,240,138,0.55)'); cone.addColorStop(1, 'rgba(254,240,138,0)')
+  g.fillStyle = cone
+  g.beginPath(); g.moveTo(0, 0); g.lineTo(r * 2.4, -r * 0.7); g.lineTo(r * 2.4, r * 0.7); g.closePath(); g.fill()
+  g.restore()
+  for (let k = 0; k < 4; k++) {
+    const a = (k / 4) * Math.PI * 2 + Math.PI / 4
+    g.strokeStyle = '#334155'; g.lineWidth = r * 0.12
+    g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.cos(a) * r * 0.8, Math.sin(a) * r * 0.8); g.stroke()
+    spinner(g, Math.cos(a) * r * 0.85, Math.sin(a) * r * 0.85, r * 0.3, t * 25 + k, 'rgba(148,163,184,0.6)', 2)
+  }
+  g.fillStyle = '#1e293b'; circle(g, 0, 0, r * 0.45); g.fill()
+  g.fillStyle = '#facc15'; circle(g, 0, 0, r * 0.3); g.fill()
+  g.fillStyle = '#fffbeb'; circle(g, Math.cos(beam) * r * 0.1, Math.sin(beam) * r * 0.1, r * 0.14); g.fill()
+}
+// Enjambre de microbots: muchos robots diminutos que se mueven en nube alrededor de un núcleo
+designs.microbots = (g, r, t) => {
+  g.fillStyle = 'rgba(167,139,250,0.18)'; circle(g, 0, 0, r * 1.05); g.fill()
+  for (let k = 0; k < 26; k++) {
+    const a = k * 2.399 + t * (0.6 + (k % 5) * 0.15), d = r * (0.25 + ((k * 37) % 70) / 100)
+    const x = Math.cos(a) * d, y = Math.sin(a) * d
+    g.fillStyle = k % 3 ? '#c4b5fd' : '#a3e635'
+    rr(g, x - r * 0.06, y - r * 0.06, r * 0.12, r * 0.12, r * 0.03); g.fill()
+  }
+  g.fillStyle = '#4c1d95'; circle(g, 0, 0, r * 0.28); g.fill()
+  g.fillStyle = `rgba(190,242,100,${0.6 + 0.4 * Math.sin(t * 6)})`; circle(g, 0, 0, r * 0.14); g.fill()
 }
 
 
