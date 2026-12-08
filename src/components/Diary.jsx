@@ -9,6 +9,7 @@ import { moon } from '../game/moons'
 import { renderFit } from './fitDraw'
 import { Key } from './Hud'
 import { Close } from './Icons'
+import { L, tr } from '../i18n'
 
 // Roca de muestra para dibujar un mineral (siempre la misma forma)
 function sampleRock(mineral) {
@@ -45,7 +46,7 @@ const HINT = {
   bosses: 'Vive al fondo de alguna cueva.',
   minerals: 'Busca rocas con vetas de colores y pícalas.',
   crew: 'Alguien de la estación anda perdido por la Luna.',
-}
+} // (se traducen con tr al enseñarlos, como el resto de textos del diario)
 
 // Diario del operario: un cuaderno de campo abierto sobre la mesa del Dormitorio.
 // Izquierda: las fichas de la sección elegida (lo que no has encontrado sale en sombra).
@@ -85,7 +86,7 @@ export default function Diary({ state, onClose }) {
                 className={`relative cursor-pointer rounded-t-[4px] px-4 pt-1.5 text-[13px] font-bold uppercase tracking-wide text-white transition-all ${on ? 'h-12 pb-5' : 'h-10 pb-3 opacity-80 hover:opacity-100 hover:h-11'}`}
                 style={{ background: c.color, boxShadow: 'inset 0 -6px 8px rgba(0,0,0,0.18)' }}
               >
-                {c.name} <span className="opacity-75 tabular-nums">{f}/{n.length}</span>
+                {tr(c.name)} <span className="opacity-75 tabular-nums">{f}/{n.length}</span>
                 {fresh && <span className="absolute -top-1.5 -right-1.5 size-3.5 rounded-full bg-amber-300 ring-2 ring-[#4a2c17] animate-pulse" />}
               </button>
             )
@@ -93,15 +94,15 @@ export default function Diary({ state, onClose }) {
         </div>
         {/* tapas de cuero */}
         <div className="absolute inset-0 rounded-[16px] bg-[#4a2c17]" style={{ boxShadow: '0 30px 80px rgba(0,0,0,0.6), inset 0 0 0 3px #2e1a0c, inset 0 0 40px rgba(0,0,0,0.45)' }} />
-        <button onClick={onClose} className="absolute -right-3 -top-3 z-10 grid size-9 cursor-pointer place-items-center rounded-full bg-[#2e1a0c] text-amber-100 ring-2 ring-amber-900 hover:bg-[#3d2412]" aria-label="Cerrar diario">
+        <button onClick={onClose} className="absolute -right-3 -top-3 z-10 grid size-9 cursor-pointer place-items-center rounded-full bg-[#2e1a0c] text-amber-100 ring-2 ring-amber-900 hover:bg-[#3d2412]" aria-label={L('Cerrar diario', 'Close diary', 'Tagebuch schließen')}>
           <Close className="size-4" />
         </button>
         {/* hojas */}
         <div className="absolute inset-[14px] grid grid-cols-2 overflow-hidden rounded-[6px]">
           {/* hoja izquierda: fichas */}
           <section className="diary-page diary-left flex min-h-0 flex-col py-5 pl-14 pr-8">
-            <span className="text-[11px] font-bold uppercase tracking-[0.25em] text-[#8a6f4e]">Bitácora · Operario B-07</span>
-            <h2 className="text-[26px] font-bold leading-tight" style={{ color: C.color, filter: 'brightness(0.7)' }}>{C.name}</h2>
+            <span className="text-[11px] font-bold uppercase tracking-[0.25em] text-[#8a6f4e]">{L('Bitácora · Operario B-07', 'Logbook · Operator B-07', 'Logbuch · Bediener B-07')}</span>
+            <h2 className="text-[26px] font-bold leading-tight" style={{ color: C.color, filter: 'brightness(0.7)' }}>{tr(C.name)}</h2>
             <Progress found={found.size} total={DIARY.length} />
             <div className="mt-3 grid min-h-0 grid-cols-3 content-start gap-3 overflow-y-auto pr-1 pb-2">
               {list.map((d, k) => {
@@ -118,8 +119,8 @@ export default function Diary({ state, onClose }) {
                     <div className="grid place-items-center rounded-[2px] bg-[#1e2433]" style={{ height: 62 }}>
                       <Picture d={d} found={f} w={92} h={56} />
                     </div>
-                    <div className={`mt-1 truncate text-[13px] font-bold ${f ? 'text-[#2b2118]' : 'text-[#a8977d]'}`}>{f ? d.name : '???'}</div>
-                    {f && !read.has(d.key) && <span className="diary-stamp absolute -right-1.5 top-6 bg-[#fffaf0] px-1 text-[10px]">NUEVO</span>}
+                    <div className={`mt-1 truncate text-[13px] font-bold ${f ? 'text-[#2b2118]' : 'text-[#a8977d]'}`}>{f ? tr(d.name) : '???'}</div>
+                    {f && !read.has(d.key) && <span className="diary-stamp absolute -right-1.5 top-6 bg-[#fffaf0] px-1 text-[10px]">{L('NUEVO', 'NEW', 'NEU')}</span>}
                   </button>
                 )
               })}
@@ -132,20 +133,20 @@ export default function Diary({ state, onClose }) {
               <div className="grid place-items-center bg-[#1e2433]" style={{ width: 300, height: 170 }}>
                 <Picture d={cur} found={isFound} w={280} h={150} />
               </div>
-              <span className="absolute bottom-2 left-0 right-0 text-center text-[13px] italic text-slate-500">{isFound ? cur.name : 'sin identificar'}</span>
+              <span className="absolute bottom-2 left-0 right-0 text-center text-[13px] italic text-slate-500">{isFound ? tr(cur.name) : L('sin identificar', 'unidentified', 'nicht identifiziert')}</span>
             </div>
             {isFound ? (
               <div className="mt-5 w-full">
                 <div className="flex items-baseline justify-between gap-3">
-                  <h3 className="text-[28px] font-bold leading-none text-[#2b2118]">{cur.name}</h3>
-                  {cur.facts(s)[0] === 'Derrotado' && <span className="diary-stamp px-2 py-0.5 text-[13px]">DERROTADO</span>}
-                  {cur.facts(s)[0] === 'En la tripulación' && <span className="diary-stamp diary-stamp-green px-2 py-0.5 text-[13px]">RESCATADO</span>}
+                  <h3 className="text-[28px] font-bold leading-none text-[#2b2118]">{tr(cur.name)}</h3>
+                  {cur.facts(s)[0] === 'Derrotado' && <span className="diary-stamp px-2 py-0.5 text-[13px]">{L('DERROTADO', 'DEFEATED', 'BESIEGT')}</span>}
+                  {cur.facts(s)[0] === 'En la tripulación' && <span className="diary-stamp diary-stamp-green px-2 py-0.5 text-[13px]">{L('RESCATADO', 'RESCUED', 'GERETTET')}</span>}
                 </div>
-                <p className="mt-3 text-[16px] leading-[28px] text-[#3a2c1e]">{cur.text}</p>
+                <p className="mt-3 text-[16px] leading-[28px] text-[#3a2c1e]">{tr(cur.text)}</p>
                 <ul className="mt-2 space-y-0 text-[15px] leading-[28px] text-[#3a2c1e]">
                   {cur.facts(s).map((x) => (
                     <li key={x} className="flex items-center gap-2">
-                      <span className="inline-block size-2 rotate-45 bg-[#6b4a2b]" /> {x}
+                      <span className="inline-block size-2 rotate-45 bg-[#6b4a2b]" /> {tr(x)}
                     </li>
                   ))}
                 </ul>
@@ -153,12 +154,12 @@ export default function Diary({ state, onClose }) {
             ) : (
               <div className="mt-6 text-center">
                 <h3 className="text-[34px] font-bold leading-none text-[#a8977d]">???</h3>
-                <p className="mt-3 text-[16px] leading-[28px] text-[#5c4a36]">Aún no lo has encontrado.</p>
-                <p className="text-[15px] italic leading-[28px] text-[#8a6f4e]">{HINT[cur.cat]}</p>
+                <p className="mt-3 text-[16px] leading-[28px] text-[#5c4a36]">{L('Aún no lo has encontrado.', 'You have not found it yet.', 'Noch nicht gefunden.')}</p>
+                <p className="text-[15px] italic leading-[28px] text-[#8a6f4e]">{tr(HINT[cur.cat])}</p>
               </div>
             )}
             <div className="mt-auto flex items-center gap-1.5 self-end pt-3 text-xs text-[#8a6f4e]">
-              <Key k="Esc" /> cerrar el diario
+              <Key k="Esc" /> {L('cerrar el diario', 'close the diary', 'Tagebuch schließen')}
             </div>
           </section>
         </div>
@@ -179,7 +180,7 @@ function Progress({ found, total }) {
         <div className="h-full rounded-full bg-[#6b4a2b]" style={{ width: `${(found / total) * 100}%` }} />
       </div>
       <span className="text-[13px] font-bold tabular-nums text-[#6b4a2b]">
-        {found} / {total} descubierto
+        {found} / {total} {L('descubierto', 'discovered', 'entdeckt')}
       </span>
     </div>
   )

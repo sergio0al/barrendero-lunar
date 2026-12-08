@@ -259,7 +259,7 @@ export default function Game({ slot, onExit }) {
       if (ach) {
         got.push(ach.id)
         s.coins += ach.reward
-        say(`🏆 Logro: ${ach.name} (+${fmt(ach.reward)})`)
+        say(`🏆 Logro: ${ach.name} (+${fmt(ach.reward)})`) // se traduce al enseñarlo (tr del aviso)
       }
       const n = e?.notices
       if (n?.length) for (const text of n.splice(0)) say(text)

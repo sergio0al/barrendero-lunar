@@ -1347,6 +1347,7 @@ export class Engine {
       const live = this.sellF && this.floats.includes(this.sellF) && this.sellF.t < 1
       if (live) { this.sellF.n += Math.floor(this.sellAcc); this.sellF.t = Math.min(this.sellF.t, 0.4); this.sellF.bump = 1; this.sellF.scale = Math.min(1.5, (this.sellF.scale || 1) + 0.04) }
       else { this.sellF = { base: true, x: tv.px, y: tv.py - 80, t: 0, n: Math.floor(this.sellAcc), text: '' }; this.floats.push(this.sellF) }
+      sfx('coin') // una moneda cada vez que el número de arriba sube
     }
     this.sellAcc = 0
     this.sellFloat = 0.4
@@ -3545,7 +3546,8 @@ export class Engine {
     const gain = now.coins - A.coins - passive
     const same = A.scene === now.scene && !now.trans && !A.trans // (al cambiar de sitio se vacía todo: no cuenta)
     if (now.coins < A.coins - 0.5) sfx('buy')
-    else if (gain > 0.5 || (this.selling && gain > 0)) sfx(s.scene === 'base' || this.selling ? 'sell' : 'coin') // vendiendo: una moneda tras otra
+    else if (gain > 0.5 && !this.selling && !this.sellAcc) sfx(s.scene === 'base' ? 'sell' : 'coin') // vendiendo en la Tolva suena con cada número (flushSell)
+
     if (now.hp < A.hp - 0.5) sfx('hurt')
     if (now.kills > A.kills) sfx('kill')
     else if (same && now.enemies < A.enemies && !now.boss) sfx('pop') // lo ha derribado otro (o ha explotado)

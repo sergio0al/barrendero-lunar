@@ -7,6 +7,8 @@ import { BOSSES } from './bosses'
 import { MINERALS } from './boulders'
 import { PARTS } from './parts'
 import { VISITORS } from './visitors'
+import { tr } from '../i18n'
+
 
 const kills = (s, id) => s.stats?.['kill_' + id] ?? 0
 const mined = (s, id) => s.stats?.['mineral_' + id] ?? 0
@@ -61,7 +63,7 @@ export const DIARY = [
     facts: (s) => [`Picados: ${mined(s, m.id)}`, `Rareza: ${m.rarity}`, `Salen en el ${m.chance} % de las rocas`],
   })),
   ...VISITORS.map((v) => ({
-    key: 'crew:' + v.id, cat: 'crew', id: v.id, name: v.name, text: `${v.role}. ${v.desc}.`,
+    key: 'crew:' + v.id, cat: 'crew', id: v.id, name: v.name, get text() { return `${tr(v.role)}. ${tr(v.desc)}.` }, // en el idioma elegido
     found: (s) => (s.rescued ?? []).includes(v.id) || (s.met ?? []).includes(v.id),
     facts: (s) => [(s.rescued ?? []).includes(v.id) ? 'En la tripulación' : 'Perdido: aún no lo has rescatado'],
   })),
