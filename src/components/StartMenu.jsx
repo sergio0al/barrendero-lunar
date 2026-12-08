@@ -7,7 +7,7 @@ import Patches from './Patches'
 import { VERSION } from '../game/patches'
 import Settings from './Settings'
 import { setMood } from '../game/audio'
-import { locale, useLang } from '../i18n'
+import { lang, locale, tr, useLang } from '../i18n'
 
 // ---------------------------------------------------------------- fondo animado
 const rnd = (i, k) => { const s = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return s - Math.floor(s) }
@@ -90,7 +90,7 @@ function SlotCard({ slot, info, onPlay, onDelete }) {
             <Coin className="size-5 text-amber-300" /> {fmt(info.coins)}
           </div>
           <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-[13px]">
-            <span className="text-slate-400">{t('slot.moon')}</span><span className="text-right font-bold">{info.moonName.replace('Luna ', '')}</span>
+            <span className="text-slate-400">{t('slot.moon')}</span><span className="text-right font-bold">{lang() === 'es' ? info.moonName.replace('Luna ', '') : tr(info.moonName)}</span>
             <span className="text-slate-400">{t('slot.sectors')}</span><span className="text-right font-bold tabular-nums">{info.done}/{info.zones}</span>
             <span className="text-slate-400">{t('slot.robots')}</span><span className="text-right font-bold">{info.robots}/4</span>
             <span className="text-slate-400">{t('slot.ship')}</span><span className="text-right font-bold">{info.superShip ? t('slot.built') : t('slot.parts', { n: info.parts, m: info.totalParts })}</span>

@@ -6,8 +6,7 @@ import { moon } from './moons'
 import { renderRock } from './surface'
 import { atBaseDoor, drawBase, pushBase, underBase } from './station'
 import { SUPER, brushOffset, drawVehicle, rideIdx, vehicle, vehicleExtras } from './vehicles'
-import { addSpin, spin, tickSpins, wheelPrompt } from './roulette'
-import { L } from '../i18n'
+import { SPIN_MOON, SPIN_NEW, addSpin, spin, tickSpins, wheelPrompt } from './roulette'
 import { ENTRY, IH, IW, ROOMS, canWalk, drawInteriorDynamic, isExit, isLocked, lockedDoorNear, machineNear, nearDesk, nearWheel, padAt, renderInterior, roomEntry, setUnlocked } from './interior'
 import { ENEMIES, MAX_HP, WEAPONS, drawBlast, drawBullet, drawChest, drawCrystal, drawEnemy, drawOrb, drawWeapon, makeEnemy, moonDmg, moonK, partyDmg, partyHp, weapon } from './aliens'
 import { BOSSES, BOSS_DMG, CONTACT_DMG, PHASE_NAMES, drawBoss, makeBoss, phaseOf, updateBoss } from './bosses'
@@ -1058,12 +1057,8 @@ export class Engine {
   // ---------- ruleta de la base ----------
   // Tiradas: una cada 10 min de juego (tú y cada invitado, cada uno las suyas); el premio se cobra al parar
   tickRoulette(dt) {
-    const s = this.s
-    tickSpins(this, s, dt)
-    for (const m of this.mates) if (m.p) tickSpins(this, m.p, dt)
-    const n = s.spins ?? 0
-    if (this.spinsSeen != null && n > this.spinsSeen && !s.spinWait) this.notices.push(L('¡Tienes una tirada nueva en la ruleta de la base!', 'You have a new spin on the base roulette!', 'Du hast einen neuen Dreh am Glücksrad der Basis!'))
-    this.spinsSeen = n
+    if (tickSpins(this, this.s, dt)) this.notices.push(SPIN_NEW)
+    for (const m of this.mates) if (m.p && tickSpins(this, m.p, dt)) this.tell(m.p, SPIN_NEW) // cada invitado, su reloj y sus tiradas
   }
   spinWheel(p = this.s) { return spin(this, p) }
 
@@ -2292,8 +2287,9 @@ export class Engine {
   // ¡Ganado! Siguiente luna (cobráis todos, también los que estaban derribados)
   winFinal() {
     const s = this.s
-    addSpin(s) // la ruleta de la base: una tirada más por luna limpia (a cada uno)
-    for (const m of this.mates) if (m.p) addSpin(m.p)
+    addSpin(s) // la ruleta de la base: una tirada más por luna limpia (a cada uno, la suya)
+    this.notices.push(SPIN_MOON)
+    for (const m of this.mates) if (m.p) { addSpin(m.p); this.tell(m.p, SPIN_MOON) }
     const coins = Math.round(5000 * this.price() * (1 + s.moon))
     s.coins += coins
     for (const m of this.mates) if (m.p) {

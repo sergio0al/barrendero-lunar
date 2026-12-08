@@ -114,11 +114,12 @@ export default function Roulette({ snap, onSpin, onClose }) {
                 {PRIZES.map((p, i) => {
                   const { a0, a1 } = SLICES[i]
                   const [x0, y0] = pt(a0, R), [x1, y1] = pt(a1, R)
-                  const mid = (a0 + a1) / 2, [lx, ly] = pt(mid, p.id === 'ship' ? R - 14 : R * 0.68)
+                  const mid = (a0 + a1) / 2, [lx, ly] = pt(mid, R * 0.7)
                   return (
                     <g key={i}>
                       <path d={`M${R},${R} L${x0},${y0} A${R},${R} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${x1},${y1} Z`} fill={p.color} stroke="#1a0614" strokeWidth="1.5" />
-                      <text x={lx} y={ly} fontSize={p.id === 'ship' ? 11 : 22} textAnchor="middle" dominantBaseline="central" transform={`rotate(${mid} ${lx} ${ly})`}>{p.icon}</text>
+                      <text x={lx} y={ly} fontSize={24}
+ textAnchor="middle" dominantBaseline="central" transform={`rotate(${mid} ${lx} ${ly})`}>{p.icon}</text>
                     </g>
                   )
                 })}

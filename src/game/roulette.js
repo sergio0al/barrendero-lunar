@@ -25,11 +25,9 @@ export const PRIZES = [
   { id: 'jack', w: 4, color: '#ef4444', icon: '🎰', mul: 15 },
 ]
 const TOTAL = PRIZES.reduce((a, p) => a + p.w, 0) // 100
-// Ángulos (grados, 0 = arriba, sentido horario) donde empieza y acaba cada casilla
-export const SLICES = (() => {
-  let a = 0
-  return PRIZES.map((p) => { const s = { a0: a, a1: a + (p.w / TOTAL) * 360 }; a = s.a1; return s })
-})()
+// Ángulos (grados, 0 = arriba, sentido horario) donde empieza y acaba cada casilla: todas iguales
+// (lo que cambia es la probabilidad, w, no el tamaño)
+export const SLICES = PRIZES.map((_, i) => ({ a0: (i * 360) / PRIZES.length, a1: ((i + 1) * 360) / PRIZES.length }))
 export const prizeName = (p, owned) =>
   p.id === 'ship' ? (owned ? L('¡Nave! (ya la tienes: premio gordo ×30)', 'Ship! (already yours: jackpot ×30)', 'Schiff! (hast du schon: Jackpot ×30)') : L('¡Nave de la Fortuna!', 'Fortune Ship!', 'Glücksschiff!'))
     : p.id === 'none' ? L('Nada… ¡otra vez será!', 'Nothing… better luck next time!', 'Nichts… nächstes Mal!')
@@ -42,19 +40,25 @@ export const prizeName = (p, owned) =>
 // Monedas de una casilla (crecen con la luna y con el precio del polvo, como el premio del jefe final)
 export const prizeCoins = (eng, p, mul) => Math.round(1000 * eng.price(p) * (1 + (p.moon ?? eng.s.moon ?? 0)) * mul)
 
-// Cada segundo de juego cuenta para la siguiente tirada (y se cobra el premio que está girando)
+// Cada segundo de juego cuenta para la siguiente tirada (y se cobra el premio que está girando).
+// Devuelve true si acaba de ganar una tirada (para el aviso)
 export function tickSpins(eng, p, dt) {
-  if (p.spins == null) p.spins = 1 // la primera, de regalo
+  let got = false
+  if (p.spins == null) p.spins = 0 // se empieza sin tiradas: la primera llega a los 10 minutos
   if (p.spins < SPIN_MAX) {
     p.spinT = (p.spinT ?? 0) + dt
-    if (p.spinT >= SPIN_EVERY) { p.spinT -= SPIN_EVERY; p.spins++ }
+    if (p.spinT >= SPIN_EVERY) { p.spinT -= SPIN_EVERY; p.spins++; got = true }
   } else p.spinT = 0
   if (p.spinWait) {
     p.spinWait.t -= dt
     if (p.spinWait.t <= 0) { const w = p.spinWait; p.spinWait = null; payPrize(eng, p, w) }
   }
+  return got
 }
-export const addSpin = (p) => { p.spins = Math.min(SPIN_MAX, (p.spins ?? 1) + 1) }
+export const addSpin = (p) => { p.spins = Math.min(SPIN_MAX, (p.spins ?? 0) + 1) }
+// avisos (en español: cada uno los ve traducidos a su idioma con tr)
+export const SPIN_NEW = '¡Tienes una tirada nueva en la ruleta de la base!'
+export const SPIN_MOON = '¡Luna limpia! +1 tirada en la ruleta de la base'
 
 // Gira: elige la casilla al azar (según su peso) y la deja para cobrarla al parar. Devuelve false si no hay tiradas
 export function spin(eng, p) {

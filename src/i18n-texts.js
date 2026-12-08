@@ -38,6 +38,7 @@ export const D = {
   'Cepillos en las alas: barre a los dos lados': ['Wing brushes: sweeps on both sides', 'Flügelbürsten: kehrt auf beiden Seiten'],
   'Anillo que barre todo alrededor e imán enorme': ['Ring that sweeps all around and a huge magnet', 'Ring, der rundherum kehrt, und riesiger Magnet'],
   'Nave de la Fortuna': ['Fortune Ship', 'Glücksschiff'], 'Todos los trucos de las naves de luna, y aún más rápida': ['Every moon-ship trick, and even faster', 'Alle Tricks der Mondschiffe, und noch schneller'],
+  '¡Tienes una tirada nueva en la ruleta de la base!': ['You have a new spin on the base roulette!', 'Du hast einen neuen Dreh am Glücksrad der Basis!'], '¡Luna limpia! +1 tirada en la ruleta de la base': ['Moon cleaned! +1 spin on the base roulette', 'Mond gesäubert! +1 Dreh am Glücksrad der Basis'],
   // ---- regalos (eventos)
   'Polvo dorado': ['Golden dust', 'Goldstaub'], 'El polvo vale ×2': ['Dust is worth ×2', 'Staub ist ×2 wert'],
   'Herramienta gigante': ['Giant tool', 'Riesenwerkzeug'], 'Tu herramienta es ×1,6 más grande': ['Your tool is ×1.6 bigger', 'Dein Werkzeug ist ×1,6 größer'],
