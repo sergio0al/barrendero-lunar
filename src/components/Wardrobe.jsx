@@ -4,6 +4,7 @@ import { SUITS } from '../game/suits'
 import { drawPlayer } from '../game/player'
 import { renderFit } from './fitDraw'
 import { btn, Key, panel } from './Hud'
+import { L, tr } from '../i18n'
 import { Close, Coin } from './Icons'
 
 function SuitPreview({ suit, size = 96 }) {
@@ -27,15 +28,15 @@ export default function Wardrobe({ snap, onBuy, onWear, onClose }) {
       <div className={`${panel} w-[min(900px,94%)] max-h-[90%] min-h-0 flex flex-col`} onMouseDown={(e) => e.stopPropagation()}>
         <header className="flex items-center justify-between px-6 py-4 border-b border-white/10">
           <div>
-            <h2 className="text-2xl font-bold">Vestuario</h2>
-            <p className="text-sm text-slate-400">Trajes de colores. Los compras una vez y te los pones cuando quieras.</p>
+            <h2 className="text-2xl font-bold">{tr('Vestuario')}</h2>
+            <p className="text-sm text-slate-400">{L('Trajes de colores. Los compras una vez y te los pones cuando quieras.', 'Coloured suits. Buy them once and wear them whenever you like.', 'Bunte Anzüge. Einmal kaufen und anziehen, wann du willst.')}</p>
           </div>
           <div className="flex items-center gap-3">
             <span className="flex items-center gap-1.5 text-xl font-bold tabular-nums">
               <Coin className="size-6 text-amber-300" />
               {fmt(snap.coins)}
             </span>
-            <button onClick={onClose} className={`${btn} size-9 bg-white/10 hover:bg-white/20`} aria-label="Cerrar">
+            <button onClick={onClose} className={`${btn} size-9 bg-white/10 hover:bg-white/20`} aria-label={L('Cerrar', 'Close', 'Schließen')}>
               <Close className="size-5" />
             </button>
           </div>
@@ -52,17 +53,17 @@ export default function Wardrobe({ snap, onBuy, onWear, onClose }) {
                 className={`rounded p-3 flex flex-col items-center gap-2 ring-1 ${on ? 'bg-pink-400/10 ring-pink-400' : 'bg-white/5 ring-white/10'}`}
               >
                 <SuitPreview suit={s} />
-                <span className="font-bold text-center leading-tight">{s.name}</span>
+                <span className="font-bold text-center leading-tight">{tr(s.name)}</span>
                 <div className="flex gap-1">
                   {[s.main, s.shade, s.stripe].map((c, k) => (
                     <span key={k} className="size-3 rounded-full ring-1 ring-black/40" style={{ background: c }} />
                   ))}
                 </div>
                 {on ? (
-                  <span className="rounded-[2px] bg-pink-400 px-2 py-1 text-xs font-bold text-slate-900">Puesto</span>
+                  <span className="rounded-[2px] bg-pink-400 px-2 py-1 text-xs font-bold text-slate-900">{L('Puesto', 'Wearing', 'Angezogen')}</span>
                 ) : have ? (
                   <button onClick={() => onWear(s.id)} className={`${btn} px-3 py-1 text-sm bg-sky-600 hover:bg-sky-500 text-white`}>
-                    Ponérmelo
+                    {L('Ponérmelo', 'Wear it', 'Anziehen')}
                   </button>
                 ) : (
                   <button
@@ -79,7 +80,7 @@ export default function Wardrobe({ snap, onBuy, onWear, onClose }) {
         </div>
 
         <footer className="flex items-center gap-2 px-6 pb-4 text-sm text-slate-400">
-          <Key k="Esc" /> cerrar (o muévete)
+          <Key k="Esc" /> {L('cerrar (o muévete)', 'close (or move)', 'schließen (oder bewegen)')}
         </footer>
       </div>
     </div>

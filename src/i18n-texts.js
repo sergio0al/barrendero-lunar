@@ -166,7 +166,42 @@ export const D = {
   'Si tus compañeros ganan, cobras igual. Si caen todos, volvéis a la base': ['If your teammates win, you get paid too. If everyone falls, you all go back to base', 'Gewinnen deine Mitspieler, wirst du auch bezahlt. Fallen alle, geht ihr zurück zur Basis'],
   '¡Lleno! Clic': ['Full! Click', 'Voll! Klick'],
   'Núcleo Lunar': ['Lunar Core', 'Mondkern'],
+  // ---- herramientas
+  'Bastoncillo': ['Cotton swab', 'Wattestäbchen'], 'Paño': ['Cloth', 'Tuch'], 'Esponja': ['Sponge', 'Schwamm'], 'Cepillo': ['Brush', 'Bürste'],
+  'Escoba': ['Broom', 'Besen'], 'Fregona': ['Mop', 'Wischmopp'], 'Mopa ancha': ['Wide mop', 'Breiter Mopp'], 'Barredora lunar': ['Lunar sweeper', 'Mondkehrmaschine'],
+  'Escoba doble': ['Double broom', 'Doppelbesen'], 'Escoba mágica': ['Magic broom', 'Zauberbesen'], 'Escoba cósmica': ['Cosmic broom', 'Kosmischer Besen'],
+  'Aspiradora nebular': ['Nebula vacuum', 'Nebelsauger'], 'Escoba galáctica': ['Galactic broom', 'Galaktischer Besen'], 'Barredora de plasma': ['Plasma sweeper', 'Plasmakehrer'],
+  'Aspiradora vórtice': ['Vortex vacuum', 'Wirbelsauger'], 'Escoba cuántica': ['Quantum broom', 'Quantenbesen'], 'Escoba Big Bang': ['Big Bang broom', 'Urknall-Besen'],
+  // ---- trajes
+  'Clásico': ['Classic', 'Klassisch'], 'Naranja de obra': ['Builder orange', 'Bauarbeiter-Orange'], 'Rojo bombero': ['Firefighter red', 'Feuerwehrrot'],
+  'Azul marino': ['Navy blue', 'Marineblau'], 'Verde explorador': ['Explorer green', 'Entdeckergrün'], 'Morado cósmico': ['Cosmic purple', 'Kosmisches Lila'],
+  'Rosa chicle': ['Bubblegum pink', 'Kaugummi-Rosa'], 'Negro sigilo': ['Stealth black', 'Tarnschwarz'], 'Menta helada': ['Icy mint', 'Eisminze'], 'Dorado de lujo': ['Luxury gold', 'Luxusgold'],
+  // ---- piezas de la Supernave
+  'Motor de fusión': ['Fusion engine', 'Fusionstriebwerk'], 'Alas estelares': ['Stellar wings', 'Sternenflügel'], 'Cabina blindada': ['Armored cockpit', 'Gepanzertes Cockpit'],
+  'Núcleo de antimateria': ['Antimatter core', 'Antimateriekern'],
+  // ---- robots
+  'Robotito': ['Little robot', 'Robötchen'], 'Aspiradora disco': ['Disc vacuum', 'Scheibensauger'], 'Barredora de arrastre': ['Drag sweeper', 'Schleppkehrer'],
+  'Fregadora con tanque': ['Tank scrubber', 'Tank-Schrubber'], 'Camión barredor': ['Sweeper truck', 'Kehrlaster'], 'Dron aspirador lunar': ['Lunar vacuum drone', 'Mond-Saugdrohne'],
+  'Todoterreno lunar': ['Lunar off-roader', 'Mond-Geländewagen'], 'Coche monstruo': ['Monster truck', 'Monstertruck'], 'Platillo volante': ['Flying saucer', 'Fliegende Untertasse'],
+  'Nave nodriza OVNI': ['UFO mothership', 'UFO-Mutterschiff'], 'Enjambre estelar': ['Stellar swarm', 'Sternenschwarm'],
+  // ---- refinería
+  'Triturador': ['Crusher', 'Zerkleinerer'], 'Horno de fusión': ['Smelting furnace', 'Schmelzofen'], 'Compresor': ['Compressor', 'Kompressor'],
+  'Tritura el polvo: cuántos kg refina cada segundo.': ['Crushes the dust: how many kg it refines per second.', 'Zerkleinert den Staub: wie viele kg pro Sekunde raffiniert werden.'],
+  'Funde lo triturado en lingotes: multiplica lo que vale.': ['Smelts the crushed dust into ingots: multiplies its value.', 'Schmilzt das Zerkleinerte zu Barren: vervielfacht den Wert.'],
+  'Guarda presión para cuando no juegas: más ritmo y más horas sin ti.': ['Stores pressure for when you are away: faster pace and more hours without you.', 'Speichert Druck für deine Abwesenheit: mehr Tempo und mehr Stunden ohne dich.'],
+  // ---- árbol de habilidades: ramas y nodos
+
+  'Limpieza': ['Cleaning', 'Reinigung'], 'Economía': ['Economy', 'Wirtschaft'], 'Combate': ['Combat', 'Kampf'], 'Exploración': ['Exploration', 'Erkundung'],
+  'Cerdas duras': ['Hard bristles', 'Harte Borsten'], 'Cabezal ancho': ['Wide head', 'Breiter Kopf'], 'Paso ligero': ['Light step', 'Leichter Schritt'],
+  'Motor turbo': ['Turbo motor', 'Turbomotor'], 'Aura limpiadora': ['Cleaning aura', 'Reinigungsaura'], 'Bidón más grande': ['Bigger bucket', 'Größerer Behälter'],
+  'Polvo valioso': ['Valuable dust', 'Wertvoller Staub'], 'Vaciado rápido': ['Fast unloading', 'Schnelles Abladen'], 'Balizas de venta': ['Sales beacons', 'Verkaufsbaken'],
+  'Geólogo': ['Geologist', 'Geologe'], 'Sinergia de sectores': ['Sector synergy', 'Sektorsynergie'], 'Memoria lunar': ['Lunar memory', 'Mondgedächtnis'],
+  'Recogida de robots': ['Robot pickup', 'Roboterabholung'], 'Servomotores': ['Servomotors', 'Servomotoren'], 'Depósitos XL': ['XL tanks', 'XL-Tanks'],
+  'Cepillos industriales': ['Industrial brushes', 'Industriebürsten'], 'Munición mejorada': ['Improved ammo', 'Verbesserte Munition'], 'Gatillo rápido': ['Quick trigger', 'Schneller Abzug'],
+  'Puntería': ['Aim', 'Zielgenauigkeit'], 'Blindaje': ['Armor', 'Panzerung'], 'Nanobots médicos': ['Medical nanobots', 'Medizinische Nanobots'],
+  'Pulmones de acero': ['Steel lungs', 'Stahllungen'], 'Cazatesoros': ['Treasure hunter', 'Schatzjäger'], 'Suerte lunar': ['Lunar luck', 'Mondglück'],
   // ---- «Pulsa E» y taquillas de la estación
+
   'Pulsa E: rebuscar en la taquilla': ['Press E: search the locker', 'Drück E: Spind durchsuchen'],
   'Rebuscando…': ['Searching…', 'Suche…'], 'Taquilla vacía': ['Empty locker', 'Leerer Spind'],
   'Pulsa E: abrir el cofre': ['Press E: open the chest', 'Drück E: Truhe öffnen'],

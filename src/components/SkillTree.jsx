@@ -3,6 +3,7 @@ import { fmt } from '../game/config'
 import { BRANCHES, SKILLS, lvOf, maxed, reqMet, skillById, skillCost } from '../game/skills'
 import { btn, Key, panel } from './Hud'
 import { Close, Coin, UpgradeIcon } from './Icons'
+import { L, tr } from '../i18n'
 
 // Árbol de habilidades del Laboratorio: nodos unidos por líneas; se compra el nodo elegido.
 // Cada nodo pide tener antes (a nivel 1) los nodos de los que cuelga.
@@ -39,15 +40,15 @@ export default function SkillTree({ snap, onBuy, onClose, onReset, guest = false
       <div className={`${panel} w-[min(980px,96%)] max-h-[94%] min-h-0 flex flex-col`} onMouseDown={(e) => e.stopPropagation()}>
         <header className="flex items-center justify-between px-6 py-3 border-b border-white/10">
           <div>
-            <h2 className="text-2xl font-bold">Laboratorio · Árbol de habilidades</h2>
-            <p className="text-xs text-slate-400">Cada nodo desbloquea los que cuelgan de él. Las mejoras se multiplican entre sí.</p>
+            <h2 className="text-2xl font-bold">{L('Laboratorio · Árbol de habilidades', 'Laboratory · Skill tree', 'Labor · Fähigkeitenbaum')}</h2>
+            <p className="text-xs text-slate-400">{L('Cada nodo desbloquea los que cuelgan de él. Las mejoras se multiplican entre sí.', 'Each node unlocks the ones below it. Upgrades multiply each other.', 'Jeder Knoten schaltet die darunter frei. Verbesserungen multiplizieren sich.')}</p>
           </div>
           <div className="flex items-center gap-3">
             <span className="flex items-center gap-1.5 text-xl font-bold tabular-nums">
               <Coin className="size-6 text-amber-300" />
               {fmt(snap.coins)}
             </span>
-            <button onClick={onClose} className={`${btn} size-9 bg-white/10 hover:bg-white/20`} aria-label="Cerrar">
+            <button onClick={onClose} className={`${btn} size-9 bg-white/10 hover:bg-white/20`} aria-label={L('Cerrar', 'Close', 'Schließen')}>
               <Close className="size-5" />
             </button>
           </div>
@@ -57,12 +58,12 @@ export default function SkillTree({ snap, onBuy, onClose, onReset, guest = false
           {BRANCHES.map((b) => (
             <span key={b.id} className="flex items-center gap-1.5">
               <span className="size-2.5 rounded-full" style={{ background: b.color }} />
-              {b.name}
+              {tr(b.name)}
             </span>
           ))}
           <span className="flex items-center gap-1.5 text-amber-200">
             <span className="size-3 bg-amber-400" style={{ clipPath: HEX }} />
-            Mejora clave
+            {L('Mejora clave', 'Key upgrade', 'Schlüssel-Upgrade')}
           </span>
         </div>
 
@@ -99,7 +100,7 @@ export default function SkillTree({ snap, onBuy, onClose, onReset, guest = false
                   onDoubleClick={() => onBuy(q.id)}
                   className={`absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-1 cursor-pointer group ${st === 'locked' ? 'opacity-45' : ''}`}
                   style={{ left: `${X(q.col)}%`, top: `${Y(q.row)}%` }}
-                  aria-label={q.name}
+                  aria-label={tr(q.name)}
                 >
                   {q.key ? (
                     // mejora clave: hexágono más grande con marco dorado que brilla (destaca entre las demás)
@@ -114,7 +115,7 @@ export default function SkillTree({ snap, onBuy, onClose, onReset, guest = false
                       >
                         <Glyph k={q} className="size-7" />
                       </span>
-                      <span className="absolute -bottom-1 rounded-[2px] bg-amber-400 px-1 text-[8px] font-bold leading-[11px] tracking-wider text-slate-950">CLAVE</span>
+                      <span className="absolute -bottom-1 rounded-[2px] bg-amber-400 px-1 text-[8px] font-bold leading-[11px] tracking-wider text-slate-950">{L('CLAVE', 'KEY', 'KEY')}</span>
                       {st === 'buy' && <span className="absolute top-0 right-1 size-3 rounded-full bg-emerald-400 ring-2 ring-slate-900 animate-pulse" />}
                     </span>
                   ) : (
@@ -130,9 +131,9 @@ export default function SkillTree({ snap, onBuy, onClose, onReset, guest = false
                       {st === 'buy' && <span className="absolute -top-1 -right-1 size-3 rounded-full bg-emerald-400 ring-2 ring-slate-900 animate-pulse" />}
                     </span>
                   )}
-                  <span className={`text-[11px] font-semibold leading-tight text-center w-24 ${q.key ? 'text-amber-200' : 'text-slate-200'}`}>{q.name}</span>
+                  <span className={`text-[11px] font-semibold leading-tight text-center w-24 ${q.key ? 'text-amber-200' : 'text-slate-200'}`}>{tr(q.name)}</span>
                   <span className="text-[10px] font-bold tabular-nums text-slate-400 -mt-1">
-                    {st === 'max' ? 'MÁX' : `${ql}${q.max !== undefined ? `/${q.max}` : ''}`}
+                    {st === 'max' ? L('MÁX', 'MAX', 'MAX') : `${ql}${q.max !== undefined ? `/${q.max}` : ''}`}
                   </span>
                 </button>
               )
@@ -143,33 +144,33 @@ export default function SkillTree({ snap, onBuy, onClose, onReset, guest = false
         <div className="flex flex-wrap items-center gap-4 px-6 py-3 border-t border-white/10">
           <div className="min-w-0 flex-1">
             <div className="flex items-baseline gap-2">
-              <span className="text-lg font-bold" style={{ color: colorOf(k) }}>{k.name}</span>
-              {k.key && <span className="rounded-[2px] bg-amber-400 px-1.5 text-[10px] font-bold tracking-wider text-slate-950">MEJORA CLAVE</span>}
+              <span className="text-lg font-bold" style={{ color: colorOf(k) }}>{tr(k.name)}</span>
+              {k.key && <span className="rounded-[2px] bg-amber-400 px-1.5 text-[10px] font-bold tracking-wider text-slate-950">{L('MEJORA CLAVE', 'KEY UPGRADE', 'SCHLÜSSEL-UPGRADE')}</span>}
               <span className="text-xs font-semibold text-slate-400">
-                Nv {l}
+                {L('Nv', 'Lv', 'Stf')} {l}
                 {k.max !== undefined && `/${k.max}`}
               </span>
             </div>
-            <div className="text-sm text-slate-300">{done ? 'Nivel máximo' : k.desc(l)}</div>
-            {!open && <div className="text-xs text-amber-300">Necesitas antes: {k.req.map((r) => skillById(r).name).join(' y ')}</div>}
-            {k.world && guest && <div className="text-xs text-slate-400">Los robots son del anfitrión: esta mejora solo cuenta en tu propia partida.</div>}
+            <div className="text-sm text-slate-300">{done ? L('Nivel máximo', 'Max level', 'Max. Stufe') : k.desc(l)}</div>
+            {!open && <div className="text-xs text-amber-300">{L('Necesitas antes:', 'You first need:', 'Zuerst brauchst du:')} {k.req.map((r) => tr(skillById(r).name)).join(L(' y ', ' and ', ' und '))}</div>}
+            {k.world && guest && <div className="text-xs text-slate-400">{L('Los robots son del anfitrión: esta mejora solo cuenta en tu propia partida.', 'Robots belong to the host: this upgrade only counts in your own game.', 'Roboter gehören dem Gastgeber: diese Verbesserung zählt nur in deinem eigenen Spiel.')}</div>}
           </div>
           <button
             onClick={() => onBuy(k.id)}
             disabled={!can}
             className={`${btn} px-6 py-2.5 ${done ? 'bg-white/10 text-slate-400' : 'bg-emerald-500 hover:bg-emerald-400 text-white'}`}
           >
-            {done ? 'Completado' : <><Coin className="size-4" /> {fmt(c)}</>}
+            {done ? L('Completado', 'Completed', 'Abgeschlossen') : <><Coin className="size-4" /> {fmt(c)}</>}
           </button>
         </div>
 
         <footer className="flex items-center justify-between px-6 py-2 border-t border-white/10 text-sm text-slate-400">
           <span className="flex items-center gap-2">
-            <Key k="Esc" /> cerrar (o muévete) · doble clic en un nodo para comprarlo
+            <Key k="Esc" /> {L('cerrar (o muévete) · doble clic en un nodo para comprarlo', 'close (or move) · double-click a node to buy it', 'schließen (oder bewegen) · Doppelklick auf einen Knoten zum Kaufen')}
           </span>
           {onReset && (
             <button onClick={onReset} className="cursor-pointer hover:text-red-400">
-              Reiniciar partida
+              {L('Reiniciar partida', 'Restart game', 'Spiel neu starten')}
             </button>
           )}
         </footer>

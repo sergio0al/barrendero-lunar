@@ -1,5 +1,6 @@
 import { TOOLS, fmt, moonOk } from '../game/config'
 import { btn, Key, panel } from './Hud'
+import { L, tr } from '../i18n'
 import { Close, Coin } from './Icons'
 import ToolPreview from './ToolPreview'
 
@@ -13,15 +14,15 @@ export default function ToolShop({ snap, onBuy, onClose }) {
       <div className={`${panel} w-[min(1180px,96%)] flex flex-col`} onMouseDown={(e) => e.stopPropagation()}>
         <header className="flex items-center justify-between px-6 py-4 border-b border-white/10">
           <div>
-            <h2 className="text-2xl font-bold">Herramientas</h2>
-            <p className="text-sm text-slate-400">Desbloquéalas en orden: solo puedes comprar la siguiente.</p>
+            <h2 className="text-2xl font-bold">{tr('Herramientas')}</h2>
+            <p className="text-sm text-slate-400">{L('Desbloquéalas en orden: solo puedes comprar la siguiente.', 'Unlock them in order: you can only buy the next one.', 'Schalte sie der Reihe nach frei: du kannst nur das nächste kaufen.')}</p>
           </div>
           <div className="flex items-center gap-3">
             <span className="flex items-center gap-1.5 text-xl font-bold tabular-nums">
               <Coin className="size-6 text-amber-300" />
               {fmt(snap.coins)}
             </span>
-            <button onClick={onClose} className={`${btn} size-9 bg-white/10 hover:bg-white/20`} aria-label="Cerrar">
+            <button onClick={onClose} className={`${btn} size-9 bg-white/10 hover:bg-white/20`} aria-label={L('Cerrar', 'Close', 'Schließen')}>
               <Close className="size-5" />
             </button>
           </div>
@@ -74,15 +75,15 @@ export default function ToolShop({ snap, onBuy, onClose }) {
                     {/* nombre y estado */}
                     <div className="mt-2 h-14 flex flex-col items-center justify-start gap-1 text-center">
                       <span className={`text-sm font-bold leading-tight ${have || isNext ? 'text-slate-900' : 'text-slate-600'}`}>
-                        {have || isNext ? t.name : '???'}
+                        {have || isNext ? tr(t.name) : '???'}
                       </span>
                       {i === owned && (
-                        <span className="rounded-[2px] bg-amber-400 px-2 py-0.5 text-xs font-bold text-slate-900">Equipada</span>
+                        <span className="rounded-[2px] bg-amber-400 px-2 py-0.5 text-xs font-bold text-slate-900">{L('Equipada', 'Equipped', 'Ausgerüstet')}</span>
                       )}
                       {i < owned && (
-                        <span className="rounded-[2px] bg-slate-700 px-2 py-0.5 text-xs font-bold text-white">Tuya</span>
+                        <span className="rounded-[2px] bg-slate-700 px-2 py-0.5 text-xs font-bold text-white">{L('Tuya', 'Owned', 'Deins')}</span>
                       )}
-                      {isNext && gate && <span className="rounded-[2px] bg-indigo-500/30 px-2 py-0.5 text-xs font-bold text-indigo-900">Requiere Luna {t.moon + 1}</span>}
+                      {isNext && gate && <span className="rounded-[2px] bg-indigo-500/30 px-2 py-0.5 text-xs font-bold text-indigo-900">{L('Requiere Luna', 'Requires Moon', 'Benötigt Mond')} {t.moon + 1}</span>}
                       {isNext && !gate && (
                         <button
                           onClick={() => onBuy('size')}
@@ -106,7 +107,7 @@ export default function ToolShop({ snap, onBuy, onClose }) {
         </div>
 
         <footer className="flex items-center gap-2 px-6 pb-4 text-sm text-slate-400">
-          <Key k="Esc" /> cerrar (o muévete)
+          <Key k="Esc" /> {L('cerrar (o muévete)', 'close (or move)', 'schließen (oder bewegen)')}
         </footer>
       </div>
     </div>

@@ -4,6 +4,7 @@ import { SHOP_VEH, SUPER, VEHICLES, drawVehicle, nextVehicle, speedText } from '
 import { drawPlayer } from '../game/player'
 import { renderFit } from './fitDraw'
 import { btn, Key, panel } from './Hud'
+import { L, tr } from '../i18n'
 import { Close, Coin } from './Icons'
 
 function VehiclePreview({ i, size = 96 }) {
@@ -37,15 +38,15 @@ export default function Vehicles({ snap, onBuy, onClose }) {
       <div className={`${panel} w-[min(900px,94%)] max-h-[90%] min-h-0 flex flex-col`} onMouseDown={(e) => e.stopPropagation()}>
         <header className="flex items-center justify-between px-6 py-4 border-b border-white/10">
           <div>
-            <h2 className="text-2xl font-bold">Vehículos</h2>
-            <p className="text-sm text-slate-400">{hasSuper ? 'Vas en la Supernave estelar. Las naves de las lunas siguientes son aún mejores.' : 'Más rápidos y con un cepillo delante más ancho. Vas siempre en el mejor que tengas. Las naves de luna traen trucos nuevos.'}</p>
+            <h2 className="text-2xl font-bold">{tr('Vehículos')}</h2>
+            <p className="text-sm text-slate-400">{hasSuper ? L('Vas en la Supernave estelar. Las naves de las lunas siguientes son aún mejores.', 'You ride the Stellar supership. Ships from later moons are even better.', 'Du fliegst das Stellare Superschiff. Schiffe späterer Monde sind noch besser.') : L('Más rápidos y con un cepillo delante más ancho. Vas siempre en el mejor que tengas. Las naves de luna traen trucos nuevos.', 'Faster and with a wider front brush. You always ride the best one you have. Moon ships bring new tricks.', 'Schneller und mit breiterer Frontbürste. Du fährst immer das beste, das du hast. Mondschiffe bringen neue Tricks.')}</p>
           </div>
           <div className="flex items-center gap-3">
             <span className="flex items-center gap-1.5 text-xl font-bold tabular-nums">
               <Coin className="size-6 text-amber-300" />
               {fmt(snap.coins)}
             </span>
-            <button onClick={onClose} className={`${btn} size-9 bg-white/10 hover:bg-white/20`} aria-label="Cerrar">
+            <button onClick={onClose} className={`${btn} size-9 bg-white/10 hover:bg-white/20`} aria-label={L('Cerrar', 'Close', 'Schließen')}>
               <Close className="size-5" />
             </button>
           </div>
@@ -67,16 +68,16 @@ export default function Vehicles({ snap, onBuy, onClose }) {
                 } ${!have && !isNext ? 'opacity-50' : ''}`}
               >
                 <VehiclePreview i={i} />
-                <span className="font-bold text-center leading-tight">{have || isNext ? v.name : '???'}</span>
-                {v.moon ? <span className="rounded-[2px] bg-violet-500/20 px-2 py-0.5 text-[11px] font-bold text-violet-200">Luna {v.moon + 1}</span> : null}
-                {v.perk && (have || isNext) && <span className="text-center text-[11px] leading-tight text-cyan-200">{v.perk}</span>}
+                <span className="font-bold text-center leading-tight">{have || isNext ? tr(v.name) : '???'}</span>
+                {v.moon ? <span className="rounded-[2px] bg-violet-500/20 px-2 py-0.5 text-[11px] font-bold text-violet-200">{L('Luna', 'Moon', 'Mond')} {v.moon + 1}</span> : null}
+                {v.perk && (have || isNext) && <span className="text-center text-[11px] leading-tight text-cyan-200">{tr(v.perk)}</span>}
                 <div className="flex flex-wrap justify-center gap-1 text-xs font-semibold">
                   <span className="rounded-[2px] bg-slate-950/70 px-2 py-0.5">{speedText(v.v)}</span>
-                  <span className="rounded-[2px] bg-slate-950/70 px-2 py-0.5">cepillo {v.w ? ((v.w * 2) / 20).toFixed(1) + ' m' : '—'}</span>
+                  <span className="rounded-[2px] bg-slate-950/70 px-2 py-0.5">{L('cepillo', 'brush', 'Bürste')} {v.w ? ((v.w * 2) / 20).toFixed(1) + ' m' : '—'}</span>
                 </div>
-                {i === owned && <span className="rounded-[2px] bg-amber-400 px-2 py-0.5 text-xs font-bold text-slate-900">En uso</span>}
-                {i < owned && <span className="rounded-[2px] bg-slate-700 px-2 py-0.5 text-xs font-bold">Tuyo</span>}
-                {i > owned && gate && isNext && <span className="text-center text-xs text-violet-300">Llega a la Luna {v.moon + 1}</span>}
+                {i === owned && <span className="rounded-[2px] bg-amber-400 px-2 py-0.5 text-xs font-bold text-slate-900">{L('En uso', 'In use', 'In Benutzung')}</span>}
+                {i < owned && <span className="rounded-[2px] bg-slate-700 px-2 py-0.5 text-xs font-bold">{L('Tuyo', 'Owned', 'Deins')}</span>}
+                {i > owned && gate && isNext && <span className="text-center text-xs text-violet-300">{L('Llega a la Luna', 'Reach Moon', 'Erreiche Mond')} {v.moon + 1}</span>}
                 {i > owned && !(gate && isNext) && (
                   <button
                     onClick={() => onBuy()}
@@ -92,7 +93,7 @@ export default function Vehicles({ snap, onBuy, onClose }) {
         </div>
 
         <footer className="flex items-center gap-2 px-6 pb-4 text-sm text-slate-400">
-          <Key k="Esc" /> cerrar (o muévete)
+          <Key k="Esc" /> {L('cerrar (o muévete)', 'close (or move)', 'schließen (oder bewegen)')}
         </footer>
       </div>
     </div>

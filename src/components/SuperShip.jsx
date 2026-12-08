@@ -3,6 +3,7 @@ import { PARTS, drawPart } from '../game/parts'
 import { VEHICLES, SUPER, drawVehicle, speedText } from '../game/vehicles'
 import { renderFit } from './fitDraw'
 import { btn, Key, panel } from './Hud'
+import { L, tr } from '../i18n'
 import { Close } from './Icons'
 
 function Preview({ draw, w, h }) {
@@ -26,10 +27,10 @@ export default function SuperShip({ snap, onBuild, onClose }) {
       <div className={`${panel} w-[min(760px,94%)] max-h-[90%] min-h-0 flex flex-col`} onMouseDown={(e) => e.stopPropagation()}>
         <header className="flex items-center justify-between px-6 py-4 border-b border-white/10">
           <div>
-            <h2 className="text-2xl font-bold">Hangar secreto</h2>
-            <p className="text-sm text-slate-400">Cada uno de los {PARTS.length} jefes de las cuevas ocultas guarda una pieza: derrótalos. Las bocas de las cuevas están bajo el polvo (salen en el mapa con ?) y para entrar necesitas una nave con luz.</p>
+            <h2 className="text-2xl font-bold">{tr('Hangar secreto')}</h2>
+            <p className="text-sm text-slate-400">{L(`Cada uno de los ${PARTS.length} jefes de las cuevas ocultas guarda una pieza: derrótalos. Las bocas de las cuevas están bajo el polvo (salen en el mapa con ?) y para entrar necesitas una nave con luz.`, `Each of the ${PARTS.length} hidden cave bosses guards a part: defeat them. Cave entrances are under the dust (marked ? on the map) and you need a ship with a light to enter.`, `Jeder der ${PARTS.length} Bosse in den versteckten Höhlen bewacht ein Teil: besiege sie. Höhleneingänge liegen unter dem Staub (auf der Karte mit ?) und du brauchst ein Schiff mit Licht.`)}</p>
           </div>
-          <button onClick={onClose} className={`${btn} size-9 bg-white/10 hover:bg-white/20`} aria-label="Cerrar">
+          <button onClick={onClose} className={`${btn} size-9 bg-white/10 hover:bg-white/20`} aria-label={L('Cerrar', 'Close', 'Schließen')}>
             <Close className="size-5" />
           </button>
         </header>
@@ -38,28 +39,28 @@ export default function SuperShip({ snap, onBuild, onClose }) {
             <Preview draw={drawShip} w={240} h={170} />
           </div>
           <div className="text-center">
-            <div className="text-xl font-bold text-violet-300">{v.name}</div>
+            <div className="text-xl font-bold text-violet-300">{tr(v.name)}</div>
             <div className="text-sm text-slate-400">
-              {speedText(v.v)} · cepillo {((v.w * 2) / 20).toFixed(1)} m · escudo: los aliens no te hacen daño
+              {speedText(v.v)} · {L('cepillo', 'brush', 'Bürste')} {((v.w * 2) / 20).toFixed(1)} m · {L('escudo: los aliens no te hacen daño', 'shield: aliens cannot hurt you', 'Schild: Aliens können dir nichts anhaben')}
             </div>
           </div>
           <div className="grid grid-cols-4 gap-3 w-full">
             {PARTS.map((p) => (
               <div key={p.id} className={`flex flex-col items-center gap-1 rounded p-2 ring-1 ${have.has(p.id) ? 'bg-violet-500/15 ring-violet-400' : 'bg-white/5 ring-white/10 opacity-50'}`}>
                 <Preview draw={partDrawers[p.id]} w={48} h={48} />
-                <span className="text-xs font-semibold text-center leading-tight">{have.has(p.id) ? p.name : '???'}</span>
+                <span className="text-xs font-semibold text-center leading-tight">{have.has(p.id) ? tr(p.name) : '???'}</span>
               </div>
             ))}
           </div>
           {snap.superShip ? (
-            <span className="rounded-[2px] bg-violet-500 px-4 py-1.5 font-bold">¡Construida! Ya vas en ella</span>
+            <span className="rounded-[2px] bg-violet-500 px-4 py-1.5 font-bold">{L('¡Construida! Ya vas en ella', 'Built! You are riding it', 'Gebaut! Du fliegst es schon')}</span>
           ) : (
             <button
               onClick={onBuild}
               disabled={!all}
               className={`${btn} px-6 py-2.5 text-lg ${all ? 'bg-violet-500 hover:bg-violet-400 text-white' : 'bg-slate-700 text-slate-300'}`}
             >
-              {all ? 'Construir la Supernave' : `Faltan ${PARTS.length - have.size} piezas`}
+              {all ? L('Construir la Supernave', 'Build the Supership', 'Superschiff bauen') : L(`Faltan ${PARTS.length - have.size} piezas`, `${PARTS.length - have.size} parts missing`, `Es fehlen ${PARTS.length - have.size} Teile`)}
             </button>
           )}
         </div>
