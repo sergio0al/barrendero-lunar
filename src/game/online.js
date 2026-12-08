@@ -15,7 +15,6 @@ import { MACHINES } from './structures'
 import { cueStep, makeCrew } from './crew'
 import { fx, gunOf, migrateSkills } from './skills'
 import { sfx } from './audio'
-import { tickSweepFx } from './sweepfx'
 import { LOST_TALK, hasSkill, visitorById } from './visitors'
 import { hostRoom, joinRoom } from './net'
 import { fireMate, freeId, makeMate, nearestAim, playerSuit, teamGoal } from './coop'
@@ -905,7 +904,6 @@ export class GuestEngine extends Engine {
     this.hurtFlash = Math.max(0, this.hurtFlash - dt * 2)
     this.shake = Math.max(0, this.shake - dt * 3)
     for (const p of this.particles) p.t += dt / p.d
-    tickSweepFx(this, dt)
     this.particles = this.particles.filter((p) => p.t < 1)
     this.updateShards(dt)
     for (const f of this.floats) f.t += dt
@@ -1080,10 +1078,10 @@ export class GuestEngine extends Engine {
     for (const [i, c] of CAVES.entries()) {
       if (!s.caves.includes(i)) continue
       const [x, y] = this.caveXY(c)
-      if (this.dist(x, y) < this.reach(MOUTH_R)) return this.vehicle().light ? { text: 'Pulsa E para entrar en la cueva', ok: true, cave: i } : { text: 'Está oscuro: necesitas una nave con luz (Aerodeslizador o mejor)', ok: false }
+      if (this.dist(x, y) < MOUTH_R) return this.vehicle().light ? { text: 'Pulsa E para entrar en la cueva', ok: true, cave: i } : { text: 'Está oscuro: necesitas una nave con luz (Aerodeslizador o mejor)', ok: false }
     }
     const [sx, sy] = doorXY('station')
-    if (this.dist(sx, sy) < this.reach(60)) return { text: 'Pulsa E para entrar en la estación abandonada', ok: true, site: true }
+    if (this.dist(sx, sy) < 60) return { text: 'Pulsa E para entrar en la estación abandonada', ok: true, site: true }
     return null
   }
 

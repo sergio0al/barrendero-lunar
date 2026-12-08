@@ -4,7 +4,6 @@ import { BASE, BIG, DONE_AT, MAP_W, START_ZONE, WORLD_H, WORLD_W, ZH, ZONES, ZW,
 import { ROBOTS, drawRobot } from './robots'
 import { COLD_CAVE, COLD_DRAIN, COLD_MAX, COLD_WARM, FREEZE_T, HEATER_R, ICE_TEXT, clearGeysers, coldK, geyserOf, glide, hasGrip, iceMove, isIce, isWarm, migrateIce, nearGeyser, robotIceK, snowK } from './ice'
 import { drawColdBar, drawFrost, drawGeyser, drawIceBlock, drawSnow } from './iceDraw'
-import { canisterScale, drawDustParticle, drawSweepCombo, sweepJuice, tickSweepFx } from './sweepfx'
 import { moon } from './moons'
 import { renderRock } from './surface'
 import { atBaseDoor, drawBase, pushBase, underBase } from './station'
@@ -536,7 +535,11 @@ export class Engine {
     this.tip = tip
     this.brush = brush
     if (got > 0) this.s.total += got
-    if (got > 0) sweepJuice(this, got, tip, r) // chispitas, racha de «+kg», notas y botecito del bidón
+    if (got > 0.02 && this.particles.length < 160) {
+      const n = Math.min(3, Math.ceil(got * 4))
+      for (let k = 0; k < n; k++)
+        this.particles.push({ x0: tip.x + (Math.random() - 0.5) * r, y0: tip.y + (Math.random() - 0.5) * r, t: 0, d: 0.45 + Math.random() * 0.3, arc: (Math.random() - 0.5) * 60, s: 1.5 + Math.random() * 1.5 })
+    }
   }
 
   // Cepillos extra de las naves de luna en el mundo (orbit = drones/anillo: barren aunque estés quieto)
@@ -707,16 +710,9 @@ export class Engine {
   }
 
   // Junto a la puerta: «Pulsa E para entrar» · junto al teletransportador (reactivado): a la base
-  // Distancia a la que sale «Pulsa E» en las bocas de cueva y la estación: más grande cuanto más
-  // grande y rápida es la nave (a mucha velocidad te pasabas la boca antes de poder pulsar)
-  reach(base) {
-    const v = this.vehicle()
-    return base + Math.min(170, (v.w || 0) * 0.6 + Math.max(0, (v.v || 150) - 150) * 0.06)
-  }
-
   checkSites() {
     const [sx, sy] = doorXY('station')
-    if (this.dist(sx, sy) < this.reach(60)) {
+    if (this.dist(sx, sy) < 60) {
       const dark = !this.s.stationOn && !this.vehicle().light
       this.prompt = { text: dark ? 'Pulsa E: entrar en la estación (¡está a oscuras!)' : 'Pulsa E para entrar en la estación abandonada', ok: true, site: 'station' }
       return
@@ -2075,7 +2071,7 @@ export class Engine {
         s.caves.push(i)
         this.notices.push('¡Has descubierto la boca de una cueva!')
       }
-      if (this.dist(x, y) < this.reach(MOUTH_R)) {
+      if (this.dist(x, y) < MOUTH_R) {
         const light = this.vehicle().light || 0
         this.prompt = light ? { text: 'Pulsa E para entrar en la cueva', ok: true, cave: i } : { text: 'Está oscuro: necesitas una nave con luz (Aerodeslizador o mejor)', ok: false }
       }
@@ -3039,7 +3035,6 @@ export class Engine {
     this.shake = Math.max(0, this.shake - dt * 3)
     for (const p of this.particles) p.t += dt / p.d
     this.particles = this.particles.filter((p) => p.t < 1)
-    tickSweepFx(this, dt) // (cuenta las que llegan a la mochila antes de quitarlas)
     for (const f of this.floats) { f.t += dt; if (f.bump) f.bump = Math.max(0, f.bump - dt * 6) }
     this.floats = this.floats.filter((f) => f.t < (f.life ?? 1.4))
     this.net?.tickCaves(dt) // online: las cuevas en las que hay invitados sin ti
@@ -3111,10 +3106,6 @@ export class Engine {
     const x = this.W / 2 + Math.sin(performance.now() / 22) * 3 * this.shake * (settings().shake ? 1 : 0)
     const y = this.H / 2 + BODY_R + 26
     g.font = '700 12px "Chakra Petch", system-ui'
-    drawSweepCombo(g, this, this.W / 2, this.H / 2, y)
-    // botecito al tragar polvo
-    const sc = canisterScale(this)
-    g.save(); g.translate(x, y + 10); g.scale(sc, sc); g.translate(-x, -y - 10)
     g.textAlign = 'center'
     const label = `${fmt(Math.floor(s.bucket))} / ${fmt(cap)} KG` // abreviado (125k) para que no tape las paredes
     const tw = g.measureText(label).width + 16
@@ -3123,12 +3114,8 @@ export class Engine {
     g.fillStyle = full ? '#fff' : '#f97316'
     g.fillRect(x - tw / 2 + 4, y + 16, (tw - 8) * Math.min(1, s.bucket / cap), 2)
     g.fillStyle = '#fff'
-    // brillo en la punta de la barrita mientras entra polvo
-    const gl = this.sweepFx?.gulp || 0
-    if (gl > 0 && !full) { g.fillStyle = `rgba(255,255,255,${gl})`; g.fillRect(x - tw / 2 + 4 + (tw - 8) * Math.min(1, s.bucket / cap) - 3, y + 15, 4, 4) }
     g.fillText(label, x, y + 13)
     if (full) {
-    g.restore()
       const a = 0.65 + 0.35 * Math.sin(performance.now() / 150)
       g.font = '700 13px "Chakra Petch", system-ui'
       const msg = 'BIDÓN LLENO · VUELVE A LA BASE'
@@ -3987,13 +3974,15 @@ export class Engine {
     const p = this.pl
     // partículas volando a la mochila
     const bpx = cx - Math.cos(p.a) * (BODY_R + 1), bpy = cy - Math.sin(p.a) * (BODY_R + 1)
-    const dustCol = `rgba(${P.dust.join(',')},0.95)`
+    g.fillStyle = `rgba(${P.dust.join(',')},0.95)`
     for (const q of this.particles) {
       const [x0, y0] = this.toScreen(q.x0, q.y0)
       const k = q.t * q.t
       let tx = bpx, ty = bpy
       if (q.mate) { const [mx, my] = this.toScreen(q.mate.x, q.mate.y); tx = mx - Math.cos(q.mate.a) * (BODY_R + 1); ty = my - Math.sin(q.mate.a) * (BODY_R + 1) }
-      drawDustParticle(g, q, x0 + (tx - x0) * k + Math.sin(q.t * Math.PI) * q.arc * 0.3, y0 + (ty - y0) * k - Math.sin(q.t * Math.PI) * 18, dustCol)
+      g.beginPath()
+      g.arc(x0 + (tx - x0) * k + Math.sin(q.t * Math.PI) * q.arc * 0.3, y0 + (ty - y0) * k - Math.sin(q.t * Math.PI) * 14, q.s * (1 - q.t * 0.6), 0, 7)
+      g.fill()
     }
     for (const [sx, sy, b, prog] of tags) drawMineralTag(g, sx, sy, b, prog)
     // durante el jefe final sobra todo lo que no es la pelea
