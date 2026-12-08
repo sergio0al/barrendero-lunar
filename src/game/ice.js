@@ -19,6 +19,7 @@ const veh = (p) => VEHICLES[rideIdx(p)] ?? VEHICLES[0]
 const iceOf = (p) => (p?.lucky ? { grip: true, warm: true, melt: true, glide: 1.25 } : veh(p).ice ?? {})
 export const hasGrip = (p) => !!iceOf(p).grip // no resbala
 export const isWarm = (p) => !!iceOf(p).warm // no se congela
+export const coldK = (p) => iceOf(p).cold ?? 1 // >1: te congelas antes (la Supernave estelar, que no es del hielo)
 export const glide = (p) => iceOf(p).glide ?? 1 // más rápido sobre el hielo
 export const iceTool = (p) => !!TOOLS[p?.lv?.size ?? 0]?.ice
 

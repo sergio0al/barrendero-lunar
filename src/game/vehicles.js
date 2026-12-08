@@ -12,7 +12,7 @@ export const VEHICLES = [
   { id: 'hover', name: 'Aerodeslizador', v: 680, w: 38, len: 38, cost: 36000000, light: 340 },
   { id: 'jet', name: 'Nave personal', v: 820, w: 50, len: 44, cost: 360000000, light: 420 },
   // no se compra: se construye con las 8 piezas perdidas en el hangar secreto de la base
-  { id: 'super', name: 'Supernave estelar', v: 1200, w: 75, len: 52, cost: 0, special: true, light: 520 },
+  { id: 'super', name: 'Supernave estelar', v: 1200, w: 75, len: 52, cost: 0, special: true, light: 520, ice: { cold: 1.6 } }, // nave de la primera luna: en el hielo te congelas antes (motor frío)
   // naves de las lunas siguientes: cada una pide haber llegado a su luna y trae un truco nuevo
   // Luna Glacial: ice.grip = no resbala · ice.warm = no te congelas · ice.melt = derrite la nieve compacta
   // · ice.glide = más rápida sobre el hielo

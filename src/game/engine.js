@@ -2,7 +2,7 @@ import { CELL, UNIT, fmt, stats, tool } from './config'
 import { HANDLE, drawTool } from './tools'
 import { BASE, BIG, DONE_AT, MAP_W, START_ZONE, WORLD_H, WORLD_W, ZH, ZONES, ZW, average, decode, encode, mod, resample, wrapD, zoneAt, zoneDist, moonMapSize, setMapSize } from './map'
 import { ROBOTS, drawRobot } from './robots'
-import { COLD_CAVE, COLD_DRAIN, COLD_MAX, COLD_WARM, FREEZE_T, HEATER_R, ICE_TEXT, clearGeysers, geyserOf, glide, hasGrip, iceMove, isIce, isWarm, migrateIce, nearGeyser, robotIceK, snowK } from './ice'
+import { COLD_CAVE, COLD_DRAIN, COLD_MAX, COLD_WARM, FREEZE_T, HEATER_R, ICE_TEXT, clearGeysers, coldK, geyserOf, glide, hasGrip, iceMove, isIce, isWarm, migrateIce, nearGeyser, robotIceK, snowK } from './ice'
 import { drawColdBar, drawFrost, drawGeyser, drawIceBlock, drawSnow } from './iceDraw'
 import { moon } from './moons'
 import { renderRock } from './surface'
@@ -1552,7 +1552,7 @@ export class Engine {
     else if ((!isWarm(s) || this.final) && !this.dead && !this.god && s.scene !== 'base') {
       const gear = (tool(s.lv.size).warmK ?? 1) * (this.final && isWarm(s) ? 0.5 : 1)
       // contra el jefe el equipo como mucho te quita la mitad del frío (las hogueras siguen haciendo falta)
-      const k = (s.scene === 'cave' ? COLD_CAVE : 1) * (this.final ? Math.max(0.5, gear) : gear) * (this.final?.chillK ?? 1)
+      const k = coldK(s) * (s.scene === 'cave' ? COLD_CAVE : 1) * (this.final ? Math.max(0.5, gear) : gear) * (this.final?.chillK ?? 1)
 
 
       this.cold -= COLD_DRAIN * k * dt
