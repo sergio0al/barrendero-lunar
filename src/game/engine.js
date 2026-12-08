@@ -824,6 +824,7 @@ export class Engine {
   startTrans(kind, go) {
     this.trans = { kind, t: 0, phase: 'close', go }
     this.keys.clear()
+    this.pl.vx = this.pl.vy = 0 // Luna Glacial: sin esto, al salir seguías deslizando hacia la puerta y volvías a entrar
     this.tip = this.brush = this.auraP = null
   }
 
@@ -1285,6 +1286,7 @@ export class Engine {
     this.s.py = BASE.y + BASE.r * 0.35 // sale de debajo de la cúpula y anda hasta SPAWN
     this.s.sector = zoneAt(SPAWN.x, SPAWN.y)
     this.pl.a = Math.PI / 2
+    this.pl.vx = this.pl.vy = 0
     this.tip = this.brush = this.auraP = null
     this.pad = null
     this.net?.takeMoon() // online: vuelves a la Luna tal como la han dejado los invitados
