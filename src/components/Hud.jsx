@@ -8,6 +8,30 @@ import { ACHIEVEMENTS } from '../game/achievements'
 import { vehicle } from '../game/vehicles'
 import { Coin } from './Icons'
 import { QUESTS, questDone, questProgress } from '../game/quests'
+import { teamGoal } from '../game/coop'
+import { t } from '../i18n'
+
+// Contador del equipo (cooperativo): kg barridos entre todos y la próxima meta, igual para todos
+function TeamCounter({ kg, goalIdx, party }) {
+  const g = teamGoal(goalIdx), prev = goalIdx > 0 ? teamGoal(goalIdx - 1) : 0
+  const prog = Math.max(0, Math.min(1, (kg - prev) / (g - prev)))
+  return (
+    <div className={`${panel} px-4 pt-2.5 pb-3 border-sky-500/50`}>
+      <div className="flex items-center justify-between">
+        <span className="ui-label text-sky-300">{t('team.title')}</span>
+        <span className="ui-label">{t('team.players', { n: party })}</span>
+      </div>
+      <div className="mt-1 flex items-baseline gap-1.5">
+        <span className="text-2xl font-bold tabular-nums">{fmt(Math.floor(kg))}</span>
+        <span className="text-[11px] font-semibold text-slate-400">{t('team.swept')}</span>
+      </div>
+      <div className="mt-1.5 h-2 bg-slate-800 overflow-hidden">
+        <div className="h-full bg-sky-400 transition-[width] duration-300" style={{ width: `${prog * 100}%` }} />
+      </div>
+      <div className="mt-1 text-[11px] font-semibold text-slate-400">{t('team.next', { g: fmt(g) })}</div>
+    </div>
+  )
+}
 
 // Contador de monedas que rueda hasta el valor nuevo, rebota al ganar y enseña cuánto has ganado
 function CoinCounter({ value }) {
@@ -110,7 +134,7 @@ export default function Hud({ snap, touch = false }) {
       <div className="pointer-events-none absolute inset-0 font-game text-white select-none">
         <div className={`absolute bottom-4 left-1/2 -translate-x-1/2 w-64 ${panel} px-4 py-3 ${hp < 30 ? 'border-red-500' : ''}`}>
           <div className="flex items-center justify-between">
-            <span className="ui-label">Integridad</span>
+            <span className="ui-label">{t('hud.hp')}</span>
             <span className={`text-sm font-bold tabular-nums ${hp < 30 ? 'text-red-400 animate-pulse' : 'text-slate-200'}`}>{Math.ceil(hp)} / {MAX_HP}</span>
           </div>
           <div className="mt-1.5">
@@ -128,38 +152,40 @@ export default function Hud({ snap, touch = false }) {
       <div className="absolute top-4 left-4 flex flex-col gap-2 w-60">
         <div className={`${panel} px-4 pt-3 pb-3`}>
           <div className="flex items-center justify-between">
-            <span className="ui-label">Operario B-07</span>
+            <span className="ui-label">{t('hud.operator')}</span>
             <span className="ui-label text-[var(--color-readout)]">{where}</span>
           </div>
           <CoinCounter value={snap.coins} />
           <div className="mt-2.5 flex items-center justify-between">
-            <span className="ui-label">Integridad</span>
+            <span className="ui-label">{t('hud.hp')}</span>
             <span className={`text-xs font-bold tabular-nums ${hp < 30 ? 'text-red-400' : 'text-slate-300'}`}>{Math.ceil(hp)} / {MAX_HP}</span>
           </div>
           <div className="mt-1">
             <Segments value={hp} max={MAX_HP} color={hp < 30 ? '#ef4444' : '#f97316'} low={hp < 30} />
           </div>
           <div className="mt-2 flex items-center justify-between">
-            <span className="ui-label">Estamina</span>
-            <span className={`text-xs font-bold tabular-nums ${snap.tired ? 'text-yellow-300' : 'text-slate-300'}`}>{snap.tired ? 'CANSADO' : `${Math.floor(st)} / ${MAX_STAMINA}`}</span>
+            <span className="ui-label">{t('hud.stamina')}</span>
+            <span className={`text-xs font-bold tabular-nums ${snap.tired ? 'text-yellow-300' : 'text-slate-300'}`}>{snap.tired ? t('hud.tired') : `${Math.floor(st)} / ${MAX_STAMINA}`}</span>
           </div>
           <div className="mt-1">
             <Segments value={st} max={MAX_STAMINA} color={snap.tired ? '#facc15' : '#22d3ee'} low={snap.tired} />
           </div>
           <div className="mt-3 flex flex-col gap-1 border-t border-white/5 pt-2">
-            {snap.refineRate > 0 && <Row label="Refinería">+{fmt(snap.refineRate)}/s</Row>}
-            {party > 1 && <Row label="Dificultad">×{partyHp(party).toFixed(1)} vida · ×{partyDmg(party).toFixed(1)} daño ({party} jugadores)</Row>}
-            <Row label="Arma">{weapon(snap.lv.gun).name}</Row>
-            <Row label="Vehículo">{vehicle(snap.lv.veh || 0).name}</Row>
-            <Row label="Piezas nave">{snap.superShip ? 'Montada ✓' : `${snap.parts?.length ?? 0} / ${PARTS.length}`}</Row>
-            <Row label="Logros">
+            {snap.refineRate > 0 && <Row label={t('hud.refinery')}>+{fmt(snap.refineRate)}/s</Row>}
+            {party > 1 && <Row label={t('hud.difficulty')}>{t('hud.diffVal', { hp: partyHp(party).toFixed(1), dmg: partyDmg(party).toFixed(1), n: party })}</Row>}
+            <Row label={t('hud.weapon')}>{weapon(snap.lv.gun).name}</Row>
+            <Row label={t('hud.vehicle')}>{vehicle(snap.lv.veh || 0).name}</Row>
+            <Row label={t('hud.parts')}>{snap.superShip ? t('hud.built') : `${snap.parts?.length ?? 0} / ${PARTS.length}`}</Row>
+            <Row label={t('hud.ach')}>
               {snap.ach?.length ?? 0} / {ACHIEVEMENTS.length}
             </Row>
           </div>
         </div>
+        {party > 1 && <TeamCounter kg={snap.teamKg ?? 0} goalIdx={snap.teamGoal ?? 0} party={party} />}
         {/* con el dedo no hay teclas: las instrucciones de teclado sobran (los consejos explican lo demás) */}
         {!touch && <div className={`${panel} px-4 py-2.5 text-[13px] font-semibold text-slate-300 leading-snug`}>
-          <span className="ui-label block mb-1">Instrucciones</span>
+          <span className="ui-label block mb-1">{t('hud.help')}</span>
+
           {station ? (
             snap.stationOn ? <>Estación reactivada. Lee los terminales que te falten y sal por la puerta con <Key k="E" />.</>
               : <>Robots averiados y terminales con <b className="text-emerald-300">notas</b>. Llega a la <b className="text-sky-300">sala de control</b> (al norte) y reactívala con <Key k="E" />.</>

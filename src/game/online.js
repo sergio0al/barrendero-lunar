@@ -15,7 +15,8 @@ import { fx, gunOf, migrateSkills } from './skills'
 import { sfx } from './audio'
 import { LOST_TALK, hasSkill, visitorById } from './visitors'
 import { hostRoom, joinRoom } from './net'
-import { fireMate, freeId, makeMate, nearestAim, playerSuit } from './coop'
+import { fireMate, freeId, makeMate, nearestAim, playerSuit, teamGoal } from './coop'
+import { t } from '../i18n'
 import { LAVA_TALK, finalView } from './finalboss'
 import { CELL, fmt, goal, newState, stats } from './config'
 import { GUEST_BUYS, buildSuper, buyRoom, payBay } from './shop'
@@ -471,6 +472,7 @@ export class HostLink {
       mined: s.mined.slice(-12), // rocas rotas hace poco (se quitan ya, sin esperar a la copia entera)
       final: this.finalOf(),
       lavaRock: s.lavaRock ?? null,
+      team: { kg: s.teamKg ?? 0, goal: s.teamGoal ?? 0, coins: s.teamCoins ?? 0 }, // contador del equipo
       lost: s.lost ? { id: s.lost.id, x: s.lost.x, y: s.lost.y, a: s.lost.a, walk: s.lost.walk, moving: s.lost.moving, follow: !!s.lost.follow, by: s.lost.by ?? null } : null,
     }
     for (const g of this.guests.values()) {
@@ -637,6 +639,14 @@ export class GuestEngine extends Engine {
     // piedra de lava: si acaba de caer, también ves la caída (si ya estaba al entrar, no)
     if (d.lavaRock && !s.lavaRock && this.rockKnown && !d.final) this.rockFall = { x: d.lavaRock.x, y: d.lavaRock.y, t: 0, hit: false }
     s.lavaRock = d.lavaRock
+    // contador del equipo: lo lleva el anfitrión; si se ha cumplido una meta, el aviso sale en tu idioma
+    if (d.team) {
+      if (this.teamSeen != null && d.team.goal > this.teamSeen) this.notices.push(t('team.reached', { g: fmt(teamGoal(d.team.goal - 1)), c: fmt(d.team.coins) }))
+      this.teamSeen = d.team.goal
+      s.teamKg = d.team.kg
+      s.teamGoal = d.team.goal
+    }
+
     this.rockKnown = true
     // jefe final: lo lleva el anfitrión; aquí se dibuja (y se mueve suave entre foto y foto)
     if (you.down && !this.down) { this.death = 'down'; sfx('die') } // derribado contra el jefe final → Observar
@@ -665,7 +675,14 @@ export class GuestEngine extends Engine {
       seen.add(p.id)
       let m = this.mateMap.get(p.id)
       if (!m) { m = { ...makeMate(p.id), x: p.x, y: p.y }; this.mateMap.set(p.id, m) }
-      if (m.loc !== p.loc) { m.x = p.x; m.y = p.y } // ha cambiado de sitio: sin deslizarse
+      if (m.loc !== p.loc) { m.x = p.x; m.y = p.y; m.vtx = m.vty = 0 } // ha cambiado de sitio: sin deslizarse
+      else if (p.moving && m.tx != null) {
+        // velocidad entre foto y foto: entre una y otra se le adivina el camino (llegan a tirones)
+        const cap = 4000
+        m.vtx = Math.max(-cap, Math.min(cap, wrapD(p.x - m.tx, WORLD_W) / SNAP_EVERY))
+        m.vty = Math.max(-cap, Math.min(cap, wrapD(p.y - m.ty, WORLD_H) / SNAP_EVERY))
+      } else m.vtx = m.vty = 0
+      m.tT = performance.now() / 1000
       Object.assign(m, { loc: p.loc, tx: p.x, ty: p.y, ta: p.a, moving: p.moving, aimA: p.aimA, suit: p.suit, lv: p.lv, tipOff: p.tipOff, fill: p.fill, down: !!p.down })
       if (p.id === 1) this.host = p
     }
@@ -807,8 +824,14 @@ export class GuestEngine extends Engine {
     }
     // lo de los demás se mueve suave entre foto y foto; solo se ven los que están en el mismo sitio que tú
     const here = this.loc()
+    const nowS = performance.now() / 1000
     for (const m of this.mates) {
-      chase(m, dt)
+      if (m.tx != null) {
+        const age = Math.min(0.25, nowS - (m.tT ?? nowS))
+        const gx = mod(m.tx + (m.vtx || 0) * age, WORLD_W), gy = mod(m.ty + (m.vty || 0) * age, WORLD_H)
+        if (Math.hypot(wrapD(gx - m.x, WORLD_W), wrapD(gy - m.y, WORLD_H)) > 1500) { m.x = gx; m.y = gy } // teletransporte de verdad
+        else { const f = Math.min(1, dt * 12); m.x = mod(m.x + wrapD(gx - m.x, WORLD_W) * f, WORLD_W); m.y = mod(m.y + wrapD(gy - m.y, WORLD_H) * f, WORLD_H) }
+      }
       if (m.moving) m.walk += dt * 11
       if (m.ta != null) { let da = m.ta - m.a; da = Math.atan2(Math.sin(da), Math.cos(da)); m.a += da * Math.min(1, dt * 14) }
       m.hidden = m.loc !== 'moon' || here !== 'moon'

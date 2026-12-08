@@ -3,6 +3,7 @@ import { btn, panel } from './Hud'
 import { onSettings, setSetting, settings } from '../settings'
 import { toggleFullscreen } from '../ui'
 import { sfx } from '../game/audio'
+import { LANGS, useLang } from '../i18n'
 
 function Toggle({ on, onChange }) {
   return (
@@ -35,23 +36,30 @@ export default function Settings({ onClose }) {
     return () => document.removeEventListener('fullscreenchange', f)
   }, [])
   const set = (k) => (x) => setSetting(k, x)
+  const t = useLang()
   return (
     <div className="absolute inset-0 z-40 grid place-items-center bg-slate-950/60 backdrop-blur-sm font-game text-white" onMouseDown={onClose}>
       <div className={`${panel} w-[min(520px,94%)]`} onMouseDown={(e) => e.stopPropagation()}>
         <div className="ui-hazard h-2" />
         <div className="px-6 pt-4 pb-5">
-          <h2 className="text-2xl font-bold tracking-wide">AJUSTES</h2>
+          <h2 className="text-2xl font-bold tracking-wide">{t('set.title')}</h2>
           <div className="mt-3">
-            <span className="ui-label">Sonido</span>
-            <Row label="Música"><Slider value={v.music} onChange={set('music')} /></Row>
-            <Row label="Efectos"><Slider value={v.sfx} onChange={set('sfx')} onRelease={() => sfx('coin')} /></Row>
-            <span className="ui-label mt-4 block">Imagen</span>
-            {document.fullscreenEnabled && <Row label="Pantalla completa"><Toggle on={full} onChange={toggleFullscreen} /></Row>}
-            <Row label="Temblor de pantalla"><Toggle on={v.shake} onChange={set('shake')} /></Row>
-            <Row label="Mostrar FPS"><Toggle on={v.fps} onChange={set('fps')} /></Row>
+            <span className="ui-label">{t('set.lang')}</span>
+            <div className="flex gap-2 py-2 border-b border-white/5">
+              {LANGS.map((l) => (
+                <button key={l.id} onClick={() => setSetting('lang', l.id)} className={`${btn} flex-1 py-1.5 text-sm border ${v.lang === l.id ? 'bg-emerald-500/30 border-emerald-400 text-white' : 'bg-slate-800 border-slate-600 text-slate-300 hover:bg-slate-700'}`}>{l.name}</button>
+              ))}
+            </div>
+            <span className="ui-label mt-4 block">{t('set.sound')}</span>
+            <Row label={t('set.music')}><Slider value={v.music} onChange={set('music')} /></Row>
+            <Row label={t('set.sfx')}><Slider value={v.sfx} onChange={set('sfx')} onRelease={() => sfx('coin')} /></Row>
+            <span className="ui-label mt-4 block">{t('set.image')}</span>
+            {document.fullscreenEnabled && <Row label={t('set.full')}><Toggle on={full} onChange={toggleFullscreen} /></Row>}
+            <Row label={t('set.shake')}><Toggle on={v.shake} onChange={set('shake')} /></Row>
+            <Row label={t('set.fps')}><Toggle on={v.fps} onChange={set('fps')} /></Row>
           </div>
           <div className="mt-5 flex justify-end">
-            <button onClick={onClose} className={`${btn} px-6 py-2 text-sm bg-[var(--color-hazard)] text-slate-950 hover:brightness-110`}>Aceptar</button>
+            <button onClick={onClose} className={`${btn} px-6 py-2 text-sm bg-[var(--color-hazard)] text-slate-950 hover:brightness-110`}>{t('set.ok')}</button>
           </div>
         </div>
       </div>

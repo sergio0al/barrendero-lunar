@@ -18,7 +18,8 @@ import { suitById } from './suits'
 import { drawCrew, drawStray, makeCrew, roomHost, updateCrew } from './crew'
 import { LOST_EVERY, LOST_LEAVE, LOST_TALK, VISITORS, hasSkill, visitorById } from './visitors'
 import { FIRST_QUEST, QUESTS, QUEST_GAP, makeQuest, questDone } from './quests'
-import { fireMate, freeId, makeMate, mateTip, moonPlayers, playerSuit, updateMate } from './coop'
+import { fireMate, freeId, makeMate, mateTip, moonPlayers, playerSuit, tickTeam, updateMate } from './coop'
+import { t } from '../i18n'
 import { fx, gunOf, lvOf } from './skills'
 import { BEACON_R, MACHINES, beacons, drawBeacon, drawCaveExit, refineRate } from './structures'
 import { caveFlow, navStep } from './nav'
@@ -2693,6 +2694,8 @@ export class Engine {
     this.updateBossDeath(dt)
     this.walk(dt)
     for (const m of this.mates) updateMate(this, m, dt)
+    tickTeam(this, (g, coins) => this.notices.push(t('team.reached', { g: fmt(g), c: fmt(coins) }))) // contador del equipo (cooperativo)
+
     if (!this.pl.moving || this.trans) this.staminaMul(dt, false) // quieto (o entrando/saliendo): recuperas estamina
     this.updateShards(dt)
     this.updateLost(dt)

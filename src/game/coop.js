@@ -78,19 +78,36 @@ export function updateMate(eng, m, dt) {
 
 // Compañero online: su navegador manda dónde está y qué hace; aquí se barre, se pica y se dispara por él.
 // Va por su cuenta: puede estar en la superficie aunque el anfitrión esté dentro de la base o de una cueva
+const INPUT_GAP = 1 / 20 // s entre mensajes del invitado (como INPUT_EVERY en online.js)
+
 function updateRemote(eng, m, dt) {
   const inp = m.input
   const loc = inp?.loc ?? 'moon'
   if (loc !== m.loc) m.vx = m.vy = m.vix = m.viy = null // ha cambiado de sitio: sin deslizarse
   m.loc = loc
   if (inp) {
+    // los mensajes llegan a tirones (y más con alguien lejos): con la velocidad de los dos últimos
+    // se adivina dónde va entre mensaje y mensaje, y se dibuja suave hacia ahí (sin teletransportes)
+    const now = performance.now() / 1000
+    if (inp !== m.lastInp) {
+      const prev = m.lastInp
+      if (prev && prev.loc === inp.loc && inp.moving) {
+        const cap = 4000
+        m.ivx = Math.max(-cap, Math.min(cap, wrapD(inp.x - prev.x, WORLD_W) / INPUT_GAP))
+        m.ivy = Math.max(-cap, Math.min(cap, wrapD(inp.y - prev.y, WORLD_H) / INPUT_GAP))
+      } else m.ivx = m.ivy = 0
+      m.lastInp = inp
+      m.inT = now
+    }
+    const age = Math.min(0.25, now - (m.inT ?? now))
+    const gx = mod(inp.x + (m.ivx || 0) * age, WORLD_W), gy = mod(inp.y + (m.ivy || 0) * age, WORLD_H)
     // se dibuja suave entre mensaje y mensaje, y las piernas se mueven aquí (no a saltos)
     if (m.moving) m.walk += dt * 11
     let da = inp.a - m.a
     da = Math.atan2(Math.sin(da), Math.cos(da))
     m.a += da * Math.min(1, dt * 14)
-    if (loc === 'base') follow(m, 'vix', 'viy', inp.x, inp.y, dt)
-    else follow(m, 'vx', 'vy', inp.x, inp.y, dt)
+    if (loc === 'base') follow(m, 'vix', 'viy', gx, gy, dt)
+    else follow(m, 'vx', 'vy', gx, gy, dt)
   }
   if (m.loc === 'base') { m.ix = inp.x; m.iy = inp.y; m.moving = inp.moving; m.fill = m.p.bucket / eng.capacity(m.p) }
   // en una cueva: x, y son las de la cueva (los disparos y los golpes los lleva la cueva, ver updateCombat)
@@ -119,8 +136,8 @@ function updateRemote(eng, m, dt) {
 // Posición para dibujar (kx, ky) que sigue suave a la de verdad (x, y); si da un salto grande, salta
 function follow(m, kx, ky, x, y, dt) {
   const dx = wrapD(x - (m[kx] ?? x), WORLD_W), dy = wrapD(y - (m[ky] ?? y), WORLD_H)
-  if (m[kx] == null || Math.hypot(dx, dy) > 300) { m[kx] = x; m[ky] = y; return }
-  const f = Math.min(1, dt * 15)
+  if (m[kx] == null || Math.hypot(dx, dy) > 1500) { m[kx] = x; m[ky] = y; return } // solo salta si de verdad se ha teletransportado
+  const f = Math.min(1, dt * 12)
   m[kx] = mod(m[kx] + dx * f, WORLD_W)
   m[ky] = mod(m[ky] + dy * f, WORLD_H)
 }
@@ -202,4 +219,34 @@ export function moonPlayers(eng) {
   const out = [{ host: true, x: eng.s.px, y: eng.s.py }]
   if (eng.s.scene === 'moon') for (const m of eng.mates) if (!m.hidden) out.push(m)
   return out
+}
+
+// ---- Contador del equipo (cooperativo): kg barridos entre todos los de la partida
+// Lo lleva el anfitrión en su partida (s.teamKg, se guarda) y se lo manda a los invitados en cada foto.
+// Cuenta lo que barre cada uno (su total sube) y los robots; al llegar a cada meta, monedas para todos.
+export const teamGoal = (i) => 1000 * 5 ** i // 1 000, 5 000, 25 000, 125 000… kg
+
+export function tickTeam(eng, onGoal) {
+  const s = eng.s
+  s.teamKg ??= 0
+  s.teamGoal ??= 0
+  const last = (eng.teamLast ??= new Map())
+  const now = new Map([[1, s.total]])
+  for (const m of eng.mates) if (m.p) now.set(m.id, m.p.total) // invitados online (los locales comparten tu bidón y tu total)
+  // solo cuenta si de verdad hay equipo: tú solo, el contador no corre
+  if (eng.party() < 2) { eng.teamLast = now; return }
+  for (const [id, tot] of now) {
+    const prev = last.get(id)
+    if (prev != null && tot > prev) s.teamKg += tot - prev // quien entra a media partida no suma lo que traía
+  }
+  eng.teamLast = now
+  while (s.teamKg >= teamGoal(s.teamGoal)) {
+    const g = teamGoal(s.teamGoal)
+    const coins = Math.floor(g * 0.1 * eng.price())
+    s.coins += coins
+    for (const m of eng.mates) if (m.p) m.p.coins += coins
+    s.teamGoal++
+    s.teamCoins = coins // lo último que dio una meta (los invitados lo enseñan en su aviso)
+    onGoal?.(g, coins)
+  }
 }

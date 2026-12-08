@@ -7,6 +7,7 @@ import Patches from './Patches'
 import { VERSION } from '../game/patches'
 import Settings from './Settings'
 import { setMood } from '../game/audio'
+import { locale, useLang } from '../i18n'
 
 // ---------------------------------------------------------------- fondo animado
 const rnd = (i, k) => { const s = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return s - Math.floor(s) }
@@ -74,41 +75,42 @@ function Backdrop() {
 // ---------------------------------------------------------------- tarjetas de partida
 function SlotCard({ slot, info, onPlay, onDelete }) {
   const [confirm, setConfirm] = useState(false)
-  const date = info?.savedAt ? new Date(info.savedAt).toLocaleString('es-ES', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : null
+  const t = useLang()
+  const date = info?.savedAt ? new Date(info.savedAt).toLocaleString(locale(), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : null
   return (
     <div className={`${panel} flex flex-col px-4 pt-3 pb-4 min-h-[230px]`}>
       <div className="flex items-center justify-between">
-        <span className="ui-label">Ranura {slot}</span>
-        {info && <span className="text-[11px] font-bold text-slate-400">{date ? `Guardada ${date}` : 'Guardada'}</span>}
+        <span className="ui-label">{t('slot.slot', { n: slot })}</span>
+        {info && <span className="text-[11px] font-bold text-slate-400">{date ? t('slot.savedAt', { d: date }) : t('slot.saved')}</span>}
       </div>
       {info ? (
         <>
-          <div className="mt-1 text-xl font-bold">Partida {slot}</div>
+          <div className="mt-1 text-xl font-bold">{t('slot.game', { n: slot })}</div>
           <div className="mt-2 flex items-center gap-2 text-2xl font-bold tabular-nums">
             <Coin className="size-5 text-amber-300" /> {fmt(info.coins)}
           </div>
           <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-[13px]">
-            <span className="text-slate-400">Satélite</span><span className="text-right font-bold">{info.moonName.replace('Luna ', '')}</span>
-            <span className="text-slate-400">Sectores</span><span className="text-right font-bold tabular-nums">{info.done}/{info.zones}</span>
-            <span className="text-slate-400">Robots</span><span className="text-right font-bold">{info.robots}/4</span>
-            <span className="text-slate-400">Nave</span><span className="text-right font-bold">{info.superShip ? 'Montada ✓' : `${info.parts}/${info.totalParts} piezas`}</span>
+            <span className="text-slate-400">{t('slot.moon')}</span><span className="text-right font-bold">{info.moonName.replace('Luna ', '')}</span>
+            <span className="text-slate-400">{t('slot.sectors')}</span><span className="text-right font-bold tabular-nums">{info.done}/{info.zones}</span>
+            <span className="text-slate-400">{t('slot.robots')}</span><span className="text-right font-bold">{info.robots}/4</span>
+            <span className="text-slate-400">{t('slot.ship')}</span><span className="text-right font-bold">{info.superShip ? t('slot.built') : t('slot.parts', { n: info.parts, m: info.totalParts })}</span>
           </div>
           <div className="mt-auto pt-3 flex gap-2">
-            <button onClick={onPlay} className={`${btn} flex-1 py-2 text-sm bg-[var(--color-hazard)] text-slate-950 hover:brightness-110`}>Continuar</button>
+            <button onClick={onPlay} className={`${btn} flex-1 py-2 text-sm bg-[var(--color-hazard)] text-slate-950 hover:brightness-110`}>{t('slot.continue')}</button>
             {confirm ? (
-              <button onClick={onDelete} onMouseLeave={() => setConfirm(false)} className={`${btn} px-3 py-2 text-xs bg-red-600 hover:bg-red-500 text-white`}>¿Seguro?</button>
+              <button onClick={onDelete} onMouseLeave={() => setConfirm(false)} className={`${btn} px-3 py-2 text-xs bg-red-600 hover:bg-red-500 text-white`}>{t('slot.sure')}</button>
             ) : (
-              <button onClick={() => setConfirm(true)} className={`${btn} px-3 py-2 text-xs bg-slate-700 hover:bg-slate-600 text-slate-200`}>Borrar</button>
+              <button onClick={() => setConfirm(true)} className={`${btn} px-3 py-2 text-xs bg-slate-700 hover:bg-slate-600 text-slate-200`}>{t('slot.delete')}</button>
             )}
           </div>
         </>
       ) : (
         <>
-          <div className="mt-1 text-xl font-bold text-slate-500">Vacía</div>
+          <div className="mt-1 text-xl font-bold text-slate-500">{t('slot.empty')}</div>
           <div className="mt-3 flex-1 grid place-items-center border border-dashed border-slate-700 text-[13px] text-slate-500">
-            Sin datos de operario
+            {t('slot.noData')}
           </div>
-          <button onClick={onPlay} className={`${btn} mt-3 py-2 text-sm bg-emerald-500 hover:bg-emerald-400 text-slate-950`}>Nueva partida</button>
+          <button onClick={onPlay} className={`${btn} mt-3 py-2 text-sm bg-emerald-500 hover:bg-emerald-400 text-slate-950`}>{t('slot.new')}</button>
         </>
       )}
     </div>
@@ -119,6 +121,7 @@ function SlotCard({ slot, info, onPlay, onDelete }) {
 // (con qué partida tuya entras: tu dinero y tus mejoras van contigo, y lo que ganes se guarda en ella)
 function JoinDialog({ onJoin, onClose }) {
   const [code, setCode] = useState('')
+  const t = useLang()
   const saved = SLOTS.filter((s) => slotInfo(s))
   const empty = SLOTS.filter((s) => !slotInfo(s))
   // por defecto se guarda: en tu partida, o si no tienes, en una ranura vacía
@@ -129,39 +132,39 @@ function JoinDialog({ onJoin, onClose }) {
       <div className={`${panel} w-[min(420px,94%)]`} onMouseDown={(e) => e.stopPropagation()}>
         <div className="ui-hazard h-2" />
         <form className="px-6 pt-4 pb-5 flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); if (ok) onJoin(code, slot) }}>
-          <h2 className="text-2xl font-bold tracking-wide">UNIRSE A PARTIDA</h2>
-          <p className="text-sm text-slate-300">Pide el código a tu amigo: lo ve en su menú de pausa (Esc → Jugar online → Crear sala).</p>
+          <h2 className="text-2xl font-bold tracking-wide">{t('join.title')}</h2>
+          <p className="text-sm text-slate-300">{t('join.help')}</p>
           <input
             autoFocus
             value={code}
             onChange={(e) => setCode(e.target.value.toUpperCase())}
             maxLength={8}
-            placeholder="CÓDIGO"
+            placeholder={t('join.code')}
             className="bg-slate-900 border border-slate-600 px-4 py-3 text-center text-3xl font-bold tracking-[0.4em] text-white placeholder:text-slate-600 focus:outline-none focus:border-amber-400"
           />
-          <span className="ui-label">Entrar con</span>
+          <span className="ui-label">{t('join.with')}</span>
           <div className="flex flex-col gap-1.5">
             {saved.map((s) => {
               const info = slotInfo(s)
               return (
                 <button type="button" key={s} onClick={() => setSlot(s)} className={`flex items-center justify-between border px-3 py-2 text-left text-sm font-bold ${slot === s ? 'border-sky-400 bg-sky-500/20' : 'border-slate-600 bg-slate-800/60 hover:bg-slate-700'}`}>
-                  <span>Partida {s}</span>
+                  <span>{t('slot.game', { n: s })}</span>
                   <span className="flex items-center gap-1 text-amber-300"><Coin className="size-4" /> {fmt(info.coins)}</span>
                 </button>
               )
             })}
             {empty.map((s) => (
               <button type="button" key={s} onClick={() => setSlot(s)} className={`border px-3 py-2 text-left text-sm font-bold ${slot === s ? 'border-sky-400 bg-sky-500/20' : 'border-slate-600 bg-slate-800/60 hover:bg-slate-700'}`}>
-                Ranura {s} vacía <span className="font-normal text-slate-400">(empiezas de cero y se guarda aquí)</span>
+                {t('join.emptySlot', { n: s })} <span className="font-normal text-slate-400">{t('join.emptyHint')}</span>
               </button>
             ))}
             <button type="button" onClick={() => setSlot(null)} className={`border px-3 py-2 text-left text-sm font-bold ${slot === null ? 'border-sky-400 bg-sky-500/20' : 'border-slate-600 bg-slate-800/60 hover:bg-slate-700'}`}>
-              Sin partida <span className="font-normal text-slate-400">(empiezas de cero y no se guarda)</span>
+              {t('join.none')} <span className="font-normal text-slate-400">{t('join.noneHint')}</span>
             </button>
           </div>
           <div className="flex gap-3">
-            <button type="button" onClick={onClose} className={`${btn} flex-1 py-2.5 text-sm bg-slate-700 hover:bg-slate-600 text-white`}>Cancelar</button>
-            <button type="submit" disabled={!ok} className={`${btn} flex-1 py-2.5 text-sm bg-sky-500 hover:bg-sky-400 text-slate-950 disabled:opacity-40`}>Unirse</button>
+            <button type="button" onClick={onClose} className={`${btn} flex-1 py-2.5 text-sm bg-slate-700 hover:bg-slate-600 text-white`}>{t('join.cancel')}</button>
+            <button type="submit" disabled={!ok} className={`${btn} flex-1 py-2.5 text-sm bg-sky-500 hover:bg-sky-400 text-slate-950 disabled:opacity-40`}>{t('join.go')}</button>
           </div>
         </form>
       </div>
@@ -175,6 +178,7 @@ export default function StartMenu({ onPlay, onJoin, notice }) {
   const [settings, setSettings] = useState(false)
   const [join, setJoin] = useState(false)
   const [patches, setPatches] = useState(false)
+  const t = useLang()
   const infos = SLOTS.map(slotInfo)
   useEffect(() => setMood('menu'), []) // música tranquila en el menú
   return (
@@ -190,12 +194,12 @@ export default function StartMenu({ onPlay, onJoin, notice }) {
             <span className="text-[var(--color-hazard)]">LUNAR</span>
           </h1>
           <p className="mt-3 max-w-md text-sm font-semibold text-slate-300">
-            Flota de Limpieza Estelar · Estación B-07. Tu nave se estrelló. La Luna está llena de polvo. Hay trabajo que hacer.
+            {t('menu.tagline')}
           </p>
         </div>
         {/* partidas */}
         <div>
-          <span className="ui-label">Selecciona una partida</span>
+          <span className="ui-label">{t('menu.pick')}</span>
           <div className="mt-2 grid gap-4 md:grid-cols-3">
             {SLOTS.map((slot, i) => (
               <SlotCard
@@ -209,11 +213,12 @@ export default function StartMenu({ onPlay, onJoin, notice }) {
           </div>
         </div>
         <div className="flex items-center gap-3">
-          <button onClick={() => setJoin(true)} className={`${btn} px-5 py-2.5 text-sm bg-sky-500 hover:bg-sky-400 text-slate-950`}>Unirse a partida online</button>
-          <button onClick={() => setSettings(true)} className={`${btn} px-5 py-2.5 text-sm bg-slate-700 hover:bg-slate-600 text-white`}>⚙ Ajustes</button>
-          <button onClick={() => setPatches(true)} className={`${btn} px-5 py-2.5 text-sm bg-slate-700 hover:bg-slate-600 text-white`}>Últimas actualizaciones</button>
+          <button onClick={() => setJoin(true)} className={`${btn} px-5 py-2.5 text-sm bg-sky-500 hover:bg-sky-400 text-slate-950`}>{t('menu.join')}</button>
+          <button onClick={() => setSettings(true)} className={`${btn} px-5 py-2.5 text-sm bg-slate-700 hover:bg-slate-600 text-white`}>{t('menu.settings')}</button>
+          <button onClick={() => setPatches(true)} className={`${btn} px-5 py-2.5 text-sm bg-slate-700 hover:bg-slate-600 text-white`}>{t('menu.patches')}</button>
           <span className="hide-touch flex items-center gap-1.5 bg-slate-950/85 border border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-300">
-            En partida: <Key k="Esc" /> pausa · <Key k="L" /> logros · <Key k="E" /> entrar en cuevas
+            {t('menu.keys')} <Key k="Esc" /> {t('menu.kPause')} · <Key k="L" /> {t('menu.kAch')} · <Key k="E" /> {t('menu.kCave')}
+
           </span>
           <span className="ml-auto bg-slate-950/85 border border-slate-700 px-3 py-1.5 text-[11px] font-bold tracking-widest text-slate-400">{VERSION} · BUILD LUNAR</span>
         </div>
