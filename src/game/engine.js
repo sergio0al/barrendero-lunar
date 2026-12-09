@@ -1952,6 +1952,7 @@ export class Engine {
       this.aimA = target ?? this.pl.a
       if (wantFire && this.fireCd <= 0) {
         this.fireCd = 1 / gun.rate
+        this.shotAt = performance.now() // para el retroceso, el fogonazo y que el barrendero se gire a apuntar
         for (let i = 0; i < gun.shots; i++) {
           const a = this.aimA + (gun.shots > 1 ? (i / (gun.shots - 1) - 0.5) * gun.spread * 2 : 0)
           this.bullets.push({ x: sp.px + Math.cos(a) * 20, y: sp.py + Math.sin(a) * 20, sx: sp.px, sy: sp.py, a, life: gun.life ?? 1.1, dmg: gun.dmg, pierce: gun.pierce, hits: new Set(), color: gun.color, speed: gun.speed, crit: fx.crit(s), heat: gun.heat, freeze: gun.freeze, splash: gun.splash })
@@ -3620,7 +3621,7 @@ export class Engine {
       const gun = weapon(this.s.lv.gun)
       const gx = cx + Math.cos(p.a) * 17, gy = cy + Math.sin(p.a) * 17
       drawPlayer(g, cx, cy, p.a, p.walk, false, gun.dmg > 0 ? { x: gx, y: gy } : null, this.s.bucket / this.capacity(), p.moving, t, look)
-      if (gun.dmg > 0) drawWeapon(g, gun.id, gx, gy, this.final ? this.aimA : p.a, 1)
+      if (gun.dmg > 0) drawWeapon(g, gun.id, gx, gy, this.final ? this.aimA : p.a, 1, this.shotFlash())
       return
     }
     if (onVehicle) drawVehicle(g, veh.id, cx, cy, p.a, t, !inCave) // en la cueva no se barre: sin cepillo
@@ -3634,15 +3635,31 @@ export class Engine {
       ty = cy + Math.sin(p.a) * reach + Math.cos(p.a) * sway
     }
     drawTool(g, tool(this.s.lv.size).id, tx, ty, r, Math.atan2(cy - ty, cx - tx) - HANDLE, this.room() <= 0, t)
+    const gun = weapon(this.s.lv.gun)
+    // disparando (en la Luna, a pie o en vehículo): el barrendero se gira hacia donde apunta y agarra el arma con
+    // las dos manos delante, visto desde arriba; al dejar de disparar vuelve poco a poco a llevar la herramienta
+    const shooting = gun.dmg > 0 && this.s.scene === 'moon' && performance.now() - (this.shotAt ?? -1e9) < 600
+    const dt = Math.min(0.05, Math.max(0, t - (this.aimDrawT ?? t))); this.aimDrawT = t
+    this.aimK = Math.max(0, Math.min(1, (this.aimK ?? 0) + (shooting ? dt * 10 : -dt * 4)))
+    if (this.aimK > 0) {
+      let da = this.aimA - p.a; da = Math.atan2(Math.sin(da), Math.cos(da))
+      const ba = p.a + da * this.aimK // el cuerpo gira de la marcha al blanco
+      const gx = cx + Math.cos(ba) * 17, gy = cy + Math.sin(ba) * 17
+      drawPlayer(g, cx, cy, ba, p.walk, !!veh.w && onVehicle, { x: gx, y: gy }, this.s.bucket / this.capacity(), p.moving, t, look)
+      drawWeapon(g, gun.id, gx, gy, ba, 1, this.shotFlash())
+      return
+    }
     const k = (BODY_R + 5) / Math.max(1, Math.hypot(tx - cx, ty - cy))
     drawPlayer(g, cx, cy, p.a, p.walk, !!veh.w && onVehicle, { x: cx + (tx - cx) * k, y: cy + (ty - cy) * k }, this.s.bucket / this.capacity(), p.moving, t, look)
-    // arma en la otra mano, apuntando
-    const gun = weapon(this.s.lv.gun)
+    // sin disparar: el arma va colgada a la espalda, como un rifle con correa
     if (gun.dmg > 0) {
-      const side = p.a - Math.PI / 2
-      drawWeapon(g, gun.id, cx + Math.cos(side) * 12, cy + Math.sin(side) * 12, this.s.scene === 'moon' ? this.aimA : p.a, 1)
+      const back = p.a + Math.PI
+      drawWeapon(g, gun.id, cx + Math.cos(back) * 4 + Math.cos(p.a - Math.PI / 2) * 9, cy + Math.sin(back) * 4 + Math.sin(p.a - Math.PI / 2) * 9, p.a + Math.PI * 0.75, 0.8)
     }
   }
+
+  // Fogonazo del último disparo: 1 justo al disparar … 0 a los 120 ms
+  shotFlash() { return Math.max(0, 1 - (performance.now() - (this.shotAt ?? -1e9)) / 120) }
 
   // Compañero (cooperativo): a pie, con la herramienta, el arma y una etiqueta encima
   // Con su propio equipo si se sabe (m.lv: lo manda el anfitrión · m.p: invitado online); si no, el de la partida y a pie

@@ -98,32 +98,168 @@ export function drawBlast(g, x, y, r, k, color = '#fb923c') {
 const circle = (g, x, y, r) => { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2) }
 function rr(g, x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, Math.max(0, r)) } // radio nunca negativo
 
-// Arma vista desde arriba, apuntando hacia +x
-export function drawWeapon(g, id, x, y, a, k = 1) {
+// Arma vista desde arriba, apuntando hacia +x (el origen es la empuñadura).
+// fire = 0…1: acaba de disparar (retroceso y fogonazo en la boca). Cada arma tiene su forma y su gracia.
+const poly2 = (g, pts) => { g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath() }
+const glow = (g, x, y, r, col, a = 1) => {
+  const gr = g.createRadialGradient(x, y, 0, x, y, r)
+  gr.addColorStop(0, col); gr.addColorStop(1, 'rgba(0,0,0,0)')
+  g.globalAlpha *= a; g.fillStyle = gr; circle(g, x, y, r); g.fill(); g.globalAlpha /= a
+}
+const DARK = '#1e293b', MID = '#475569', LIGHT = '#94a3b8', EDGE = '#0f172a'
+const body = (g, x, y, w, h, r, col = DARK) => { rr(g, x, y, w, h, r); g.fillStyle = col; g.fill(); g.strokeStyle = EDGE; g.lineWidth = 1.2; g.stroke() }
+const WDRAW = {
+  // pistola de rayos retro: cuerpo redondo, aletas y bombilla roja
+  pistol(g, t, c) {
+    body(g, -4, -3, 9, 6, 2)
+    body(g, 1, -5, 12, 10, 5, '#b91c1c')
+    g.fillStyle = '#fecaca'; rr(g, 3, -4, 7, 2.5, 1); g.fill()
+    for (const s of [-1, 1]) { poly2(g, [[4, s * 5], [9, s * 8.5], [11, s * 5]]); g.fillStyle = '#7f1d1d'; g.fill() }
+    body(g, 12, -2, 5, 4, 1.5, MID)
+    glow(g, 17, 0, 5, c, 0.6 + 0.4 * Math.sin(t * 6)); g.fillStyle = c; circle(g, 17, 0, 2); g.fill()
+    return 18
+  },
+  // rifle de plasma: largo y fino, con mira y ranuras que brillan
+  rifle(g, t, c) {
+    body(g, -8, -3, 8, 6, 2, MID)
+    body(g, -1, -3.5, 22, 7, 2.5)
+    body(g, 4, -6, 9, 3, 1.5, MID); g.fillStyle = c; g.fillRect(11, -5.5, 2, 2) // mira
+    for (let k = 0; k < 4; k++) { g.fillStyle = c; g.globalAlpha = 0.5 + 0.5 * Math.sin(t * 8 - k); g.fillRect(3 + k * 4, 0.5, 2.5, 1.8); g.globalAlpha = 1 }
+    body(g, 20, -1.8, 7, 3.6, 1.5, LIGHT)
+    return 27
+  },
+  // blaster triple: tres cañones en abanico y un tambor que gira
+  triple(g, t, c) {
+    for (const s of [-1, 0, 1]) { g.save(); g.rotate(s * 0.14); body(g, 4, -1.6, 17, 3.2, 1.5, s ? MID : DARK); g.fillStyle = c; g.fillRect(19, -1.2, 2.5, 2.4); g.restore() }
+    body(g, -5, -6, 12, 12, 4, '#3f6212')
+    g.save(); g.translate(1, 0); g.rotate(t * 3)
+    for (let k = 0; k < 6; k++) { g.rotate(Math.PI / 3); g.fillStyle = '#d9f99d'; circle(g, 3, 0, 1.3); g.fill() }
+    g.restore()
+    return 21
+  },
+  // cañón de rayos: bobinas que se encienden en cadena
+  ray(g, t, c) {
+    body(g, -6, -4, 10, 8, 3)
+    body(g, 2, -3, 22, 6, 2, MID)
+    for (let k = 0; k < 4; k++) {
+      const on = 0.35 + 0.65 * Math.max(0, Math.sin(t * 10 - k * 1.2))
+      g.fillStyle = '#581c87'; rr(g, 5 + k * 4.5, -6, 3, 12, 1.5); g.fill()
+      g.fillStyle = c; g.globalAlpha = on; rr(g, 5.5 + k * 4.5, -5.5, 2, 11, 1); g.fill(); g.globalAlpha = 1
+    }
+    glow(g, 25, 0, 6, c, 0.7); g.fillStyle = '#fff'; circle(g, 24, 0, 1.6); g.fill()
+    return 25
+  },
+  // lanzador nova: robusto y dorado, con una estrella que gira dentro
+  nova(g, t, c) {
+    body(g, -6, -5, 12, 10, 3)
+    body(g, 2, -6.5, 24, 13, 5, '#a16207')
+    g.fillStyle = '#fde68a'; rr(g, 4, -5.5, 20, 3, 1.5); g.fill()
+    g.save(); g.translate(12, 1.5); g.rotate(t * 2.5)
+    poly2(g, Array.from({ length: 10 }, (_, i) => { const r = i % 2 ? 1.8 : 4.5, a = (i / 10) * Math.PI * 2; return [Math.cos(a) * r, Math.sin(a) * r] }))
+    g.fillStyle = c; g.fill(); g.restore()
+    for (const s of [-1, 1]) body(g, 22, s * 3 - 1.5, 7, 3, 1.5, MID)
+    return 28
+  },
+  // lanzallamas: depósito rojo con manguera y llama piloto que baila
+  flamer(g, t, c) {
+    body(g, -8, 3, 16, 8, 4, '#b91c1c'); g.fillStyle = '#fca5a5'; g.fillRect(-6, 4.5, 12, 1.5)
+    g.strokeStyle = EDGE; g.lineWidth = 2; g.beginPath(); g.moveTo(-2, 3); g.quadraticCurveTo(2, 0, 6, 0); g.stroke()
+    body(g, -3, -3, 14, 6, 2)
+    body(g, 10, -2.5, 12, 5, 1.5, MID)
+    poly2(g, [[21, -2.5], [26, -4.5], [26, 4.5], [21, 2.5]]); g.fillStyle = LIGHT; g.fill(); g.strokeStyle = EDGE; g.lineWidth = 1; g.stroke()
+    const f = 0.7 + 0.3 * Math.sin(t * 25) * Math.sin(t * 13)
+    glow(g, 28, 0, 7 * f, '#fdba74', 0.9); g.fillStyle = c; circle(g, 27.5, 0, 2.5 * f); g.fill()
+    return 28
+  },
+  // cañón de carámbanos: cuerpo de hielo con púas de cristal
+  icicle(g, t, c) {
+    body(g, -6, -4, 10, 8, 3, '#0c4a6e')
+    poly2(g, [[0, -6], [22, -3.5], [34, 0], [22, 3.5], [0, 6]]); g.fillStyle = '#bae6fd'; g.fill(); g.strokeStyle = '#0369a1'; g.lineWidth = 1.2; g.stroke()
+    g.fillStyle = 'rgba(255,255,255,0.8)'; poly2(g, [[3, -4], [20, -2.5], [20, -1], [3, -2]]); g.fill()
+    for (const [x, s] of [[6, -1], [12, 1], [17, -1]]) { poly2(g, [[x, s * 4], [x + 3, s * 10], [x + 5, s * 3.5]]); g.fillStyle = c; g.fill() }
+    glow(g, 33, 0, 5, '#e0f2fe', 0.5 + 0.5 * Math.sin(t * 4))
+    return 34
+  },
+  // granada de deshielo: tambor de granadas naranjas que gira y boca ancha
+  storm(g, t, c) {
+    body(g, -7, -4, 10, 8, 3)
+    body(g, 12, -4.5, 18, 9, 3, MID); g.fillStyle = EDGE; circle(g, 30, 0, 3.5); g.fill()
+    g.save(); g.translate(7, 0); g.rotate(t * 1.5)
+    g.fillStyle = DARK; circle(g, 0, 0, 8); g.fill(); g.strokeStyle = EDGE; g.lineWidth = 1.2; g.stroke()
+    for (let k = 0; k < 5; k++) { const a = (k / 5) * Math.PI * 2; g.fillStyle = c; circle(g, Math.cos(a) * 5, Math.sin(a) * 5, 2.2); g.fill() }
+    g.restore()
+    return 31
+  },
+  // cañón cuásar: anillo con una partícula que orbita el cañón
+  quasar(g, t, c) {
+    body(g, -6, -4.5, 12, 9, 3)
+    body(g, 4, -3.5, 26, 7, 3, '#831843')
+    g.fillStyle = '#fbcfe8'; g.fillRect(6, -2.5, 20, 1.5)
+    g.strokeStyle = c; g.lineWidth = 1.5; g.beginPath(); g.ellipse(16, 0, 9, 6.5, 0, 0, Math.PI * 2); g.stroke()
+    const a = t * 5, ox = 16 + Math.cos(a) * 9, oy = Math.sin(a) * 6.5
+    glow(g, ox, oy, 5, c, 0.9); g.fillStyle = '#fff'; circle(g, ox, oy, 1.6); g.fill()
+    glow(g, 31, 0, 4, c, 0.7)
+    return 31
+  },
+  // lanza púlsar: muy larga, con ondas de luz que corren hacia la punta
+  pulsar(g, t, c) {
+    body(g, -8, -4, 12, 8, 3)
+    body(g, 2, -2.5, 30, 5, 2, MID)
+    poly2(g, [[31, -5], [40, 0], [31, 5]]); g.fillStyle = '#fef08a'; g.fill(); g.strokeStyle = '#a16207'; g.lineWidth = 1; g.stroke()
+    for (let k = 0; k < 3; k++) { const f = (t * 1.6 + k / 3) % 1, x = 4 + f * 27; g.fillStyle = c; g.globalAlpha = Math.sin(f * Math.PI); rr(g, x, -4, 2.5, 8, 1); g.fill(); g.globalAlpha = 1 }
+    for (const s of [-1, 1]) { poly2(g, [[-2, s * 4], [-9, s * 10], [3, s * 4]]); g.fillStyle = '#a16207'; g.fill() }
+    return 40
+  },
+  // desintegrador nebular: una nube verde que se arremolina en una esfera
+  nebulon(g, t, c) {
+    body(g, -8, -5, 12, 10, 3)
+    body(g, 16, -3, 18, 6, 2, MID)
+    for (const s of [-1, 1]) body(g, 18, s * 6 - 1.5, 13, 3, 1.5, DARK)
+    g.save(); g.translate(10, 0)
+    g.fillStyle = '#064e3b'; circle(g, 0, 0, 8.5); g.fill(); g.strokeStyle = EDGE; g.lineWidth = 1.2; g.stroke()
+    g.rotate(t * 2)
+    for (let k = 0; k < 3; k++) { g.rotate((Math.PI * 2) / 3); g.fillStyle = c; g.globalAlpha = 0.55; g.beginPath(); g.ellipse(2.5, 0, 4.5, 2.2, 0.6, 0, Math.PI * 2); g.fill() }
+    g.globalAlpha = 1; g.fillStyle = '#d1fae5'; circle(g, 0, 0, 1.8); g.fill()
+    g.restore()
+    glow(g, 35, 0, 5, c, 0.7)
+    return 35
+  },
+  // cañón supernova: el más gordo, con un sol que late dentro de un anillo que gira y aletas
+  supernova(g, t, c) {
+    for (const s of [-1, 1]) { poly2(g, [[-4, s * 5], [-12, s * 14], [6, s * 7]]); g.fillStyle = '#9f1239'; g.fill(); g.strokeStyle = EDGE; g.lineWidth = 1; g.stroke() }
+    body(g, -8, -6, 14, 12, 4)
+    body(g, 4, -7, 30, 14, 6, '#881337')
+    body(g, 30, -4, 9, 8, 2, MID)
+    const pu = 0.5 + 0.5 * Math.sin(t * 7)
+    glow(g, 16, 0, 11, c, 0.5 + 0.4 * pu)
+    g.fillStyle = '#fff1f2'; circle(g, 16, 0, 3 + pu * 1.2); g.fill()
+    g.save(); g.translate(16, 0); g.rotate(t * 3)
+    g.strokeStyle = c; g.lineWidth = 1.5; g.setLineDash([3, 2.5]); circle(g, 0, 0, 6.5); g.stroke(); g.setLineDash([])
+    g.restore()
+    glow(g, 40, 0, 6, c, 0.8)
+    return 40
+  },
+}
+export function drawWeapon(g, id, x, y, a, k = 1, fire = 0) {
   if (id === 'none') return
-  const w = WEAPONS.find((q) => q.id === id)
+  const w = WEAPONS.find((q) => q.id === id), d = WDRAW[id]
+  if (!w || !d) return
+  const t = performance.now() / 1000
   g.save()
   g.translate(x, y)
   g.rotate(a)
   g.scale(k, k)
-  const len = { pistol: 14, rifle: 22, triple: 20, ray: 26, nova: 28, flamer: 24, icicle: 31, storm: 30, quasar: 32, pulsar: 34, nebulon: 35, supernova: 37 }[id] ?? 30
-  const big = id === 'pulsar' || id === 'nebulon' || id === 'supernova'
-  g.fillStyle = '#1f2937'
-  rr(g, -6, -4, len + 6, 8, 3); g.fill()
-  if (id === 'triple') for (const yy of [-5, 5]) { rr(g, 2, yy - 2, len - 4, 4, 2); g.fill() }
-  g.fillStyle = w.color
-  rr(g, len - 4, -3, 6, 6, 2); g.fill()
-  if (id === 'ray' || id === 'nova' || id === 'storm' || id === 'quasar' || big) { g.fillStyle = w.color; circle(g, 4, 0, 5); g.fill() }
-  if (id === 'flamer') { g.fillStyle = '#b91c1c'; rr(g, -4, 4, 14, 8, 3); g.fill(); g.fillStyle = `rgba(251,146,60,${0.5 + 0.4 * Math.sin(performance.now() / 60)})`; circle(g, len + 4, 0, 3.5); g.fill() } // depósito y llama piloto
-  if (id === 'icicle') { g.fillStyle = '#e0f2fe'; g.beginPath(); g.moveTo(len + 8, 0); g.lineTo(len - 2, -4); g.lineTo(len - 2, 4); g.closePath(); g.fill(); g.strokeStyle = '#a5f3fc'; g.lineWidth = 1.5; for (const yy of [-5, 5]) { g.beginPath(); g.moveTo(2, yy); g.lineTo(len - 6, yy * 0.5); g.stroke() } }
-
-  if (id === 'storm' || id === 'quasar' || big) { g.strokeStyle = w.color; g.lineWidth = 1.5; for (const yy of [-6, 6]) { g.beginPath(); g.moveTo(0, yy); g.lineTo(len - 6, yy * 0.6); g.stroke() } }
-  if (id === 'quasar' || big) { g.fillStyle = '#fff'; circle(g, len, 0, 2.5); g.fill() }
-  if (big) { // aletas y núcleo que late
-    g.fillStyle = w.color
-    for (const yy of [-1, 1]) { g.beginPath(); g.moveTo(-4, yy * 4); g.lineTo(-10, yy * 11); g.lineTo(4, yy * 5); g.closePath(); g.fill() }
-    g.globalAlpha = 0.5 + 0.5 * Math.sin(performance.now() / 120); g.fillStyle = '#fff'; circle(g, 4, 0, 2.5); g.fill(); g.globalAlpha = 1
-    if (id === 'supernova') { g.strokeStyle = w.color; g.lineWidth = 1.5; circle(g, len - 2, 0, 7); g.stroke() }
+  g.translate(-3 * fire, 0) // retroceso
+  g.lineJoin = 'round'
+  // sombra en el suelo
+  g.save(); g.translate(2, 3); g.globalAlpha = 0.22; g.fillStyle = '#000'; rr(g, -6, -4, 36, 8, 4); g.fill(); g.restore()
+  const tip = d(g, t, w.color)
+  // fogonazo al disparar
+  if (fire > 0) {
+    glow(g, tip + 4, 0, 6 + 10 * fire, w.color, fire)
+    g.globalAlpha = fire; g.fillStyle = '#fff'
+    poly2(g, [[tip, -2], [tip + 6 + 8 * fire, 0], [tip, 2]]); g.fill()
+    g.globalAlpha = 1
   }
   g.restore()
 }
