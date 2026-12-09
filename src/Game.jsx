@@ -268,8 +268,10 @@ export default function Game({ slot, onExit }) {
       }
       const n = e?.notices
       if (n?.length) for (const text of n.splice(0)) say(text)
+      // durante el viaje a la luna siguiente no sale ningún aviso arriba (esperan en la cola a que acabe)
+      if (e?.moonTrans && toastNow.current) { toastNow.current = null; setToast(null) }
       // siguiente aviso de la cola
-      if (!toastNow.current && toastQ.current.length) {
+      if (!e?.moonTrans && !toastNow.current && toastQ.current.length) {
         toastNow.current = toastQ.current.shift()
         setToast(toastNow.current)
       }

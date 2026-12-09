@@ -926,7 +926,8 @@ export class Engine {
   }
 
   // ---------- viaje a la luna siguiente (tras ganar al jefe final) ----------
-  // El blanco del estallido se abre al espacio: la luna limpia se aleja, llega la nueva y se funde con el juego
+  // El blanco del estallido se abre al espacio: la luna limpia se aleja, llega la nueva, la cámara se acerca a
+  // ella y se abre un círculo desde el barrendero ya en la superficie
   tickMoonTrans(dt) {
     const M = this.moonTrans
     if (!M) return
@@ -939,44 +940,71 @@ export class Engine {
     if (!M) return
     const t = M.t, W = this.W, H = this.H, T = MOON_TRANS
     const sm = (a, b, x) => { const k = Math.max(0, Math.min(1, (x - a) / (b - a))); return k * k * (3 - 2 * k) }
-    const vis = 1 - sm(T - 1.2, T, t) // al final se funde con la Luna nueva
     const old = moon(M.from), nw = moon(M.to)
-    g.save()
-    g.globalAlpha = vis
-    g.fillStyle = '#020617'
-    g.fillRect(0, 0, W, H)
-    // estrellas: van más deprisa a mitad del viaje
+    // Final limpio: la cámara se acerca a la luna nueva hasta que su suelo llena la pantalla (zoom) y entonces
+    // se abre un círculo suave desde el barrendero, ya en la superficie (iris), en vez de fundirse de golpe
+    const zoom = sm(4.6, 5.7, t)
+    const iris = sm(5.5, T, t)
+    // todo se pinta en una capa aparte para poder abrirle el agujero del final
+    const c = (this.moonTransC ??= document.createElement('canvas'))
+    if (c.width !== W || c.height !== H) { c.width = W; c.height = H }
+    const o = c.getContext('2d')
+    o.setTransform(1, 0, 0, 1, 0, 0)
+    o.globalAlpha = 1
+    o.globalCompositeOperation = 'source-over'
+    o.fillStyle = '#020617'
+    o.fillRect(0, 0, W, H)
+    // estrellas: van más deprisa a mitad del viaje y se apagan al acercarse a la luna
     const sp = sm(1.2, 2.2, t) * (1 - sm(4.0, 5.0, t))
+    o.globalAlpha = 1 - zoom
     for (let k = 0; k < 140; k++) {
       const h = Math.sin(k * 91.7) * 43758.5453, r = h - Math.floor(h)
       const h2 = Math.sin(k * 37.1) * 24634.6345, r2 = h2 - Math.floor(h2)
       const span = W * 1.3
       const x = ((((r * span - t * (40 + 1100 * sp) * (0.3 + r2)) % span) + span) % span) - W * 0.15
-      g.fillStyle = `rgba(255,255,255,${0.3 + r2 * 0.6})`
-      g.fillRect(x, r2 * H, 1.5 + sp * 40 * r2, 1.5)
+      o.fillStyle = `rgba(255,255,255,${0.3 + r2 * 0.6})`
+      o.fillRect(x, r2 * H, 1.5 + sp * 40 * r2, 1.5)
     }
+    o.globalAlpha = 1
     const R = Math.min(W, H) * 0.2
     const a = sm(1.0, 4.4, t)
-    this.moonDisc(g, W / 2 - a * W * 0.75, H / 2, R * (1 - a * 0.6), old, 1 - a * 0.7)
-    this.moonDisc(g, W / 2 + (1 - a) * W * 0.75, H / 2, R * (0.4 + a * 0.6), nw, Math.min(1, a * 1.6))
-    g.textAlign = 'center'
-    g.textBaseline = 'middle'
-    const text = (k, big, small, color) => {
+    const [hx, hy] = this.heroScreen || [W / 2, H / 2]
+    this.moonDisc(o, W / 2 - a * W * 0.75, H / 2, R * (1 - a * 0.6), old, 1 - a * 0.7)
+    // la luna nueva llega al centro y luego crece hasta tapar la pantalla (hacia donde está el barrendero)
+    const big = Math.hypot(W, H) * 0.9
+    const nr = R * (0.4 + a * 0.6) + (big - R) * zoom * zoom
+    this.moonDisc(o, W / 2 + (1 - a) * W * 0.75 + (hx - W / 2) * zoom, H / 2 + (hy - H / 2) * zoom, nr, nw, Math.min(1, a * 1.6))
+    o.textAlign = 'center'
+    o.textBaseline = 'middle'
+    const text = (k, bigT, small, color) => {
       if (k <= 0) return
-      g.globalAlpha = vis * k
-      g.font = '700 44px "Chakra Petch", system-ui'
-      g.fillStyle = color
-      g.fillText(big, W / 2, H * 0.16 + (1 - k) * 12)
-      g.font = '600 18px "Chakra Petch", system-ui'
-      g.fillStyle = 'rgba(255,255,255,0.9)'
-      g.fillText(small, W / 2, H * 0.16 + 40 + (1 - k) * 12)
+      o.globalAlpha = k
+      o.font = '700 44px "Chakra Petch", system-ui'
+      o.fillStyle = color
+      o.fillText(bigT, W / 2, H * 0.16 + (1 - k) * 12)
+      o.font = '600 18px "Chakra Petch", system-ui'
+      o.fillStyle = 'rgba(255,255,255,0.9)'
+      o.fillText(small, W / 2, H * 0.16 + 40 + (1 - k) * 12)
+      o.globalAlpha = 1
     }
     text(sm(0.6, 1.2, t) * (1 - sm(2.6, 3.2, t)), '¡LUNA COMPLETADA!', `${old.name} queda reluciente`, '#fde68a')
-    text(sm(3.5, 4.2, t), nw.name.toUpperCase(), `Rumbo a la luna ${M.to + 1} · el polvo vale ×${fmt(nw.mult)}`, nw.accent)
+    text(sm(3.5, 4.2, t) * (1 - sm(4.7, 5.2, t)), nw.name.toUpperCase(), `Rumbo a la luna ${M.to + 1} · el polvo vale ×${fmt(nw.mult)}`, nw.accent)
     // el blanco del estallido del jefe, que se va abriendo
     const wh = 1 - sm(0, 1.1, t)
-    if (wh > 0) { g.globalAlpha = wh; g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H) }
-    g.restore()
+    if (wh > 0) { o.globalAlpha = wh; o.fillStyle = '#ffffff'; o.fillRect(0, 0, W, H); o.globalAlpha = 1 }
+    // iris: agujero de borde suave centrado en el barrendero que crece hasta dejar ver toda la partida
+    if (iris > 0) {
+      const maxR = Math.hypot(Math.max(hx, W - hx), Math.max(hy, H - hy)) + 80
+      const ir = iris * maxR, F = 70
+      const hole = o.createRadialGradient(hx, hy, Math.max(0, ir - F), hx, hy, Math.max(1, ir))
+      hole.addColorStop(0, 'rgba(0,0,0,1)')
+      hole.addColorStop(1, 'rgba(0,0,0,0)')
+      o.globalCompositeOperation = 'destination-out'
+      o.fillStyle = hole
+      o.fillRect(0, 0, W, H)
+      o.globalCompositeOperation = 'source-over'
+    }
+    g.drawImage(c, 0, 0)
   }
 
   // Una luna vista desde el espacio, con el color de su suelo
@@ -2523,9 +2551,7 @@ export class Engine {
     s.newRooms = [...new Set(moonUnlocks(s.moon).map((x) => x.roomId))] // al volver a la base te enseñan lo nuevo, sala por sala
 
     if (moonUnlocks(s.moon).length) for (const q of this.mates) if (q.p) this.tell(q.p, '¡Hay cosas nuevas en las tiendas de la base!')
-    const m = moon(s.moon)
-    this.notices.push(`¡Has derrotado al ${name}! +${fmt(coins)} monedas`)
-    this.notices.push(`¡Luna completada! Ahora: ${m.name} · polvo ×${fmt(m.mult)}`)
+    // (sin avisos arriba de «jefe derrotado» ni «luna completada»: ya lo cuenta la animación del viaje)
     // (la bienvenida a la Luna Glacial sale como primera tarjeta de novedades, abajo a la izquierda: tips.js)
     if (isIce(s.moon)) for (const q of this.mates) if (q.p) this.tell(q.p, ICE_TEXT.intro)
   }
