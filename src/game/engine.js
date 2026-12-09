@@ -12,6 +12,7 @@ import { renderRock } from './surface'
 import { atBaseDoor, drawBase, pushBase, underBase } from './station'
 import { SUPER, brushOffset, drawVehicle, rideIdx, vehicle, vehicleExtras } from './vehicles'
 import { trailDraw, trailTick } from './drive'
+import { drawCanopy, drawKnees, drawSteer, drawToolArm, riderFrame, riderHands, riderLift, riderStyle, withRiderScale } from './rider'
 import { ENEMY_COL, banner, bitBurst, coinBurst, comboKill, drawJuice, flash, tickJuice } from './juice'
 import { SPIN_MOON, SPIN_NEW, addSpin, spin, tickSpins, wheelPrompt } from './roulette'
 import { ENTRY, IH, IW, ROOMS, basePath, canWalk, drawInteriorDynamic, isExit, isLocked, lockedDoorNear, machineNear, nearDesk, nearWheel, padAt, renderInterior, roomAt, roomEntry, setUnlocked } from './interior'
@@ -3697,7 +3698,7 @@ export class Engine {
       this.drawArmed(g, cx, cy, t, look, gun, this.armK(t, gun, !!this.final), null, false)
       return
     }
-    if (onVehicle) drawVehicle(g, veh.id, cx, cy, p.a, t, !inCave) // en la cueva no se barre: sin cepillo
+    if (onVehicle) drawVehicle(g, veh.id, cx, cy, p.a, t, !inCave, riderLift(veh, t)) // en la cueva no se barre: sin cepillo
     if (onVehicle && !inCave) this.drawExtras(g, rideIdx(this.s), this.s.px, this.s.py, p.a, t)
     let tx, ty
     if (onVehicle && this.heldTip && !inCave) [tx, ty] = this.toScreen(this.heldTip.x, this.heldTip.y)
@@ -3709,8 +3710,35 @@ export class Engine {
     }
     const toolHands = this.drawHeldTool(g, cx, cy, tx, ty, r, p.a, this.stowK ?? 0, this.room() <= 0, t)
     const gun = weapon(this.s.lv.gun)
+    const fill = this.s.bucket / this.capacity()
+    // montado: sentado con las manos en los mandos (o en la cabina) y la herramienta en el brazo mecánico
+    if (onVehicle && riderStyle(veh)) {
+      this.drawRider(g, veh, cx, cy, p.a, t, this.leanOf(p, p.a, t), p.moving, look, toolHands, (x, y, hands) =>
+        gun.dmg <= 0 ? drawPlayer(g, x, y, p.a, p.walk, true, hands, fill, p.moving, t, look) : this.drawArmed(g, x, y, t, look, gun, this.armK(t, gun, false), hands, true))
+      return
+    }
     if (gun.dmg <= 0) { drawPlayer(g, cx, cy, p.a, p.walk, !!veh.w && onVehicle, toolHands, this.s.bucket / this.capacity(), p.moving, t, look); return }
     this.drawArmed(g, cx, cy, t, look, gun, this.armK(t, gun, false), toolHands, !!veh.w && onVehicle)
+  }
+
+  // Inclinación en las curvas (-1 … 1) según lo deprisa que gira el morro (o = quién: tú o un compañero)
+  leanOf(o, a, t) {
+    const dt = Math.min(0.05, Math.max(0, t - (o.leanT ?? t))); o.leanT = t
+    const da = Math.atan2(Math.sin(a - (o.leanA ?? a)), Math.cos(a - (o.leanA ?? a))); o.leanA = a
+    const want = dt > 0 ? Math.max(-1, Math.min(1, da / dt / 6)) : (o.lean ?? 0)
+    o.lean = (o.lean ?? 0) + (want - (o.lean ?? 0)) * Math.min(1, dt * 10)
+    return o.lean
+  }
+
+  // Barrendero montado: brazo de la herramienta, rodillas, volante, cuerpo (body) y cúpula de las naves
+  drawRider(g, veh, cx, cy, a, t, lean, moving, look, toolHands, body) {
+    const f = riderFrame(veh, cx, cy, a, t, lean, moving)
+    if (toolHands) drawToolArm(g, f, toolHands.x, toolHands.y)
+    drawKnees(g, f, look)
+    drawSteer(g, f, lean)
+    const hands = riderHands(veh, f, lean)
+    withRiderScale(g, f, () => body(f.x, f.y, hands))
+    drawCanopy(g, f, t)
   }
 
   // Herramienta en las manos (stow = 0) o colgada a la espalda (stow = 1) mientras disparas; entre medias
@@ -3812,7 +3840,7 @@ export class Engine {
     const tip = off ? { x: mx + off[0], y: my + off[1] } : mateTip(this, m, r)
     const vi = m.lv ? m.lv.veh || 0 : rideIdx(m.p ?? this.s)
     const veh = lv ? vehicle(vi) : null
-    if (veh) { drawVehicle(g, veh.id, cx, cy, m.a, t, true); if (!this.cave) this.drawExtras(g, vi, mx, my, m.a, t) }
+    if (veh) { drawVehicle(g, veh.id, cx, cy, m.a, t, true, riderLift(veh, t)); if (!this.cave) this.drawExtras(g, vi, mx, my, m.a, t) }
     const fill = m.fill ?? (m.p ? m.p.bucket / this.capacity(m.p) : this.s.bucket / this.capacity())
     const [tx, ty] = this.toScreen(tip.x, tip.y)
     // también guarda la herramienta mientras dispara
@@ -3821,8 +3849,11 @@ export class Engine {
     const toolHands = this.drawHeldTool(g, cx, cy, tx, ty, r, m.a, m.stowK, fill >= 0.999, t, tool(L.size).id)
     const look = suitById(m.suit ?? playerSuit(m.id, this.s.suit))
     const gun = weapon(L.gun)
-    if (gun.dmg > 0) this.drawArmed(g, cx, cy, t, look, gun, this.mateArmK(m, t, gun, false), toolHands, !!veh?.w, { a: m.a, walk: m.walk, moving: m.moving, aimA: m.aimA ?? m.a, fill, shotAt: m.shotAt })
-    else drawPlayer(g, cx, cy, m.a, m.walk, !!veh?.w, toolHands, fill, m.moving, t, look)
+    const body = (x, y, hands, riding) => gun.dmg > 0
+      ? this.drawArmed(g, x, y, t, look, gun, this.mateArmK(m, t, gun, false), hands, riding, { a: m.a, walk: m.walk, moving: m.moving, aimA: m.aimA ?? m.a, fill, shotAt: m.shotAt })
+      : drawPlayer(g, x, y, m.a, m.walk, riding, hands, fill, m.moving, t, look)
+    if (veh && riderStyle(veh)) this.drawRider(g, veh, cx, cy, m.a, t, this.leanOf(m, m.a, t), m.moving, look, toolHands, (x, y, hands) => body(x, y, hands, true))
+    else body(cx, cy, toolHands, !!veh?.w)
     plate(g, cx, cy - BODY_R - 30, 30, 16, 'rgba(15,23,42,0.85)', '#60a5fa')
     g.fillStyle = '#bfdbfe'
     g.font = 'bold 11px sans-serif'

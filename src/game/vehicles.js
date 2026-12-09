@@ -367,14 +367,20 @@ designs.phoenix = (g, v, t) => {
 }
 
 // Dibuja el vehículo `id` con el asiento en (x, y) mirando hacia `a` (brushes = dibujar el cepillo)
-export function drawVehicle(g, id, x, y, a, t, brushes = true) {
+// lift = cuánto flota (px): la nave sube y su sombra se queda en el suelo, más pequeña y difusa
+export function drawVehicle(g, id, x, y, a, t, brushes = true, lift = 0) {
   const v = VEHICLES.find((q) => q.id === id)
   if (!v || !v.w) return
   g.save()
   g.translate(x, y)
+  g.save()
   g.rotate(a)
-  g.fillStyle = 'rgba(0,0,0,0.22)'
-  g.beginPath(); g.ellipse(6, 6, v.len + 12, 20, 0, 0, Math.PI * 2); g.fill()
+  const k = Math.max(0.75, 1 - lift * 0.04)
+  g.fillStyle = `rgba(0,0,0,${0.22 - lift * 0.015})`
+  g.beginPath(); g.ellipse(6 + lift * 0.4, 6 + lift * 0.4, (v.len + 12) * k, 20 * k, 0, 0, Math.PI * 2); g.fill()
+  g.restore()
+  g.translate(-lift * 0.5, -lift)
+  g.rotate(a)
   designs[id](g, brushes ? v : { ...v, w: 0 }, t)
   g.restore()
 }
