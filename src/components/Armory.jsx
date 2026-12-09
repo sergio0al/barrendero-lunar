@@ -41,7 +41,8 @@ export default function Armory({ snap, onBuy, onClose }) {
             if (!moonOk(w, snap.moon)) return null // de una luna que aún no has visto: sorpresa
             const isNext = i === owned + 1
             const gate = !moonOk(w, snap.moon)
-            const can = isNext && !gate && snap.coins >= w.cost
+            const noHeart = w.needHeart && !snap.heart // Cañón criogénico: pide el Corazón Glacial
+            const can = isNext && !gate && !noHeart && snap.coins >= w.cost
             return (
               <div
                 key={w.id}
@@ -60,7 +61,8 @@ export default function Armory({ snap, onBuy, onClose }) {
                 {i === owned && <span className="rounded-[2px] bg-red-400 px-2 py-0.5 text-xs font-bold text-slate-900">{L('Equipada', 'Equipped', 'Ausgerüstet')}</span>}
                 {i < owned && <span className="rounded-[2px] bg-slate-700 px-2 py-0.5 text-xs font-bold">{L('Tuya', 'Owned', 'Deins')}</span>}
                 {i > owned && gate && <span className="rounded-[2px] bg-indigo-500/30 px-2 py-0.5 text-xs font-bold text-indigo-200">{L('Requiere Luna', 'Requires Moon', 'Benötigt Mond')} {w.moon + 1}</span>}
-                {i > owned && !gate && (
+                {i > owned && !gate && noHeart && <span className="rounded-[2px] bg-sky-500/30 px-2 py-0.5 text-xs font-bold text-sky-200">{L('Requiere el Corazón Glacial', 'Requires the Glacial Heart', 'Benötigt das Gletscherherz')}</span>}
+                {i > owned && !gate && !noHeart && (
                   <button
                     onClick={onBuy}
                     disabled={!can}

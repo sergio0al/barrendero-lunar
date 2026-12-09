@@ -166,7 +166,7 @@ function poly(g, pts, ox, oy, s = 1) {
 // Roca facetada vista desde arriba (luz de arriba a la izquierda), con los colores de la luna
 export function drawBoulder(g, sx, sy, b, P, t = 0, progress = 0) {
   if (P.ice) return drawIceBoulder(g, sx, sy, b, t, progress)
-  const base = P.floorRgb.map((v, k) => v * 0.55 + P.dust[k] * 0.45)
+  const base = P.volc ? [24, 20, 26] : P.floorRgb.map((v, k) => v * 0.55 + P.dust[k] * 0.45) // Volcánica: obsidiana negra
   // sombra proyectada hacia abajo a la derecha
   g.fillStyle = 'rgba(0,0,0,0.28)'
   poly(g, b.pts, sx + b.r * 0.18, sy + b.r * 0.24, 1.02)
@@ -175,8 +175,8 @@ export function drawBoulder(g, sx, sy, b, P, t = 0, progress = 0) {
   g.fillStyle = shade(base, 0.72 * b.tone)
   poly(g, b.pts, sx, sy)
   g.fill()
-  g.strokeStyle = shade(base, 0.38)
-  g.lineWidth = 2.5
+  g.strokeStyle = P.volc ? `rgba(249,115,22,${0.55 + 0.25 * Math.sin(t * 2 + b.r)})` : shade(base, 0.38) // obsidiana: borde con brillo naranja
+  g.lineWidth = P.volc ? 3 : 2.5
   g.stroke()
   // facetas: cada lado forma un triángulo con la cima, más claro si mira a la luz
   const top = [-b.r * 0.18, -b.r * 0.22]

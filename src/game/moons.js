@@ -33,6 +33,8 @@ function hslToRgb(h, s, l) {
 function look(i) {
   // la segunda luna es la Luna Glacial: hielo azul claro con nieve sucia (lo que se barre) gris azulada
   if (i === 1) return { name: 'Luna Glacial', h: 200, fs: 62, fl: 87, ds: 22, dl: 58, grey: false, ice: true }
+  // la tercera es la Luna Volcánica: basalto negro con ceniza gris clara encima (lo que se barre)
+  if (i === 2) return { name: 'Luna Volcánica', h: 14, fs: 14, fl: 24, ds: 6, dl: 62, grey: false, volc: true }
   if (i < COLORS.length * VARIANTS.length) {
     const [cname, hue] = COLORS[i % COLORS.length]
     const [suffix, fs, fl, ds, dl, shift] = VARIANTS[Math.floor(i / COLORS.length)]
@@ -56,7 +58,7 @@ function look(i) {
 const memo = new Map()
 export function moon(i) {
   if (memo.has(i)) return memo.get(i)
-  const { name, h, fs, fl, ds, dl, grey, ice = false } = look(i)
+  const { name, h, fs, fl, ds, dl, grey, ice = false, volc = false } = look(i)
   const hsla = (s, l, a) => `hsla(${h}, ${s}%, ${l}%, ${a})`
   const m = {
     index: i,
@@ -68,9 +70,10 @@ export function moon(i) {
     craterShadow: hsla(fs * 0.8, fl - 38, 0.35),
     craterFloor: hsla(fs * 0.8, fl - 6, 0.9),
     dust: hslToRgb(h, ds, dl),
-    accent: `hsl(${h}, ${grey ? 30 : 80}%, 70%)`, // color para la interfaz
+    accent: volc ? 'hsl(22, 95%, 60%)' : `hsl(${h}, ${grey ? 30 : 80}%, 70%)`, // color para la interfaz
     mult: moonMult(i),
     ice, // Luna Glacial: rocas de hielo, cuevas de hielo, nieve…
+    volc, // Luna Volcánica: basalto, lava, ceniza…
   }
   memo.set(i, m)
   return m

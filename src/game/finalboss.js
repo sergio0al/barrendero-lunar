@@ -24,11 +24,18 @@ const GLOW = ['#fde68a', '#fca5a5', '#f5d0fe']
 // pero se entierra y sale debajo de ti, hace llover carámbanos, levanta ventiscas que te congelan
 // (enciende a tiros las hogueras de la arena y quédate junto a ellas) y en la fase 3 el suelo resbala
 export const GLACIER = 'glacier'
+export const MAGMA = 'magma' // Titán de Magma (Luna Volcánica)
 const ICOL = ['#7dd3fc', '#38bdf8', '#a5f3fc']
 const IGLOW = ['#e0f2fe', '#bae6fd', '#ecfeff']
-const colOf = (F) => (F?.kind === GLACIER ? ICOL : COL)
-const glowOf = (F) => (F?.kind === GLACIER ? IGLOW : GLOW)
-export const finalName = (F) => (F?.kind === GLACIER ? 'GLACIAR VIVO' : FINAL.name)
+const MCOL = ['#f97316', '#dc2626', '#fde047']
+const MGLOW = ['#fed7aa', '#fca5a5', '#fef9c3']
+const colOf = (F) => (F?.kind === GLACIER ? ICOL : F?.kind === MAGMA ? MCOL : COL)
+const glowOf = (F) => (F?.kind === GLACIER ? IGLOW : F?.kind === MAGMA ? MGLOW : GLOW)
+export const finalName = (F) => (F?.kind === GLACIER ? 'GLACIAR VIVO' : F?.kind === MAGMA ? 'TITÁN DE MAGMA' : FINAL.name)
+// Titán de Magma: charcos de lava de los puñetazos, la lava que sube (fase 2) con islas que se hunden,
+// y el núcleo que solo se daña enfriado (fase 3: arma de frío o reventar un tanque de agua a tiros)
+export const COOL_T = 3.5 // s que el núcleo queda enfriado
+const ISLAND_T = 13 // s que tarda una isla en hundirse
 export const FIRE_R = 150 // radio de calor de una hoguera encendida
 export const FIRE_HIT = 34 // radio para encenderla de un disparo
 const FIRE_T = 12 // s que dura encendida
@@ -83,7 +90,8 @@ export function makeFinal(hp, kind = null) {
   const R0 = FINAL.R
   return {
     kind, under: null, blizzard: 0, chillK: kind === GLACIER ? 1.6 : 1, path: [],
-    fires: kind === GLACIER ? [0, 1, 2, 3].map((i) => ({ x: Math.cos(Math.PI / 4 + (i * Math.PI) / 2) * R0 * 0.55, y: Math.sin(Math.PI / 4 + (i * Math.PI) / 2) * R0 * 0.55, lit: 0 })) : [],
+    pools: [], islands: [], flood: 0, cooled: 0,
+    fires: kind === GLACIER || kind === MAGMA ? [0, 1, 2, 3].map((i) => ({ x: Math.cos(Math.PI / 4 + (i * Math.PI) / 2) * R0 * 0.55, y: Math.sin(Math.PI / 4 + (i * Math.PI) / 2) * R0 * 0.55, lit: 0 })) : [],
     state: 'quake', t: 0, clock: 0, hp, max: hp, trail: hp,
     x: 0, y: 0, a: Math.PI / 2, R: FINAL.R, phase: 0, shield: 0, hit: 0, touchCd: 0,
     next: 1.4, queue: [], lasers: [], spin: null, dash: null, hold: 0, pull: 0, last: null,
@@ -225,6 +233,23 @@ const ATTACKS = {
     return 2.4
   },
 }
+ATTACKS.fists = (F, ctx) => {
+  const n = [3, 4, 5][F.phase]
+  for (const q of ctx.players ?? [{ x: ctx.px, y: ctx.py }])
+    for (let i = 0; i < n; i++)
+      sched(F, i * 0.35, () => {
+        const a = Math.random() * TAU, d = i === 0 ? 0 : 60 + Math.random() * 200
+        const x = q.x + Math.cos(a) * d, y = q.y + Math.sin(a) * d, T = 1.1 - F.phase * 0.1
+        ctx.mark(x, y, 70, T, 26, colOf(F)[F.phase], false)
+        sched(F, T, () => { F.pools.push({ x, y, r: 62, t: 9 }); F.kick = 12; burst(F, x, y, 20, '#fb923c', 260, 0.8) })
+      })
+  return 1.9
+}
+const MAGMA_POOLS = [
+  ['fists', 'fan', 'ring', 'meteors', 'fists'],
+  ['fists', 'fan', 'ring', 'sweep', 'meteors'],
+  ['fists', 'fan', 'ring', 'meteors', 'sweep', 'cross', 'hell'],
+]
 const GLACIER_POOLS = [
   ['fan', 'icicles', 'burrow', 'ring', 'spiral'],
   ['fan', 'icicles', 'burrow', 'ring', 'blizzard', 'sweep', 'fissures'],
@@ -248,14 +273,17 @@ function enterPhase(F, ph, ctx) {
   F.flash = { color: colOf(F)[ph], a: 0.9, speed: 1.1 }
   F.kick = 26
   F.under = null
-  const ice = F.kind === GLACIER
-  F.banner = { text: FINAL_PHASES[ph], sub: ice ? (ph === 1 ? 'El Glaciar se enfurece: llegan las ventiscas' : '¡El hielo se vuelve resbaladizo!') : ph === 1 ? 'El Núcleo se enfurece' : '¡La corteza se rompe! Ataca al núcleo', t: 0, color: colOf(F)[ph] }
+  const ice = F.kind === GLACIER, magma = F.kind === MAGMA
+  if (magma && ph === 1) F.islands = [0, 1, 2, 3, 4, 5].map((i) => island(F, i * 2.2))
+  F.banner = { text: FINAL_PHASES[ph], sub: magma ? (ph === 1 ? '¡La lava sube! Salta de isla en isla antes de que se hundan' : '¡Su núcleo está al aire! Enfríalo (arma de frío o tanque de agua) y golpéalo') : ice ? (ph === 1 ? 'El Glaciar se enfurece: llegan las ventiscas' : '¡El hielo se vuelve resbaladizo!') : ph === 1 ? 'El Núcleo se enfurece' : '¡La corteza se rompe! Ataca al núcleo', t: 0, color: colOf(F)[ph] }
   ctx.slow(0.8)
   burst(F, F.x, F.y, 90, colOf(F)[ph], 420, 1.4)
   burst(F, F.x, F.y, 40, '#ffffff', 300, 0.8)
   crown(F, ctx, 28, Math.random(), 250, 10, 14, colOf(F)[ph])
   sched(F, 1.4, () => waves(F, ctx, 3))
-  const adds = ice
+  const adds = magma
+    ? ph === 1 ? ['firesal', 'firesal', 'ashbat', 'lavaspitter', 'beetle'] : ['lavaspitter', 'lavaspitter', 'golem', 'firesal', 'ashbat', 'ashbat', 'beetle']
+    : ice
     ? ph === 1 ? ['frostling', 'icespitter', 'yeti', 'seal', 'shardbomb'] : ['icespitter', 'icespitter', 'yeti', 'seal', 'crystalid', 'shardbomb', 'moth', 'frostgiant']
     : ph === 1 ? ['spitter', 'spitter', 'bomber', 'bomber'] : ['spitter', 'spitter', 'bomber', 'bomber', 'bomber', 'brute', 'brute']
   adds.forEach((type, i) => {
@@ -281,6 +309,15 @@ export function updateFinal(F, dt, ctx) {
   // Glaciar Vivo: hogueras que se apagan solas, ventisca y el rastro del cuerpo
   for (const f of F.fires) f.lit = Math.max(0, f.lit - dt)
   if (F.blizzard > 0) F.blizzard = Math.max(0, F.blizzard - dt)
+  if (F.kind === MAGMA) {
+    F.cooled = Math.max(0, F.cooled - dt)
+    for (const p of F.pools) p.t -= dt
+    F.pools = F.pools.filter((p) => p.t > 0)
+    if (F.phase >= 1 && F.state === 'fight') {
+      F.flood = Math.min(1, F.flood + dt * 0.25)
+      F.islands = F.islands.map((q, i) => { q.t -= dt; return q.t > 0 ? q : island(F, i) })
+    } else F.flood = Math.max(0, F.flood - dt * 0.5)
+  }
   if (F.kind === GLACIER) {
     F.chillK = F.blizzard > 0 ? 4 : 1.6
     const last = F.path[F.path.length - 1]
@@ -492,7 +529,7 @@ export function updateFinal(F, dt, ctx) {
   keepIn()
   F.next -= dt
   if (F.next <= 0 && !F.spin && !F.dash && F.hold <= 0) {
-    const pool = (F.kind === GLACIER ? GLACIER_POOLS : POOLS)[F.phase].filter((id) => id !== F.last)
+    const pool = (F.kind === GLACIER ? GLACIER_POOLS : F.kind === MAGMA ? MAGMA_POOLS : POOLS)[F.phase].filter((id) => id !== F.last)
     const id = pool[Math.floor(Math.random() * pool.length)]
     F.last = id
     F.next = ATTACKS[id](F, ctx) / k
@@ -510,11 +547,32 @@ export function finalBlocks(F, x, y) {
   return false
 }
 
+// Isla de basalto donde no llega la lava (fase 2 y 3 del Titán): nace grande y se va hundiendo
+function island(F, off = 0) {
+  const a = Math.random() * TAU, d = FINAL.r + 70 + Math.random() * (F.R - FINAL.r - 170)
+  return { x: Math.cos(a) * d, y: Math.sin(a) * d, r: 95, t: ISLAND_T - off }
+}
+export const islandR = (q) => q.r * Math.min(1, q.t / ISLAND_T + 0.25)
+// ¿Quema el suelo en (x, y)? (charco de lava, o lava subida fuera de las islas)
+export function magmaBurns(F, x, y) {
+  if (F?.kind !== MAGMA || F.state !== 'fight') return false
+  if (F.pools.some((p) => Math.hypot(x - p.x, y - p.y) < p.r)) return true
+  if (F.flood < 0.6 || Math.hypot(x - F.x, y - F.y) < FINAL.r + 40) return false
+  return !F.islands.some((q) => Math.hypot(x - q.x, y - q.y) < islandR(q))
+}
 export const finalHits = (F, x, y) => F.state === 'fight' && !F.under && Math.hypot(x - F.x, y - F.y) < FINAL.r + 4
 // ¿Una bala en (x, y) enciende una hoguera? (Glaciar Vivo)
 export function lightFire(F, x, y) {
   const f = F.fires?.find((q) => Math.hypot(x - q.x, y - q.y) < FIRE_HIT)
   if (!f) return false
+  if (F.kind === MAGMA) { // tanque de agua: si está lleno, revienta y enfría al Titán
+    if (f.lit > 0) return false
+    f.lit = 14 // se rellena en 14 s
+    F.cooled = COOL_T
+    burst(F, F.x, F.y, 50, '#7dd3fc', 300, 1)
+    burst(F, f.x, f.y, 24, '#bae6fd', 200, 0.8)
+    return true
+  }
   if (f.lit < FIRE_T - 1) burst(F, f.x, f.y, 14, '#fb923c', 160, 0.8)
   f.lit = FIRE_T
   return true
@@ -595,7 +653,8 @@ export function drawFinalGround(g, F, toS, t) {
     for (let i = 0; i < 9; i++) { const a = i * 0.7, r1 = F.R * (0.15 + (i % 3) * 0.25); g.beginPath(); g.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1); g.lineTo(cx + Math.cos(a) * (r1 + 90), cy + Math.sin(a) * (r1 + 90)); g.stroke() }
     g.globalAlpha = 1
   }
-  for (const f of F.fires ?? []) drawFire(g, ...toS(f.x, f.y), f.lit, t)
+  if (F.kind === MAGMA) drawMagmaGround(g, F, toS, t, cx, cy)
+  else for (const f of F.fires ?? []) drawFire(g, ...toS(f.x, f.y), f.lit, t)
   g.restore()
 }
 
@@ -1311,4 +1370,46 @@ export function drawRockFall(g, x, y, k, t, ice = false) {
   g.fillStyle = fire; g.beginPath(); g.arc(fx, fy, LAVA_R * 1.4, 0, TAU); g.fill()
   g.fillStyle = '#292524'; g.beginPath(); g.arc(fx, fy, LAVA_R * 0.75, 0, TAU); g.fill()
   g.restore()
+}
+
+// Titán de Magma: la lava que sube, las islas, los charcos y los tanques de agua
+function drawMagmaGround(g, F, toS, t, cx, cy) {
+  if (F.flood > 0) {
+    g.save()
+    g.globalAlpha = Math.min(0.85, F.flood)
+    const lg = g.createRadialGradient(cx, cy, FINAL.r, cx, cy, F.R)
+    lg.addColorStop(0, '#dc2626'); lg.addColorStop(0.5 + 0.1 * Math.sin(t * 2), '#f97316'); lg.addColorStop(1, '#b91c1c')
+    g.fillStyle = lg
+    g.beginPath(); g.arc(cx, cy, F.R, 0, TAU); g.fill()
+    g.globalAlpha = 1
+    for (const q of F.islands) {
+      const [x, y] = toS(q.x, q.y), r = islandR(q)
+      const sink = 1 - q.t / ISLAND_T
+      g.fillStyle = '#1c1917'; g.beginPath(); g.arc(x, y, r + 6, 0, TAU); g.fill()
+      g.fillStyle = sink > 0.7 && Math.sin(t * 14) > 0 ? '#57534e' : '#292524'; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill()
+      g.strokeStyle = 'rgba(251,146,60,' + (0.3 + sink * 0.6) + ')'; g.lineWidth = 2
+      g.beginPath(); g.moveTo(x - r * 0.5, y); g.lineTo(x, y + r * 0.2); g.lineTo(x + r * 0.4, y - r * 0.3); g.stroke()
+    }
+    g.restore()
+  }
+  for (const p of F.pools) {
+    const [x, y] = toS(p.x, p.y)
+    g.globalAlpha = Math.min(1, p.t)
+    g.fillStyle = '#7c2d12'; g.beginPath(); g.arc(x, y, p.r + 4, 0, TAU); g.fill()
+    g.fillStyle = '#f97316'; g.beginPath(); g.arc(x, y, p.r * (0.85 + 0.05 * Math.sin(t * 6 + p.x)), 0, TAU); g.fill()
+    g.fillStyle = '#fde047'; g.beginPath(); g.arc(x - p.r * 0.2, y - p.r * 0.2, p.r * 0.3, 0, TAU); g.fill()
+    g.globalAlpha = 1
+  }
+  for (const f of F.fires) { // tanques de agua
+    const [x, y] = toS(f.x, f.y), full = f.lit <= 0
+    g.fillStyle = '#334155'; g.beginPath(); g.arc(x, y, 22, 0, TAU); g.fill()
+    g.fillStyle = full ? '#38bdf8' : '#1e293b'
+    g.beginPath(); g.arc(x, y, 16 * (full ? 1 : 1 - f.lit / 14), 0, TAU); g.fill()
+    if (full) { g.strokeStyle = 'rgba(186,230,253,' + (0.5 + 0.4 * Math.sin(t * 5)) + ')'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 27, 0, TAU); g.stroke() }
+  }
+  if (F.cooled > 0) { // núcleo enfriado
+    const [x, y] = toS(F.x, F.y)
+    g.strokeStyle = 'rgba(125,211,252,0.85)'; g.lineWidth = 6
+    g.beginPath(); g.arc(x, y, FINAL.r + 12, 0, TAU); g.stroke()
+  }
 }

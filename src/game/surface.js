@@ -203,6 +203,24 @@ const props = {
 const PROP_KEYS = Object.keys(props)
 
 // Luna Glacial: placas de hielo liso con reflejos, grietas blancas, montones de nieve y escarcha
+// Luna Volcánica: grietas de lava que brillan en el basalto (se ven al barrer la ceniza)
+function lavaFloor(g, R, W, H) {
+  g.lineCap = 'round'; g.lineJoin = 'round'
+  for (let k = 0; k < 9; k++) {
+    let x = R() * W, y = R() * H, a = R() * Math.PI * 2
+    const pts = [[x, y]]
+    for (let s = 0; s < 7 + Math.floor(R() * 6); s++) { a += (R() - 0.5) * 1.1; x += Math.cos(a) * (18 + R() * 16); y += Math.sin(a) * (18 + R() * 16); pts.push([x, y]) }
+    for (const [w, col] of [[9, 'rgba(234,88,12,0.25)'], [4, '#c2410c'], [1.6, '#fde047']]) {
+      g.strokeStyle = col; g.lineWidth = w
+      g.beginPath(); pts.forEach(([px, py], i) => (i ? g.lineTo(px, py) : g.moveTo(px, py))); g.stroke()
+    }
+  }
+  for (let k = 0; k < 14; k++) { // piedra pómez clara
+    const x = R() * W, y = R() * H, r = 4 + R() * 7
+    g.fillStyle = 'rgba(168,162,158,0.55)'; g.beginPath(); g.ellipse(x, y, r, r * 0.7, R() * 3, 0, Math.PI * 2); g.fill()
+  }
+  g.lineCap = 'butt'
+}
 function iceFloor(g, R, W, H) {
   for (let k = 0; k < 7; k++) {
     const x = R() * W, y = R() * H, rx = 60 + R() * 140, ry = rx * (0.35 + R() * 0.3), rot = R() * Math.PI
@@ -255,6 +273,7 @@ export function renderRock(g, W, H, P, seed) {
   // grietas
   for (let k = 0; k < 5; k++) crack(g, R, R() * W, R() * H, 8 + Math.floor(R() * 10), c)
   if (P.ice) iceFloor(g, R, W, H)
+  if (P.volc) lavaFloor(g, R, W, H)
   // cráteres: unos pocos grandes y varios pequeños
   const n = 2 + Math.floor(R() * 3)
   for (let k = 0; k < n; k++) crater(g, R, R() * W, R() * H, 30 + R() ** 2 * 70, c)

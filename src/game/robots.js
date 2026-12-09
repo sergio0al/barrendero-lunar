@@ -17,6 +17,10 @@ export const ROBOTS = [
   { id: 'penguin', name: 'Pingüibot', r: 66, v: 360, tank: 36000, pow: 0.82, cost: 4e10, moon: 1, ice: true, perk: 'Robot de hielo: rinde al 100 % en la Luna Glacial (los demás, al 70 %)' },
   { id: 'plowbot', name: 'Quitanieves autónomo', r: 70, v: 400, tank: 52000, pow: 0.86, cost: 1.6e11, moon: 1, ice: true, perk: 'Robot de hielo: rinde al 100 % en la Luna Glacial (los demás, al 70 %)' },
   { id: 'swarm', name: 'Dron calefactor', r: 74, v: 440, tank: 75000, pow: 0.9, cost: 6e11, moon: 1, ice: true, heater: true, perk: 'Robot de hielo que da calor: los que estén cerca no se congelan' },
+  // Luna Volcánica: fire = rinde al 100 % con el calor (los demás, al 70 %) · sealer = apaga el volcán de su zona
+  { id: 'coolbot', name: 'Robot refrigerado', r: 77, v: 470, tank: 105000, pow: 0.93, cost: 2.2e12, moon: 2, fire: true, perk: 'Robot refrigerado: rinde al 100 % en la Luna Volcánica (los demás, al 70 %)' },
+  { id: 'lavatank', name: 'Tanque de lava', r: 80, v: 500, tank: 150000, pow: 0.96, cost: 8e12, moon: 2, fire: true, perk: 'Refrigerado, con orugas y un depósito enorme' },
+  { id: 'sealer', name: 'Sellador volcánico', r: 83, v: 530, tank: 210000, pow: 1, cost: 2.6e13, moon: 2, fire: true, sealer: true, perk: 'Refrigerado y sella el volcán de la zona donde trabaja: allí no cae ceniza ni bombas' },
 
 ]
 
@@ -381,6 +385,15 @@ designs.swarm = (g, r, t) => {
     g.save(); g.translate(Math.cos(a) * r * 0.95, Math.sin(a) * r * 0.95); designs.drone(tintCtx(g, 'hue-rotate(-40deg) saturate(1.5)'), r * 0.22, t); g.restore()
   }
 }
+// Luna Volcánica: robots refrigerados (azul hielo), tanque de lava (oscuro) y sellador (rojo)
+const fireGlow = (g, r, t, c = '251,146,60') => {
+  const q = g.createRadialGradient(0, 0, r * 0.2, 0, 0, r * 1.5)
+  q.addColorStop(0, `rgba(${c},${0.28 + 0.1 * Math.sin(t * 4)})`); q.addColorStop(1, `rgba(${c},0)`)
+  g.fillStyle = q; g.beginPath(); g.arc(0, 0, r * 1.5, 0, Math.PI * 2); g.fill()
+}
+designs.coolbot = (g, r, t) => { fireGlow(g, r, t, '56,189,248'); g.save(); designs.rover(tintCtx(g, 'hue-rotate(180deg) saturate(1.4)'), r, t); g.restore() }
+designs.lavatank = (g, r, t) => { fireGlow(g, r, t); g.save(); designs.monster(tintCtx(g, 'hue-rotate(160deg) brightness(0.75) contrast(1.3)'), r, t); g.restore() }
+designs.sealer = (g, r, t) => { fireGlow(g, r * 1.2, t, '239,68,68'); g.save(); designs.ufo(tintCtx(g, 'hue-rotate(140deg) saturate(1.8)'), r, t); g.restore() }
 // Pingüibot: robot redondo blanco y negro que se desliza panza abajo con un cepillo en el pico
 designs.penguin = (g, r, t) => {
   spinner(g, r * 0.95, 0, r * 0.38, t * 10, '#fde047', 8)

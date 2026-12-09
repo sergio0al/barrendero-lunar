@@ -23,6 +23,7 @@ import { t } from '../i18n'
 import { LAVA_TALK, finalView } from './finalboss'
 import { LOCKERS } from './research'
 import { glide, hasGrip, iceMove, isIce, migrateIce } from './ice'
+import { migrateVolc } from './volcano'
 import { CELL, fmt, goal, newState, stats } from './config'
 import { GUEST_BUYS, buildSuper, buyRoom, payBay } from './shop'
 import { BIG, WORLD_H, WORLD_W, ZH, ZONES, ZW, decode, encode, mod, wrapD, zoneAt, zoneDist, setMapSize, sizeOf } from './map'
@@ -38,13 +39,14 @@ const INPUT_EVERY = 1 / 20 // s entre mensajes del invitado
 // datos de la partida que son de cada uno (no se copian del anfitrión)
 const OWN = ['px', 'py', 'ix', 'iy', 'scene', 'sector', 'cave', 'cx', 'cy', 'tut', 'tips', 'savedAt']
 // la ficha de cada jugador: lo que es suyo aunque juegue en la Luna de otro
-export const WALLET = ['bucket', 'coins', 'hp', 'total', 'lv', 'suit', 'suits', 'superShip', 'goal', 'parts', 'spins', 'spinT', 'lucky', 'iceV'] // parts: piezas de la nave (cada uno las suyas)
+export const WALLET = ['bucket', 'coins', 'hp', 'total', 'lv', 'suit', 'suits', 'superShip', 'goal', 'parts', 'spins', 'spinT', 'lucky', 'iceV', 'volcV', 'phoenixUsed'] // parts: piezas de la nave (cada uno las suyas)
 export function walletOf(s) {
   const base = newState()
   const w = {}
   for (const k of WALLET) w[k] = s?.[k] ?? base[k]
   w.lv = migrateSkills({ ...base.lv, ...(s?.lv ?? {}) })
   migrateIce(w) // Luna Glacial: sube los niveles de herramienta, arma y nave por lo nuevo que se ha metido en medio
+  migrateVolc(w) // Luna Volcánica: igual, con 3 puestos más
 
   w.hp ??= 100
   w.goal ??= 0

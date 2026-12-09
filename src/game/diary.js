@@ -13,7 +13,8 @@ import { tr } from '../i18n'
 // Luna en la que aparece cada cosa por primera vez (0 = la primera): la guía solo enseña lo de las lunas
 // a las que ya has llegado; lo de las siguientes se añade al empezar cada luna
 const ICE_ONLY = new Set([...Object.values(ICE_SWAP), 'crystalid', 'moth'])
-const enemyMoon = (id) => (ICE_ONLY.has(id) ? 1 : id === 'ravager' ? 2 : 0)
+const FIRE_ONLY = new Set(['firesal', 'golem', 'ashbat', 'beetle', 'lavaspitter'])
+const enemyMoon = (id) => (ICE_ONLY.has(id) ? 1 : id === 'ravager' || FIRE_ONLY.has(id) ? 2 : 0)
 
 const kills = (s, id) => s.stats?.['kill_' + id] ?? 0
 const mined = (s, id) => s.stats?.['mineral_' + id] ?? 0

@@ -413,6 +413,10 @@ const tools = {
     g.fillStyle = '#fef08a'; for (const x of [-w / 2 + 8, w / 2 - 8]) { g.beginPath(); g.arc(x, -d / 2 + 6, 4, 0, Math.PI * 2); g.fill() }
     g.restore()
   },
+  // Luna Volcánica
+  fireproof(g, r, t = 0) { halo(g, r, t, '#f97316'); tinted(g, 'hue-rotate(150deg) saturate(1.8) brightness(0.95)', (q) => tools.cosmic(q, r, t)) },
+  cyclone(g, r, t = 0) { halo(g, r, t, '#a8a29e', 2); tinted(g, 'grayscale(0.6) brightness(1.1)', (q) => tools.cosmic(q, r, t)) },
+  hammer(g, r, t = 0) { halo(g, r, t, '#ef4444'); tinted(g, 'hue-rotate(170deg) saturate(1.2) brightness(0.7) contrast(1.3)', (q) => tools.nebula(q, r, t)) },
   galactic(g, r, t = 0) { tinted(g, 'hue-rotate(210deg) saturate(1.6) brightness(1.15)', (q) => tools.cosmic(q, r, t)) },
   // lunas siguientes: la cósmica con otros colores y un halo que crece con cada una
   plasma(g, r, t = 0) { halo(g, r, t, '#fb923c'); tinted(g, 'hue-rotate(300deg) saturate(1.8) brightness(1.1)', (q) => tools.cosmic(q, r, t)) },

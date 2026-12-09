@@ -2,6 +2,8 @@
 // un cepillo más ancho que limpia además de tu herramienta.
 // v = velocidad (px/s), w = radio del cepillo delantero (px), len = distancia del asiento al cepillo,
 // light = radio de la luz (px): solo las naves con luz pueden entrar en las cuevas
+import { tintCtx } from './tint'
+
 export const VEHICLES = [
   { id: 'foot', name: 'A pie', v: 150, w: 0, len: 0, cost: 0 },
   { id: 'scooter', name: 'Patinete lunar', v: 220, w: 5, len: 16, cost: 240 },
@@ -19,6 +21,10 @@ export const VEHICLES = [
   { id: 'sled', name: 'Trineo polar', v: 1240, w: 76, len: 52, cost: 2.5e10, moon: 1, light: 540, bo: 26, ice: { grip: true }, perk: 'Clavos: no resbala sobre el hielo' },
   { id: 'icebreaker', name: 'Rompehielos', v: 1300, w: 80, len: 56, cost: 9e10, moon: 1, light: 560, bo: 28, ice: { grip: true, warm: true, melt: true }, perk: 'No resbala, motor caliente (no te congelas) y derrite la nieve compacta' },
   { id: 'manta', name: 'Aurora boreal', v: 1370, w: 84, len: 56, cost: 3e11, moon: 1, light: 580, bo: 28, ice: { grip: true, warm: true, melt: true, glide: 1.25 }, fx: { rear: true }, perk: 'Todo lo del Rompehielos, +25 % de velocidad sobre el hielo y cepillo trasero' },
+  // Luna Volcánica: fire.cool = el calor del ambiente no te afecta · fire.float = flota sobre la lava · fire.phoenix = revive y estela de fuego
+  { id: 'salamander', name: 'Salamandra', v: 1385, w: 85, len: 56, cost: 1.4e12, moon: 2, light: 585, bo: 28, fire: { cool: true }, perk: 'Refrigerada: el calor del ambiente no te afecta' },
+  { id: 'magmahover', name: 'Hover de magma', v: 1400, w: 86, len: 56, cost: 4.5e12, moon: 2, light: 590, bo: 28, fire: { cool: true, float: true }, perk: 'Refrigerada y flota sobre la lava: cruzas los ríos sin quemarte y coges la obsidiana de sus islas (×5)' },
+  { id: 'phoenix', name: 'Fénix', v: 1415, w: 86, len: 56, cost: 1e13, moon: 2, light: 600, bo: 28, fire: { cool: true, float: true, phoenix: true }, perk: 'Todo lo del Hover, revives una vez por luna y tu estela de fuego quema a los bichos' },
   { id: 'comet', name: 'Cometa errante', v: 1420, w: 86, len: 56, cost: 1.2e13, moon: 2, light: 600, perk: 'Imán: atrae los cristales de lejos' },
   { id: 'hive', name: 'Colmena orbital', v: 1550, w: 92, len: 56, cost: 8e14, moon: 3, light: 640, perk: 'Dos drones barredores giran a tu alrededor' },
   { id: 'leviathan', name: 'Leviatán del vacío', v: 1700, w: 100, len: 60, cost: 6e16, moon: 4, light: 700, perk: 'Cepillos en las alas: barre a los dos lados' },
@@ -345,6 +351,19 @@ const designs = {
     }
     brush(g, v.len + 36, v.w, t, '#fde047')
   },
+}
+
+// Luna Volcánica: las naves del hielo teñidas de fuego, con un halo de calor
+const fireGlow = (g, r, t, c = '251,146,60') => {
+  const q = g.createRadialGradient(0, 0, r * 0.2, 0, 0, r * 1.5)
+  q.addColorStop(0, `rgba(${c},${0.28 + 0.1 * Math.sin(t * 4)})`); q.addColorStop(1, `rgba(${c},0)`)
+  g.fillStyle = q; g.beginPath(); g.arc(0, 0, r * 1.5, 0, Math.PI * 2); g.fill()
+}
+designs.salamander = (g, v, t) => { fireGlow(g, v.len, t, '56,189,248'); g.save(); designs.icebreaker(tintCtx(g, 'hue-rotate(160deg) saturate(1.6)'), v, t); g.restore() }
+designs.magmahover = (g, v, t) => { fireGlow(g, v.len, t); g.save(); designs.hover(tintCtx(g, 'hue-rotate(200deg) saturate(1.8) brightness(0.9)'), v, t); g.restore() }
+designs.phoenix = (g, v, t) => {
+  for (let i = 0; i < 7; i++) { g.fillStyle = `hsla(${20 + i * 6},100%,${60 - i * 4}%,${0.5 - i * 0.06})`; g.beginPath(); g.ellipse(-v.len * 0.6 - i * 10, Math.sin(t * 9 + i) * i, 12 - i, 8 - i * 0.7, 0, 0, Math.PI * 2); g.fill() }
+  fireGlow(g, v.len, t); g.save(); designs.manta(tintCtx(g, 'hue-rotate(170deg) saturate(2) brightness(1.05)'), v, t); g.restore()
 }
 
 // Dibuja el vehículo `id` con el asiento en (x, y) mirando hacia `a` (brushes = dibujar el cepillo)

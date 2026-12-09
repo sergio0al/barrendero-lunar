@@ -295,7 +295,12 @@ export function renderCaveTile(cv, P, tx, ty) {
   const near = (x, y, m) => x > x0 - m && x < x0 + TILE + m && y > y0 - m && y < y0 + TILE + m
   g.translate(-x0, -y0)
   const base = P.floorRgb
-  const col = P.ice
+  const col = P.volc
+    ? { // tubo de lava: basalto negro y suelo agrietado que brilla en naranja
+      rock: '#1c1917', rockLit: '#292524', rockDark: '#0c0a09', edge: '#050403',
+      ground: '#44403c', groundLit: '#57534e', groundDark: '#292524', crack: '#f97316',
+    }
+    : P.ice
     ? { // cueva de hielo: paredes de hielo azul oscuro y suelo de escarcha
       rock: '#1e3a5f', rockLit: '#2b5a8a', rockDark: '#142a46', edge: '#0b1a2e',
       ground: '#a5c8e4', groundLit: '#c3def2', groundDark: '#87aed0', crack: '#e0f2fe',
@@ -316,6 +321,11 @@ export function renderCaveTile(cv, P, tx, ty) {
     const pts = chunk(x, y, r, 5, v, rot)
     g.fillStyle = v < 0.5 ? col.rockLit : col.rockDark; poly(g, pts); g.fill()
     // cueva de hielo: cristales que brillan en la pared
+    if (P.volc && v < 0.4) { // cristales de azufre
+      g.fillStyle = 'rgba(250,204,21,0.75)'
+      poly(g, [[x, y - r * 0.8], [x + r * 0.3, y - r * 0.1], [x, y + r * 0.25], [x - r * 0.3, y - r * 0.1]]); g.fill()
+      g.strokeStyle = 'rgba(254,249,195,0.85)'; g.lineWidth = 1.2; g.stroke()
+    }
     if (P.ice && v < 0.45) {
       g.fillStyle = 'rgba(125,211,252,0.55)'
       poly(g, [[x, y - r * 0.9], [x + r * 0.25, y], [x, y + r * 0.3], [x - r * 0.25, y]]); g.fill()
@@ -369,7 +379,7 @@ export function renderCaveTile(cv, P, tx, ty) {
   // charcos irregulares (en la cueva de hielo, helados)
   for (const [x, y, r, v] of cv.deco.puddles) if (near(x, y, r)) {
     const pts = chunk(x, y, r, 9, v).map(([px, py]) => [px, y + (py - y) * 0.55])
-    g.fillStyle = P.ice ? 'rgba(240,249,255,0.6)' : 'rgba(56,189,248,0.22)'; poly(g, pts); g.fill()
+    g.fillStyle = P.volc ? 'rgba(234,88,12,0.85)' : P.ice ? 'rgba(240,249,255,0.6)' : 'rgba(56,189,248,0.22)'; poly(g, pts); g.fill() // tubo de lava: lagos de magma
 
     g.strokeStyle = 'rgba(186,230,253,0.35)'; g.lineWidth = 1.5; g.stroke()
     g.strokeStyle = 'rgba(255,255,255,0.3)'; g.lineWidth = 2; g.beginPath(); g.moveTo(x - r * 0.4, y - 3); g.lineTo(x - r * 0.1, y - 5); g.stroke()

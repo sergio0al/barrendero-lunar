@@ -16,6 +16,10 @@ export const WEAPONS = [
   { id: 'icicle', name: 'Cañón de carámbanos', dmg: 8, rate: 2, shots: 2, spread: 0.08, speed: 1150, cost: 3e9, pierce: true, color: '#a5f3fc', moon: 1, freeze: 1.4, perk: 'Atraviesa y deja lentos a los bichos' },
   { id: 'storm', name: 'Granada de deshielo', dmg: 8, rate: 2.2, shots: 3, spread: 0.25, speed: 900, cost: 1.2e10, color: '#f97316', moon: 1, heat: true, splash: 70, perk: 'Explota en área y derrite la armadura de hielo' },
   { id: 'quasar', name: 'Cañón cuásar', dmg: 12, rate: 2.5, shots: 5, spread: 0.35, speed: 1200, cost: 2e11, pierce: true, color: '#f472b6', moon: 2 },
+  // Luna Volcánica: cold = frío (el doble de daño a los bichos de fuego y enfría al Gólem de magma y al Titán)
+  { id: 'cryo', name: 'Cañón criogénico', dmg: 14, rate: 2.4, shots: 3, spread: 0.18, speed: 1150, cost: 7e11, pierce: true, color: '#67e8f9', moon: 2, cold: true, freeze: 1.2, needHeart: true, perk: 'Congela: el doble de daño a los bichos de fuego y enfría al Gólem y al Titán. Pide el Corazón Glacial' },
+  { id: 'shotgun', name: 'Escopeta de obsidiana', dmg: 12, rate: 1.6, shots: 9, spread: 0.6, speed: 1000, life: 0.45, cost: 2.6e12, color: '#c4b5fd', moon: 2, perk: 'Nueve perdigones de corto alcance: destroza de cerca' },
+  { id: 'mortar', name: 'Mortero de agua', dmg: 24, rate: 2.2, shots: 2, spread: 0.2, speed: 900, cost: 8e12, color: '#38bdf8', moon: 2, cold: true, splash: 80, perk: 'Bombas de agua que explotan en área, enfrían y hacen el doble a los bichos de fuego' },
   { id: 'pulsar', name: 'Lanza púlsar', dmg: 20, rate: 2.8, shots: 5, spread: 0.32, speed: 1300, cost: 1.4e13, pierce: true, color: '#facc15', moon: 3 },
   { id: 'nebulon', name: 'Desintegrador nebular', dmg: 34, rate: 3, shots: 6, spread: 0.4, speed: 1350, cost: 1e15, pierce: true, color: '#34d399', moon: 4 },
   { id: 'supernova', name: 'Cañón supernova', dmg: 58, rate: 3.2, shots: 7, spread: 0.45, speed: 1400, cost: 7e16, pierce: true, color: '#fb7185', moon: 5 },
@@ -57,6 +61,17 @@ export const ENEMIES = {
   shardbomb: { name: 'Bola de escarcha', hp: 1.5, dmg: 0, hitCd: 9, v: 285, r: 12, coins: 18, bomb: true, chill: 45 },
   // (en vez del titán) gigante con armadura de hielo: al morir revienta en escarcha
   frostgiant: { name: 'Gigante de hielo', hp: 18, dmg: 60, hitCd: 1.1, v: 52, r: 32, coins: 150, armor: 0.5, chill: 22, burst: 40 },
+  // Luna Volcánica. fire = bicho de fuego (el frío le hace el doble) · burn = calor que te da al tocarte
+  // salamandra de fuego: rápida, deja un rastro de fuego que quema
+  firesal: { name: 'Salamandra de fuego', hp: 3, dmg: 16, hitCd: 0.7, v: 190, r: 12, coins: 26, fire: true, burn: 14, trail: true },
+  // gólem de magma: lento y casi invulnerable; enfríalo (arma de frío) y se vuelve piedra: entonces se rompe. Si lo golpeas caliente salpica lava
+  golem: { name: 'Gólem de magma', hp: 16, dmg: 55, hitCd: 1.2, v: 46, r: 28, coins: 140, fire: true, burn: 20, armor: 0.25, golem: true },
+  // murciélago de ceniza: débil y rapidísimo; salen en enjambre
+  ashbat: { name: 'Murciélago de ceniza', hp: 1, dmg: 9, hitCd: 0.5, v: 260, r: 9, coins: 9, fire: true, swarm: 4 },
+  // escarabajo bomba: corre hacia tus robots, se les pega y explota (los deja parados); si no hay, a por ti
+  beetle: { name: 'Escarabajo bomba', hp: 2, dmg: 0, hitCd: 9, v: 240, r: 11, coins: 20, bomb: true, fire: true, robotBomb: true },
+  // escupefuego (en vez del escupidor): bolas de lava que te calientan
+  lavaspitter: { name: 'Escupefuego', hp: 3.5, dmg: 15, hitCd: 0.8, v: 120, r: 14, coins: 30, ranged: true, shotCd: 1.7, shotV: 360, shotColor: '#f97316', fire: true, burn: 10 },
 }
 // Luna Glacial: qué sale en lugar de cada bicho de la primera luna (cuevas y refuerzos de los jefes)
 export const ICE_SWAP = { runner: 'frostling', brute: 'yeti', titan: 'frostgiant', spitter: 'icespitter', bomber: 'shardbomb', ravager: 'seal' }
@@ -190,6 +205,30 @@ const WDRAW = {
     g.restore()
     return 31
   },
+  // cañón criogénico: depósito de frío con escarcha que sale por la boca
+  cryo(g, t, c) {
+    body(g, -6, -4.5, 12, 9, 3)
+    body(g, 4, -5, 22, 10, 4, '#0e7490')
+    g.fillStyle = '#e0f2fe'; for (let k = 0; k < 3; k++) { circle(g, 9 + k * 7, 0, 2.2); g.fill() }
+    body(g, 26, -3, 10, 6, 2, MID)
+    glow(g, 38, 0, 7 + Math.sin(t * 6), c, 0.7)
+    return 37
+  },
+  // escopeta de obsidiana: dos cañones negros con vetas violetas
+  shotgun(g, t, c) {
+    body(g, -6, -4.5, 12, 9, 3, '#57534e')
+    body(g, 4, -5, 28, 4.5, 2, '#1c1917'); body(g, 4, 0.5, 28, 4.5, 2, '#1c1917')
+    g.strokeStyle = c; g.lineWidth = 1; g.beginPath(); g.moveTo(8, -3); g.lineTo(20, -2); g.moveTo(12, 3); g.lineTo(26, 2); g.stroke()
+    return 32
+  },
+  // mortero de agua: tubo ancho con un depósito de agua que se mueve
+  mortar(g, t, c) {
+    body(g, -6, -4.5, 12, 9, 3)
+    body(g, 4, -6.5, 24, 13, 5, '#1e3a8a')
+    g.fillStyle = c; g.globalAlpha = 0.8; circle(g, 12, 0, 4.5 + Math.sin(t * 5) * 0.8); g.fill(); g.globalAlpha = 1
+    body(g, 26, -5.5, 6, 11, 2, MID)
+    return 32
+  },
   // cañón cuásar: anillo con una partícula que orbita el cañón
   quasar(g, t, c) {
     body(g, -6, -4.5, 12, 9, 3)
@@ -242,7 +281,7 @@ const WDRAW = {
 }
 // Cómo se agarra cada arma: fore = distancia (desde la empuñadura) a la que va la mano de delante;
 // one = se lleva con las dos manos juntas en la empuñadura y los brazos estirados (pistola)
-export const GRIP = { pistol: { fore: 0, one: true }, rifle: { fore: 13 }, triple: { fore: 9 }, ray: { fore: 12 }, nova: { fore: 14 }, flamer: { fore: 12 }, icicle: { fore: 15 }, storm: { fore: 16 }, quasar: { fore: 15 }, pulsar: { fore: 17 }, nebulon: { fore: 19 }, supernova: { fore: 21 } }
+export const GRIP = { pistol: { fore: 0, one: true }, rifle: { fore: 13 }, triple: { fore: 9 }, ray: { fore: 12 }, nova: { fore: 14 }, flamer: { fore: 12 }, icicle: { fore: 15 }, storm: { fore: 16 }, quasar: { fore: 15 }, cryo: { fore: 15 }, shotgun: { fore: 14 }, mortar: { fore: 14 }, pulsar: { fore: 17 }, nebulon: { fore: 19 }, supernova: { fore: 21 } }
 export function drawWeapon(g, id, x, y, a, k = 1, fire = 0) {
   if (id === 'none') return
   const w = WEAPONS.find((q) => q.id === id), d = WDRAW[id]
@@ -456,6 +495,62 @@ designs.moth = (g, r, t, hit) => {
   g.fillStyle = hit ? '#fca5a5' : '#cbd5e1'; g.beginPath(); g.ellipse(0, 0, r * 0.8, r * 0.28, 0, 0, Math.PI * 2); g.fill()
   g.strokeStyle = '#94a3b8'; g.lineWidth = 1; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(r * 0.7, 0); g.quadraticCurveTo(r * 1.1, s * r * 0.2, r * 1.3, s * r * 0.5); g.stroke() }
   g.fillStyle = '#1e293b'; for (const s of [-1, 1]) { circle(g, r * 0.65, s * r * 0.12, 1.6); g.fill() }
+}
+
+// ---- Luna Volcánica
+// Salamandra de fuego: lagarto rojo con la cola que ondea y manchas que brillan
+designs.firesal = (g, r, t, hit) => {
+  const w = Math.sin(t * 14)
+  g.strokeStyle = hit ? '#fecaca' : '#b91c1c'; g.lineCap = 'round'; g.lineWidth = r * 0.45
+  g.beginPath(); g.moveTo(-r * 0.4, 0); g.quadraticCurveTo(-r * 1.2, w * r * 0.6, -r * 1.9, -w * r * 0.4); g.stroke()
+  g.lineWidth = 3
+  for (const [lx, s] of [[r * 0.5, 1], [r * 0.5, -1], [-r * 0.4, 1], [-r * 0.4, -1]]) { g.beginPath(); g.moveTo(lx, s * r * 0.3); g.lineTo(lx + Math.sin(t * 20 + lx) * 4, s * r * 0.95); g.stroke() }
+  g.lineCap = 'butt'
+  const b = g.createLinearGradient(-r, 0, r, 0); b.addColorStop(0, hit ? '#fca5a5' : '#dc2626'); b.addColorStop(1, hit ? '#fee2e2' : '#f97316')
+  g.fillStyle = b; g.beginPath(); g.ellipse(0, 0, r * 1.05, r * 0.5, 0, 0, Math.PI * 2); g.fill()
+  g.fillStyle = `rgba(253,224,71,${0.6 + 0.4 * Math.sin(t * 8)})`; for (const x of [-r * 0.4, 0.1, r * 0.5]) { circle(g, x, (x > 0 ? 1 : -1) * r * 0.15, 2.2); g.fill() }
+  g.fillStyle = '#111'; for (const s of [-1, 1]) { circle(g, r * 0.8, s * r * 0.22, 1.8); g.fill() }
+}
+// Gólem de magma: roca negra con grietas de lava; enfriado (piedra) se vuelve gris azulado
+designs.golem = (g, r, t, hit, e) => {
+  const stone = e?.stone > 0
+  g.fillStyle = hit ? '#fca5a5' : stone ? '#64748b' : '#1c1917'
+  g.beginPath()
+  for (let k = 0; k < 10; k++) { const a = (k / 10) * Math.PI * 2, q = r * (0.88 + 0.14 * Math.sin(k * 2.7)); g.lineTo(Math.cos(a) * q, Math.sin(a) * q) }
+  g.closePath(); g.fill()
+  for (const s of [-1, 1]) { g.fillStyle = stone ? '#475569' : '#292524'; circle(g, r * 0.3, s * r * 0.95, r * 0.38); g.fill() } // puños
+  g.strokeStyle = stone ? 'rgba(186,230,253,0.8)' : `rgba(249,115,22,${0.7 + 0.3 * Math.sin(t * 5)})`; g.lineWidth = 2.5
+  g.beginPath(); g.moveTo(-r * 0.6, -r * 0.2); g.lineTo(-r * 0.1, r * 0.1); g.lineTo(r * 0.3, -r * 0.3); g.moveTo(-r * 0.1, r * 0.1); g.lineTo(-r * 0.2, r * 0.6); g.stroke()
+  g.fillStyle = stone ? '#e0f2fe' : '#fde047'; for (const s of [-1, 1]) { circle(g, r * 0.55, s * r * 0.25, 3); g.fill() }
+}
+// Murciélago de ceniza: alas grises que aletean rapidísimo
+designs.ashbat = (g, r, t, hit) => {
+  const f = Math.sin(t * 30)
+  g.fillStyle = hit ? '#fecaca' : '#57534e'
+  for (const s of [-1, 1]) { g.beginPath(); g.moveTo(0, 0); g.lineTo(-r * 0.4, s * r * (1.2 + f * 0.4)); g.lineTo(r * 0.1, s * r * (0.9 + f * 0.3)); g.lineTo(r * 0.3, s * r * 0.3); g.closePath(); g.fill() }
+  g.fillStyle = hit ? '#fca5a5' : '#292524'; g.beginPath(); g.ellipse(0, 0, r * 0.6, r * 0.38, 0, 0, Math.PI * 2); g.fill()
+  g.fillStyle = '#fb923c'; for (const s of [-1, 1]) { circle(g, r * 0.4, s * r * 0.14, 1.6); g.fill() }
+}
+// Escarabajo bomba: caparazón negro con una mecha que chispea (parpadea en rojo cuando va a explotar)
+designs.beetle = (g, r, t, hit, e) => {
+  const fuse = e?.fuse != null
+  g.strokeStyle = '#1c1917'; g.lineWidth = 2
+  for (const s of [-1, 1]) for (let i = 0; i < 3; i++) { g.beginPath(); g.moveTo(-r * 0.3 + i * r * 0.35, s * r * 0.5); g.lineTo(-r * 0.4 + i * r * 0.35 + Math.sin(t * 25 + i) * 3, s * r * 1.05); g.stroke() }
+  g.fillStyle = hit ? '#fecaca' : fuse && Math.sin(t * 40) > 0 ? '#ef4444' : '#0c0a09'
+  g.beginPath(); g.ellipse(0, 0, r, r * 0.75, 0, 0, Math.PI * 2); g.fill()
+  g.strokeStyle = '#f97316'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(-r, 0); g.lineTo(r * 0.7, 0); g.stroke()
+  g.strokeStyle = '#a8a29e'; g.beginPath(); g.moveTo(-r * 0.8, 0); g.lineTo(-r * 1.4, -r * 0.4); g.stroke()
+  g.fillStyle = `rgba(253,224,71,${0.5 + 0.5 * Math.sin(t * 30)})`; circle(g, -r * 1.4, -r * 0.4, 2.5); g.fill()
+}
+// Escupefuego: babosa de lava con la boca encendida
+designs.lavaspitter = (g, r, t, hit, e) => {
+  const charge = e && e.cd < 0.5 ? 1 - Math.max(0, e.cd) / 0.5 : 0
+  g.fillStyle = hit ? '#fecaca' : '#7c2d12'
+  for (let i = 0; i < 4; i++) { const w = Math.sin(t * 6 + i) * 2; circle(g, -r * 0.9 - i * 4, w, r * (0.55 - i * 0.1)); g.fill() }
+  const b = g.createRadialGradient(0, 0, 1, 0, 0, r); b.addColorStop(0, hit ? '#fee2e2' : '#fb923c'); b.addColorStop(1, hit ? '#dc2626' : '#9a3412')
+  g.fillStyle = b; circle(g, 0, 0, r); g.fill()
+  g.fillStyle = '#fde047'; circle(g, r * 0.75, 0, r * (0.25 + charge * 0.25)); g.fill()
+  g.fillStyle = '#111'; for (const s of [-1, 1]) { circle(g, r * 0.25, s * r * 0.4, 2); g.fill() }
 }
 
 // Escupidor: babosa verde con un saco de ácido; la boca se hincha antes de disparar

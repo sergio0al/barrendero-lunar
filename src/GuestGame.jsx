@@ -47,7 +47,7 @@ const readSlot = (slot) => {
 // Si la ranura estaba vacía, se crea en ella una partida nueva con tu ficha (tu Luna empieza de cero).
 function saveWallet(slot, s) {
   if (slot == null || !s) return
-  const saved = readSlot(slot) ?? { ...newState(), mapSize: moonMapSize(0) }
+  const saved = readSlot(slot) ?? { ...newState(), iceV: 1, volcV: 1, mapSize: moonMapSize(0) }
   const w = walletOf(s)
   for (const k of WALLET) saved[k] = w[k]
   saved.savedAt = Date.now()

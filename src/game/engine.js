@@ -2,6 +2,8 @@ import { CELL, UNIT, fmt, stats, tool } from './config'
 import { HANDLE, drawTool } from './tools'
 import { BASE, BIG, DONE_AT, MAP_W, START_ZONE, WORLD_H, WORLD_W, ZH, ZONES, ZW, average, decode, encode, mod, resample, wrapD, zoneAt, zoneDist, moonMapSize, setMapSize } from './map'
 import { ROBOTS, drawRobot } from './robots'
+import { VOLC_TEXT, ashK, clearVolcano, migrateVolc, robotFireK, isVolc } from './volcano'
+import { volcBullet, volcCaveType, volcDraw, volcHud, volcMoonType, volcPhoenix, volcRobotTarget, volcTick, volcTouch } from './volcEngine'
 import { COLD_CAVE, COLD_DRAIN, COLD_MAX, coldRamp, COLD_WARM, FREEZE_T, HEATER_R, ICE_TEXT, clearGeysers, coldK, geyserOf, glide, hasGrip, iceMove, isIce, isWarm, migrateIce, nearGeyser, robotIceK, snowK } from './ice'
 import { drawColdBar, drawFrost, drawGeyser, drawIceBlock, drawSnow } from './iceDraw'
 import { canisterScale, drawDustParticle, drawSweepCombo, sweepJuice, tickSweepFx } from './sweepfx'
@@ -55,6 +57,7 @@ import { EVENT_GAP, EVENT_TTL, FIRST_EVENT, drawGift, kindById, pickKind } from 
 import { uiScale } from '../ui'
 import { settings } from '../settings'
 import { setMood, sfx } from './audio'
+import { COOL_T, MAGMA } from './finalboss'
 import { FINAL, GLACIER, LAVA_TALK, ROCK_FALL_T, drawFinalBoss, drawFinalGround, drawFinalOrb, drawFinalScreen, drawFinalWarnings, drawLavaRock, drawMark, drawRockFall, finalBlocks, finalHits, finalName, lightFire, makeFinal, nearLitFire, updateFinal } from './finalboss'
 
 const BOSS_DEATH = 1.4 // segundos que tarda el jefe en reventar
@@ -96,6 +99,8 @@ export class Engine {
     const s0 = store.current
     if (s0?.newStuff != null) { s0.newRooms = [...new Set(moonUnlocks(s0.newStuff).map((x) => x.roomId))]; delete s0.newStuff } // aviso viejo → paseo por las salas
     migrateIce(store.current) // partidas de antes de la Luna Glacial (escaleras de objetos con 2 puestos más)
+    migrateVolc(store.current) // y de antes de la Luna Volcánica (3 puestos más)
+    clearVolcano() // volcanes de otra partida abierta antes (otro mapa)
     this.cold = COLD_MAX // frío (Luna Glacial): a 0 te congelas un momento
     this.frozen = 0
     this.pl = { a: -Math.PI / 2, walk: 0, moving: false } // animación del barrendero
@@ -332,6 +337,7 @@ export class Engine {
   // Luna nueva: todo el polvo vuelve, con los colores de la siguiente luna
   newMoon() {
     clearGeysers() // los géiseres de la Luna Glacial dependen del mapa (rocas, tamaño)
+    clearVolcano() // y los volcanes, ríos y costras de la Volcánica
     // cada luna es más grande que la anterior (nunca encoge: las partidas de antes ya eran grandes)
     const size = this.s.seed ? Math.max(moonMapSize(this.s.moon), BIG) : BIG // (el mapa clásico no cambia)
     if (size !== BIG) {
@@ -384,7 +390,7 @@ export class Engine {
   bot(b) {
     const m = ROBOTS[b.model], s = this.s
     const heart = s.glacialHeart ? 1.1 : 1 // Corazón Glacial (ganar al Glaciar Vivo): +10 % para siempre
-    return { ...m, tank: m.tank * fx.bottank(s), v: m.v * fx.botspeed(s) * heart, r: m.r * (1 + (fx.botpow(s) - 1) * 0.4), /* los cepillos industriales agrandan poco al robot (antes ×1,5) */ pow: m.pow * fx.botpow(s) * robotIceK(s.moon, b.model) * heart } // en el hielo, los robots normales rinden menos
+    return { ...m, tank: m.tank * fx.bottank(s), v: m.v * fx.botspeed(s) * heart, r: m.r * (1 + (fx.botpow(s) - 1) * 0.4), /* los cepillos industriales agrandan poco al robot (antes ×1,5) */ pow: m.pow * fx.botpow(s) * robotIceK(s.moon, b.model) * robotFireK(s.moon, b.model) * heart } // en el hielo, los robots normales rinden menos
   }
   capacity(p = this.s) {
     return stats.capacity(p.lv.cap) * (this.buffs.bag ? 3 : 1) * (hasSkill(this.s, 'cap') ? 1.15 : 1)
@@ -518,7 +524,7 @@ export class Engine {
     }
     const bo = brushOffset(veh)
     const brush = veh.w ? { x: px + ux * bo, y: py + uy * bo } : null
-    const pow = stats.power(this.s.lv.power) * snowK(this.s.moon, this.s) // nieve compacta (Luna Glacial)
+    const pow = stats.power(this.s.lv.power) * snowK(this.s.moon, this.s) * ashK(this.s.moon, this.s) // nieve compacta (Luna Glacial) · ceniza ardiente (Volcánica)
     // el recorrido se mide con la diferencia más corta (por si acabas de dar la vuelta al mundo)
     const from = (prev, now) => ({ x: now.x - wrapD(now.x - prev.x, WORLD_W), y: now.y - wrapD(now.y - prev.y, WORLD_H) })
     let got = 0
@@ -1552,9 +1558,11 @@ export class Engine {
       type = !armed ? (q < 0.7 ? 'frostling' : 'yeti')
         : q < 0.2 ? 'frostling' : q < 0.32 ? 'moth' : q < 0.46 ? 'yeti' : q < 0.58 ? 'seal' : q < 0.7 ? 'icespitter' : q < 0.8 ? 'crystalid' : q < 0.9 ? 'shardbomb' : q < 0.96 ? 'frostgiant' : 'yeti'
     }
+    if (isVolc(s.moon)) type = volcMoonType(armed)
     const a = Math.random() * Math.PI * 2, d = 650 + Math.random() * 300
     const x = mod(c.x + Math.cos(a) * d, WORLD_W), y = mod(c.y + Math.sin(a) * d, WORLD_H)
-    if (Math.hypot(wrapD(x - BASE.x, WORLD_W), wrapD(y - BASE.y, WORLD_H)) > 900) this.enemies.push(makeEnemy(type, x, y, s.moon, this.party()))
+    if (Math.hypot(wrapD(x - BASE.x, WORLD_W), wrapD(y - BASE.y, WORLD_H)) > 900)
+      for (let k = 0; k < (ENEMIES[type].swarm ?? 1); k++) this.enemies.push(makeEnemy(type, mod(x + k * 26, WORLD_W), mod(y + (k % 2) * 24, WORLD_H), s.moon, this.party())) // murciélagos: en enjambre
   }
 
   // ---------- Luna Glacial ----------
@@ -1775,6 +1783,7 @@ export class Engine {
         // desde la segunda luna, uno de cada tres brutos de las cuevas es un devastador
         let type = s.moon >= 1 && p.type === 'brute' && k % 3 === 0 ? 'ravager' : p.type
         if (isIce(s.moon)) type = k % 4 === 1 && type === 'runner' ? 'moth' : k % 5 === 2 && type === 'brute' ? 'crystalid' : iceType(type, s.moon) // cuevas de hielo: solo bichos del hielo
+        if (isVolc(s.moon)) type = volcCaveType(type, k) // tubos de lava: solo bichos del fuego
         this.enemies.push(makeEnemy(type, p.x, p.y, s.moon, this.party()))
       })
     }
@@ -1788,6 +1797,7 @@ export class Engine {
         const qd = Math.hypot(qx, qy)
         if (qd < d) { dx = qx; dy = qy; d = qd; tgt = pl }
       }
+      if (T.robotBomb) { const r = volcRobotTarget(this, e, d); if (r) { dx = r.dx; dy = r.dy; d = r.d; tgt = r.tgt } }
       e.a = Math.atan2(dy, dx)
       e.hit = Math.max(0, e.hit - dt)
       if (e.slow > 0) e.slow -= dt
@@ -1799,7 +1809,8 @@ export class Engine {
           if (e.fuse <= 0) {
             e.hp = 0 // explota sola: no da monedas
             this.blasts.push({ x: e.x, y: e.y, r: 90, t: 0, cave: s.scene === 'cave', color: T.chill ? '#bae6fd' : '#f97316' })
-            if (d < 90 + BODY_R) { this.hurt(30, tgt); if (T.chill) this.chill(tgt, T.chill) } // bola de escarcha: además te deja helado
+            if (tgt?.robot) { tgt.robot.stun = 6; this.notices.push('¡Un escarabajo bomba ha parado a uno de tus robots!') } // se pega a un robot y lo deja tirado
+            else if (d < 90 + BODY_R) { this.hurt(30, tgt); if (T.chill) this.chill(tgt, T.chill) } // bola de escarcha: además te deja helado
           }
           continue
         }
@@ -1834,7 +1845,7 @@ export class Engine {
         if (d < 560 && e.cd <= 0) {
           e.cd = T.shotCd ?? 2.2
           const a = e.a + (Math.random() - 0.5) * 0.12, v = T.shotV ?? 320
-          this.orbs.push({ x: e.x + Math.cos(a) * T.r, y: e.y + Math.sin(a) * T.r, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: 7, dmg: T.dmg, color: T.shotColor ?? '#a3e635', life: 2.5, chill: T.shotChill })
+          this.orbs.push({ x: e.x + Math.cos(a) * T.r, y: e.y + Math.sin(a) * T.r, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: 7, dmg: T.dmg, color: T.shotColor ?? '#a3e635', life: 2.5, chill: T.shotChill, burn: T.fire ? T.burn : 0 })
         }
       }
       if (d < 1600 && (d > T.r + BODY_R - 4 || T.ranged)) {
@@ -1846,6 +1857,7 @@ export class Engine {
         e.cd = T.hitCd
         this.hurt(T.dmg, tgt)
         if (T.chill) this.chill(tgt, T.chill) // bichos del hielo: te quitan calor (también con escudo)
+        if (T.burn) volcTouch(this, tgt, T.burn) // bichos del fuego: te dan calor
         if (!this.ghost && !tgt?.p) sfx('bite', e.type)
       }
     }
@@ -1875,7 +1887,7 @@ export class Engine {
       if (blocked) o.life = 0
       else {
         const pl = players.find((q) => Math.hypot(...sp.d(o.x, o.y, q.x, q.y)) < o.r + BODY_R - 2)
-        if (pl) { o.life = 0; this.hurt(o.dmg, pl); if (o.chill) this.chill(pl, o.chill) } // bolas de hielo: te enfrían
+        if (pl) { o.life = 0; this.hurt(o.dmg, pl); if (o.chill) this.chill(pl, o.chill); if (o.burn) volcTouch(this, pl, o.burn) } // bolas de hielo: te enfrían
 
       }
     }
@@ -1921,6 +1933,7 @@ export class Engine {
         for (const m of this.mates) if (m.p) this.tell(m.p, 'El anfitrión ha caído: ¡seguid vosotros!')
         return
       }
+      if (volcPhoenix(this)) return // Fénix: revives una vez por luna
       // te quedas tirado donde caíste (los bichos dejan de perseguirte) hasta que pulsas Reaparecer
       s.hp = 0
       s.bucket = 0
@@ -1938,10 +1951,10 @@ export class Engine {
     this.fireCd -= dt
     const wantFire = !ghost && !away && !this.down && !this.dead && !(this.frozen > 0) && (this.firing || this.keys.has('fire'))
     if (ghost) { /* tú no estás en esta cueva */ } else if (gun.dmg > 0) {
-      let target = null
+      let target = null, best = Infinity
       if (this.firing && this.aim) target = Math.atan2(this.aim[1] - this.H / 2, this.aim[0] - this.W / 2)
       else {
-        let best = 700
+        best = 700
         const cands = [...this.enemies, ...(this.boss ? [this.boss] : []), ...(this.final?.state === 'fight' ? [this.finalWorld()] : [])]
         for (const e of cands) {
           const [dx, dy] = sp.d(sp.px, sp.py, e.x, e.y)
@@ -1956,7 +1969,7 @@ export class Engine {
         this.shotAt = performance.now() // para el retroceso, el fogonazo y que el barrendero se gire a apuntar
         for (let i = 0; i < gun.shots; i++) {
           const a = this.aimA + (gun.shots > 1 ? (i / (gun.shots - 1) - 0.5) * gun.spread * 2 : 0)
-          this.bullets.push({ x: sp.px + Math.cos(a) * 20, y: sp.py + Math.sin(a) * 20, sx: sp.px, sy: sp.py, a, life: gun.life ?? 1.1, dmg: gun.dmg, pierce: gun.pierce, hits: new Set(), color: gun.color, speed: gun.speed, crit: fx.crit(s), heat: gun.heat, freeze: gun.freeze, splash: gun.splash })
+          this.bullets.push({ x: sp.px + Math.cos(a) * 20, y: sp.py + Math.sin(a) * 20, sx: sp.px, sy: sp.py, a, life: gun.life ?? 1.1, dmg: gun.dmg, pierce: gun.pierce, hits: new Set(), color: gun.color, speed: gun.speed, crit: fx.crit(s), heat: gun.heat, freeze: gun.freeze, splash: gun.splash, cold: gun.cold })
         }
         if (gun.shots) sfx('shoot', s.lv.gun)
       }
@@ -1988,7 +2001,7 @@ export class Engine {
       for (const [, e] of near) {
         const crit = Math.random() < (b.crit ?? CRIT_CHANCE)
         const T = ENEMIES[e.type]
-        const dmg = b.dmg * (crit ? CRIT_MULT : 1) * (T.armor && !b.heat ? T.armor : 1) // armadura de hielo: solo el calor la rompe bien
+        const dmg = b.dmg * (crit ? CRIT_MULT : 1) * (T.armor && !b.heat ? T.armor : 1) * volcBullet(this, e, T, b) // armadura de hielo: solo el calor la rompe bien · frío contra el fuego
         e.hp -= dmg
         this.dmgFloat(e.x, e.y - T.r, dmg, crit)
         e.hit = 0.15
@@ -2378,7 +2391,7 @@ export class Engine {
   checkLava() {
     const L = this.s.lavaRock
     if (!L || this.final || (this.rockFall && !this.rockFall.hit) || this.dist(L.x, L.y) > LAVA_TALK) return
-    const who = isIce(this.s.moon) ? 'Glaciar Vivo' : 'Núcleo Lunar'
+    const who = isIce(this.s.moon) ? 'Glaciar Vivo' : isVolc(this.s.moon) ? 'Titán de Magma' : 'Núcleo Lunar'
     this.prompt = { text: this.mates.length ? `Pulsa E: despertar al ${who} (lucharéis todos)` : `Pulsa E: despertar al ${who}`, ok: true, lava: true }
   }
 
@@ -2398,7 +2411,7 @@ export class Engine {
     g.fillStyle = col; g.strokeStyle = '#0f172a'; g.lineWidth = 2
     g.beginPath(); g.moveTo(18, 0); g.lineTo(-10, -13); g.lineTo(-4, 0); g.lineTo(-10, 13); g.closePath(); g.fill(); g.stroke()
     g.restore()
-    const label = `${ice ? 'GLACIAR VIVO' : 'NÚCLEO LUNAR'} · ${Math.round(Math.hypot(dx, dy) / 20)} M`
+    const label = `${ice ? 'GLACIAR VIVO' : isVolc(this.s.moon) ? 'TITÁN DE MAGMA' : 'NÚCLEO LUNAR'} · ${Math.round(Math.hypot(dx, dy) / 20)} M`
     g.font = '700 12px "Chakra Petch", system-ui'; g.textAlign = 'center'
     const w = g.measureText(label).width + 14
     const tx = this.W / 2 + Math.cos(a) * (R + 26 + (w / 2) * Math.abs(Math.cos(a))), ty = this.H / 2 + Math.sin(a) * (R + 32)
@@ -2424,8 +2437,8 @@ export class Engine {
     for (const m of this.mates) if (!m.remote) { m.x = mod(s.px + 45, WORLD_W); m.y = mod(s.py + 30, WORLD_H) }
     const party = this.party()
     this.clearFight()
-    this.final = makeFinal(finalHp(s.moon, party), isIce(s.moon) ? GLACIER : null)
-    const name = finalName(this.final) === 'GLACIAR VIVO' ? 'Glaciar Vivo' : 'Núcleo Lunar'
+    this.final = makeFinal(finalHp(s.moon, party), isIce(s.moon) ? GLACIER : isVolc(s.moon) ? MAGMA : null)
+    const name = { 'GLACIAR VIVO': 'Glaciar Vivo', 'TITÁN DE MAGMA': 'Titán de Magma' }[finalName(this.final)] ?? 'Núcleo Lunar'
     // más deprisa en cada luna (hasta +45 %) y un 12 % más por cada jugador de más
     this.final.pace = Math.min(1.45, 1 + 0.06 * s.moon) * (1 + 0.12 * (party - 1))
     this.final.party = party
@@ -2489,6 +2502,10 @@ export class Engine {
     if (!b.pierce) b.life = 0
     const [wx, wy] = this.toWorld(F.x, F.y - FINAL.r)
     if (F.shield > 0) return this.dmgFloat(wx, wy, 0, false, 'ESCUDO')
+    if (F.kind === MAGMA) { // Titán de Magma: el frío lo enfría; en la fase 3 solo se daña enfriado
+      if (b.cold) F.cooled = Math.max(F.cooled, COOL_T * 0.7)
+      if (F.phase === 2 && F.cooled <= 0) return this.dmgFloat(wx, wy, 0, false, '¡ENFRÍALO!')
+    }
     const crit = Math.random() < (b.crit ?? CRIT_CHANCE)
     const dmg = b.dmg * (crit ? CRIT_MULT : 1)
     F.hp -= dmg
@@ -2518,7 +2535,13 @@ export class Engine {
   // ¡Ganado! Siguiente luna (cobráis todos, también los que estaban derribados)
   winFinal() {
     const s = this.s
-    const name = this.final?.kind === GLACIER ? 'Glaciar Vivo' : 'Núcleo Lunar'
+    const name = this.final?.kind === GLACIER ? 'Glaciar Vivo' : this.final?.kind === MAGMA ? 'Titán de Magma' : 'Núcleo Lunar'
+    // Brasa Eterna: al ganar al Titán de Magma, Refinería +50 %, robots que vuelven el doble de rápido y +40 % de luz
+    if (this.final?.kind === MAGMA && !s.emberHeart) {
+      s.emberHeart = true
+      this.notices.push(VOLC_TEXT.relic)
+      for (const m of this.mates) if (m.p) this.tell(m.p, VOLC_TEXT.relicMate)
+    }
     // Corazón Glacial (efecto bola de nieve): al ganar al Glaciar Vivo tus robots trabajan un 10 % más para siempre
     if (this.final?.kind === GLACIER && !s.glacialHeart) {
       s.glacialHeart = true
@@ -2557,12 +2580,13 @@ export class Engine {
     // (sin avisos arriba de «jefe derrotado» ni «luna completada»: ya lo cuenta la animación del viaje)
     // (la bienvenida a la Luna Glacial sale como primera tarjeta de novedades, abajo a la izquierda: tips.js)
     if (isIce(s.moon)) for (const q of this.mates) if (q.p) this.tell(q.p, ICE_TEXT.intro)
+    if (isVolc(s.moon)) for (const q of this.mates) if (q.p) this.tell(q.p, VOLC_TEXT.intro)
   }
 
   // Os ha ganado a todos: cada uno vuelve a la base (los robots siguen apagados). La piedra de lava
   // se queda donde estaba: vuelve a ella y pulsa E para intentarlo otra vez
   loseFinal() {
-    const name = this.final?.kind === GLACIER ? 'Glaciar Vivo' : 'Núcleo Lunar'
+    const name = this.final?.kind === GLACIER ? 'Glaciar Vivo' : this.final?.kind === MAGMA ? 'Titán de Magma' : 'Núcleo Lunar'
     this.final = null
     this.clearFight()
     this.down = false
@@ -2844,6 +2868,7 @@ export class Engine {
       const b = s.bays[rb.bay]
       const m = this.bot(b)
       if (b.load >= m.tank) continue // lleno: espera a volver a la base
+      if (rb.stun > 0) { rb.stun -= dt; continue } // un escarabajo bomba lo ha parado
       const z = this.zones.get(rb.zone)
       rb.retarget -= dt
       const arrived = rb.tx !== null && Math.hypot(rb.tx - rb.x, rb.ty - rb.y) < m.r * 0.3
@@ -2936,7 +2961,7 @@ export class Engine {
   returnFull(dt) {
     this.s.bays.forEach((b, i) => {
       if (b.model < 0 || b.load < this.bot(b).tank) return
-      b.wait = (b.wait ?? RETURN_T) - dt
+      b.wait = (b.wait ?? RETURN_T) - dt * (this.s.emberHeart ? 2 : 1) // Brasa Eterna: vuelven el doble de rápido
       if (b.wait <= 0) {
         const rb = this.robots.find((r) => r.bay === i)
         if (rb) this.sellBay(i, zoneX(rb.zone) + rb.x, zoneY(rb.zone) + rb.y)
@@ -2976,6 +3001,7 @@ export class Engine {
     tickTeam(this, (g, coins) => this.notices.push(t('team.reached', { g: fmt(g), c: fmt(coins) }))) // contador del equipo (cooperativo)
     this.tickRoulette(dt)
     this.tickCold(dt)
+    volcTick(this, dt) // Luna Volcánica: calor, lava, bombas, ceniza y volcanes
 
     if (!this.pl.moving || this.trans) this.staminaMul(dt, false) // quieto (o entrando/saliendo): recuperas estamina
     this.updateShards(dt)
@@ -3312,7 +3338,7 @@ export class Engine {
     }
     const d = this.dark.getContext('2d')
     // la luz no cambia de golpe: se abre al entrar, crece en la arena y mengua al salir de ella
-    const want = (this.vehicle().light || 120) * (inArena ? 1.7 : 1)
+    const want = (this.vehicle().light || 120) * (inArena ? 1.7 : 1) * (this.s.emberHeart ? 1.4 : 1) // Brasa Eterna: +40 % de luz
     const ldt = Math.min(0.1, Math.max(0, t - (this.lightT ?? t)))
     this.lightT = t
     if (this.lightL == null) this.lightL = want
@@ -3828,6 +3854,7 @@ export class Engine {
   // si estás congelado y el termómetro debajo de ti
   drawIce(g) {
     const s = this.s
+    volcHud(this, g) // Luna Volcánica: humo, chispas y la barra de calor
     if (!isIce(s.moon) || s.scene === 'base' || this.moonTrans || this.trans) return
     const t = performance.now() / 1000
     if (s.scene === 'moon') drawSnow(g, this.W, this.H, t, s.px, s.py, this.final?.blizzard > 0 ? 1 : 0)
@@ -3876,6 +3903,7 @@ export class Engine {
     const F = this.final
     const now = {
       coins: s.coins, hp: s.hp, kills: st.kills || 0, crystals: st.crystals || 0, minerals: st.minerals || 0,
+      heart: !!s.glacialHeart, ember: !!s.emberHeart,
       quests: st.quests || 0, rescued: st.rescued || 0, done: s.done?.length || 0, trans: !!this.trans,
       final: !!F, boss: !!this.boss, bossDeath: !!this.bossDeath, scene: s.scene,
       blasts: this.blasts.filter((b) => b.t < 0.17).length, full: s.scene === 'moon' && s.bucket >= this.capacity() - 1e-6,
@@ -3957,6 +3985,7 @@ export class Engine {
     // base
     const [bx, by] = this.toScreen(BASE.x, BASE.y)
     if (this.onScreen(bx, by, BASE.r * 3)) drawBase(g, bx, by, BASE.r, t, this.doorNear())
+    if (isVolc(this.s.moon) && !this.final) volcDraw(this, g, t) // Luna Volcánica: ríos de lava, volcanes, costras y bombas
     // géiseres termales (Luna Glacial): aquí te calientas
     if (isIce(this.s.moon) && !this.final) {
       const z0 = zoneAt(this.s.px, this.s.py), zx = z0 % MAP_W, zy = Math.floor(z0 / MAP_W)

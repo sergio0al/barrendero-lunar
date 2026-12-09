@@ -34,6 +34,7 @@ export function buyVehicle(s, _id, moon = s.moon ?? 0) {
 export function buyWeapon(s, _id, moon = s.moon ?? 0) {
   const next = (s.lv.gun || 0) + 1
   if (next >= WEAPONS.length || s.coins < WEAPONS[next].cost || !moonOk(WEAPONS[next], moon)) return null
+  if (WEAPONS[next].needHeart && s.bays && !s.glacialHeart) return null // Cañón criogénico: pide el Corazón Glacial (los invitados no lo llevan en su ficha)
   s.coins -= WEAPONS[next].cost
   s.lv.gun = next
   return `¡Equipada: ${WEAPONS[next].name}!`

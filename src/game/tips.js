@@ -68,12 +68,18 @@ export function moonTips(m) {
   const M = moon(m)
   const label = `${M.name} · novedad`
   const list = []
-  const add = (k, title, text) => list.push({ id: `moon${m}:${k}`, title, text, label, color: isIce(m) ? '#7dd3fc' : '#c4b5fd' })
+  const add = (k, title, text) => list.push({ id: `moon${m}:${k}`, title, text, label, color: isIce(m) ? '#7dd3fc' : m === 2 ? '#fb923c' : '#c4b5fd' })
   if (isIce(m)) {
     add('intro', '¡Bienvenido a la Luna Glacial!', ICE_TEXT.intro)
     add('slide', 'El hielo resbala', 'Tu nave patina sobre el hielo y tarda en frenar: suelta antes de llegar a donde quieres. Las naves con clavos no resbalan.')
     add('cold', 'Frío y congelación', 'Fuera de la base vas perdiendo calor (la barra azul). Si se vacía te congelas: caliéntate en un géiser humeante, junto a una baliza o dentro de la base. Cada 20 segundos seguidos pasando frío, aprieta más.')
     add('snow', 'Nieve compacta', 'Hay zonas de nieve dura que cuestan mucho más de barrer. Con el equipo de hielo de la base se barren mejor.')
+  } else if (m === 2) { // Luna Volcánica
+    add('intro', '¡Bienvenido a la Luna Volcánica!', 'Basalto, lava y ceniza: aquí el polvo vale ×' + fmt(M.mult) + '. El calor, los volcanes y los ríos de lava te lo pondrán difícil; en la base hay equipo nuevo para el fuego.')
+    add('heat', 'El calor', 'La barra naranja sube en las zonas con el volcán activo, dentro de los tubos de lava y, muy deprisa, si pisas lava. Llena, te quita vida: sal a una zona con el volcán apagado o vuelve a la base. Con la Salamandra el calor del ambiente no te afecta.')
+    add('volcano', 'Volcanes y ceniza', 'Cada zona grande tiene un volcán: lanza bombas de lava (mira su sombra en el suelo y apártate) y echa ceniza sobre lo que ya has limpiado. Limpia la zona entera y el volcán se apaga. La Aspiradora ciclón evita que caiga ceniza donde estás y el Sellador volcánico la apaga antes.')
+    add('river', 'Ríos de lava', 'Los ríos de lava cambian de cauce cada 4 minutos: antes verás marcas rojas por donde irán. El Hover de magma flota sobre la lava y llega a las islas con obsidiana (×5). Las costras oscuras con grietas naranjas esconden más obsidiana: rómpelas con el Martillo de basalto.')
+    add('fire', 'Bichos de fuego', 'Las armas de frío (Cañón criogénico y Mortero de agua) les hacen el doble. El Gólem de magma casi no siente las balas normales: enfríalo y se vuelve piedra, y entonces se rompe.')
   } else {
     add('intro', `¡Bienvenido a la ${M.name}!`, `Una luna nueva llena de polvo. Aquí el polvo vale ×${fmt(M.mult)}.`)
   }

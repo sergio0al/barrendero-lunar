@@ -21,6 +21,10 @@ export const TOOLS = [
   { id: 'frostrake', name: 'Rastrillo de escarcha', r: 57, cost: 8e9, moon: 1, ice: true, perk: 'Barre la nieve compacta de una pasada' },
   { id: 'thermal', name: 'Soplador térmico', r: 60, cost: 3.5e10, moon: 1, ice: true, warmK: 0.5, perk: 'Nieve compacta de una pasada y el frío te baja la mitad de rápido' },
   { id: 'nebula', name: 'Quitanieves gigante', r: 64, cost: 1.2e11, moon: 1, ice: true, warmK: 0.5, perk: 'El más ancho del hielo: nieve compacta de una pasada y menos frío' },
+  // Luna Volcánica: fire = barre la ceniza ardiente de una pasada · cyclone = en tu zona no cae ceniza · hammer = rompe costras
+  { id: 'fireproof', name: 'Escoba ignífuga', r: 66, cost: 6e11, moon: 2, fire: {}, perk: 'Barre la ceniza ardiente de una pasada' },
+  { id: 'cyclone', name: 'Aspiradora ciclón', r: 68, cost: 2e12, moon: 2, fire: { cyclone: true }, perk: 'Ceniza de una pasada y aspira la del aire: en la zona donde estás no vuelve a caer ceniza' },
+  { id: 'hammer', name: 'Martillo de basalto', r: 70, cost: 5.5e12, moon: 2, fire: { cyclone: true, hammer: true }, perk: 'Todo lo de la ciclón y rompe las costras de lava, que esconden obsidiana' },
   { id: 'galactic', name: 'Escoba galáctica', r: 72, cost: 8e12, moon: 2 },
   { id: 'plasma', name: 'Barredora de plasma', r: 82, cost: 5.6e14, moon: 3 },
   { id: 'vortex', name: 'Aspiradora vórtice', r: 93, cost: 4e16, moon: 4 },

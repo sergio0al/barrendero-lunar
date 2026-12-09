@@ -50,7 +50,7 @@ import { buildSuper as buildSuperIn, payBay as payBayIn, buySuit as buySuitIn, b
 
 const MAP_V = 4 // versión del mapa: si cambia, el mapa empieza de nuevo (se conservan dinero y mejoras)
 
-const fresh = () => ({ ...newState(), mapV: MAP_V, sector: START_ZONE, px: SPAWN.x, py: SPAWN.y })
+const fresh = () => ({ ...newState(), iceV: 1, volcV: 1 /* partida nueva: ya con las escaleras de objetos de las lunas de hielo y fuego */, mapV: MAP_V, sector: START_ZONE, px: SPAWN.x, py: SPAWN.y })
 
 // Carga la partida y coloca sus rocas y cuevas (antes de pintar el minimapa)
 // Las partidas nuevas usan el mapa grande; las guardadas antes siguen con el suyo
