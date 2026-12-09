@@ -38,6 +38,7 @@ export function slotInfo(slot) {
       superShip: !!s.superShip,
       robots: (s.bays || []).filter((b) => b.model >= 0).length,
       savedAt: s.savedAt || null,
+      moon: s.moon || 0,
       total: s.total || 0,
     }
   } catch {

@@ -7,7 +7,8 @@ import Patches from './Patches'
 import { VERSION } from '../game/patches'
 import Settings from './Settings'
 import { setMood } from '../game/audio'
-import { lang, locale, tr, useLang } from '../i18n'
+import { L, lang, locale, tr, useLang } from '../i18n'
+import { moon } from '../game/moons'
 
 // ---------------------------------------------------------------- fondo animado
 const rnd = (i, k) => { const s = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return s - Math.floor(s) }
@@ -31,6 +32,17 @@ function Backdrop() {
         g.fillStyle = `rgba(255,255,255,${a * (0.4 + rnd(i, 4) * 0.6)})`
         const s = rnd(i, 5) < 0.9 ? 1.5 : 2.5
         g.fillRect(rnd(i, 1) * W, rnd(i, 2) * H * 0.8, s, s)
+      }
+      // nebulosa suave y una estrella fugaz de vez en cuando
+      const nb = g.createRadialGradient(W * 0.25, H * 0.25, 0, W * 0.25, H * 0.25, Math.max(W, H) * 0.5)
+      nb.addColorStop(0, 'rgba(124,58,237,0.18)'); nb.addColorStop(1, 'rgba(124,58,237,0)')
+      g.fillStyle = nb; g.fillRect(0, 0, W, H)
+      const sf = (t % 7) / 1.2
+      if (sf < 1) {
+        const sx = W * (0.15 + 0.5 * ((Math.floor(t / 7) * 0.37) % 1)) + sf * 260, sy = H * 0.1 + sf * 120
+        const ln = g.createLinearGradient(sx - 90, sy - 42, sx, sy)
+        ln.addColorStop(0, 'rgba(255,255,255,0)'); ln.addColorStop(1, `rgba(255,255,255,${1 - sf})`)
+        g.strokeStyle = ln; g.lineWidth = 2; g.beginPath(); g.moveTo(sx - 90, sy - 42); g.lineTo(sx, sy); g.stroke()
       }
       // la Tierra, facetada
       const ex = W * 0.82, ey = H * 0.2, er = Math.min(W, H) * 0.07
@@ -72,46 +84,56 @@ function Backdrop() {
   return <canvas ref={ref} className="absolute inset-0 size-full" />
 }
 
-// ---------------------------------------------------------------- tarjetas de partida
-function SlotCard({ slot, info, onPlay, onDelete }) {
+// ---------------------------------------------------------------- fila de partida
+// Una fila por ranura: color de su luna, dinero, barra de sectores limpios y botón grande de jugar
+function SlotRow({ slot, info, last, onPlay, onDelete }) {
   const [confirm, setConfirm] = useState(false)
   const t = useLang()
-  const date = info?.savedAt ? new Date(info.savedAt).toLocaleString(locale(), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : null
+  if (!info) {
+    return (
+      <button onClick={onPlay} className="group flex w-full items-center gap-4 border-2 border-dashed border-slate-600 bg-slate-950/50 px-4 py-4 text-left transition hover:border-emerald-400 hover:bg-emerald-500/10">
+        <span className="grid size-11 shrink-0 place-items-center border-2 border-slate-600 text-2xl font-bold text-slate-500 transition group-hover:border-emerald-400 group-hover:text-emerald-300">+</span>
+        <span className="flex-1">
+          <span className="block text-lg font-bold text-slate-200">{t('slot.new')}</span>
+          <span className="block text-xs font-semibold text-slate-500">{t('slot.slot', { n: slot })} · {t('slot.empty')}</span>
+        </span>
+        <span className="text-sm font-bold text-emerald-300 opacity-0 transition group-hover:opacity-100">{L('Empezar', 'Start', 'Starten')} ▶</span>
+      </button>
+    )
+  }
+  const M = moon(info.moon)
+  const pct = Math.round((info.done / Math.max(1, info.zones)) * 100)
+  const date = info.savedAt ? new Date(info.savedAt).toLocaleString(locale(), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : null
   return (
-    <div className={`${panel} flex flex-col px-4 pt-3 pb-4 min-h-[230px]`}>
-      <div className="flex items-center justify-between">
-        <span className="ui-label">{t('slot.slot', { n: slot })}</span>
-        {info && <span className="text-[11px] font-bold text-slate-400">{date ? t('slot.savedAt', { d: date }) : t('slot.saved')}</span>}
-      </div>
-      {info ? (
-        <>
-          <div className="mt-1 text-xl font-bold">{t('slot.game', { n: slot })}</div>
-          <div className="mt-2 flex items-center gap-2 text-2xl font-bold tabular-nums">
-            <Coin className="size-5 text-amber-300" /> {fmt(info.coins)}
-          </div>
-          <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-[13px]">
-            <span className="text-slate-400">{t('slot.moon')}</span><span className="text-right font-bold">{lang() === 'es' ? info.moonName.replace('Luna ', '') : tr(info.moonName)}</span>
-            <span className="text-slate-400">{t('slot.sectors')}</span><span className="text-right font-bold tabular-nums">{info.done}/{info.zones}</span>
-            <span className="text-slate-400">{t('slot.robots')}</span><span className="text-right font-bold">{info.robots}/4</span>
-            <span className="text-slate-400">{t('slot.ship')}</span><span className="text-right font-bold">{info.superShip ? t('slot.built') : t('slot.parts', { n: info.parts, m: info.totalParts })}</span>
-          </div>
-          <div className="mt-auto pt-3 flex gap-2">
-            <button onClick={onPlay} className={`${btn} flex-1 py-2 text-sm bg-[var(--color-hazard)] text-slate-950 hover:brightness-110`}>{t('slot.continue')}</button>
-            {confirm ? (
-              <button onClick={onDelete} onMouseLeave={() => setConfirm(false)} className={`${btn} px-3 py-2 text-xs bg-red-600 hover:bg-red-500 text-white`}>{t('slot.sure')}</button>
-            ) : (
-              <button onClick={() => setConfirm(true)} className={`${btn} px-3 py-2 text-xs bg-slate-700 hover:bg-slate-600 text-slate-200`}>{t('slot.delete')}</button>
-            )}
-          </div>
-        </>
+    <div className={`group relative flex items-center gap-4 border-2 bg-slate-950/80 px-4 py-3 transition ${last ? 'border-amber-400/70' : 'border-slate-700 hover:border-slate-500'}`}>
+      {/* la luna de esa partida */}
+      <span className="relative size-11 shrink-0 rounded-full" style={{ background: `radial-gradient(circle at 35% 30%, #fff8, transparent 45%), ${M.floor}`, boxShadow: `0 0 14px ${M.accent}55, inset -5px -5px 0 #0005` }}>
+        <span className="absolute -bottom-1 -right-1 grid size-5 place-items-center bg-slate-900 text-[10px] font-bold text-slate-300 ring-1 ring-slate-600">{slot}</span>
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="flex items-baseline gap-2">
+          <span className="truncate text-lg font-bold">{lang() === 'es' ? info.moonName : tr(info.moonName)}</span>
+          {last && <span className="bg-amber-400 px-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-950">{L('Última', 'Last', 'Zuletzt')}</span>}
+        </span>
+        <span className="mt-0.5 flex items-center gap-3 text-xs font-semibold text-slate-400">
+          <span className="flex items-center gap-1 text-amber-300"><Coin className="size-3.5" />{fmt(info.coins)}</span>
+          <span>🤖 {info.robots}/4</span>
+          <span>🚀 {info.superShip ? '✓' : `${info.parts}/${info.totalParts}`}</span>
+          {date && <span className="hidden sm:inline text-slate-500">{date}</span>}
+        </span>
+        {/* barra de sectores limpios */}
+        <span className="mt-1.5 flex items-center gap-2">
+          <span className="h-1.5 flex-1 overflow-hidden bg-slate-800"><span className="block h-full" style={{ width: `${pct}%`, background: M.accent }} /></span>
+          <span className="text-[10px] font-bold tabular-nums text-slate-400">{pct}%</span>
+        </span>
+      </span>
+      <button onClick={onPlay} className={`${btn} shrink-0 px-4 py-2.5 text-sm bg-[var(--color-hazard)] text-slate-950 hover:brightness-110`}>▶ {L('Jugar', 'Play', 'Spielen')}</button>
+      {confirm ? (
+        <button onClick={onDelete} onMouseLeave={() => setConfirm(false)} className={`${btn} shrink-0 px-2.5 py-2.5 text-xs bg-red-600 hover:bg-red-500 text-white`}>{t('slot.sure')}</button>
       ) : (
-        <>
-          <div className="mt-1 text-xl font-bold text-slate-500">{t('slot.empty')}</div>
-          <div className="mt-3 flex-1 grid place-items-center border border-dashed border-slate-700 text-[13px] text-slate-500">
-            {t('slot.noData')}
-          </div>
-          <button onClick={onPlay} className={`${btn} mt-3 py-2 text-sm bg-emerald-500 hover:bg-emerald-400 text-slate-950`}>{t('slot.new')}</button>
-        </>
+        <button onClick={() => setConfirm(true)} title={t('slot.delete')} className="shrink-0 px-1.5 py-2 text-slate-500 opacity-60 transition hover:text-red-400 hover:opacity-100">
+          <svg viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M3 4h10M6 4V2.5h4V4M4.5 4l.7 9.5h5.6l.7-9.5" /></svg>
+        </button>
       )}
     </div>
   )
@@ -173,6 +195,8 @@ function JoinDialog({ onJoin, onClose }) {
 }
 
 // ---------------------------------------------------------------- menú de inicio
+// Izquierda: título y un botón enorme para seguir con tu última partida (o empezar si no tienes ninguna).
+// Derecha: tus tres partidas en filas claras. Abajo: jugar con amigos, ajustes y novedades. Enter = jugar.
 export default function StartMenu({ onPlay, onJoin, notice }) {
   const [, force] = useState(0)
   const [settings, setSettings] = useState(false)
@@ -180,47 +204,68 @@ export default function StartMenu({ onPlay, onJoin, notice }) {
   const [patches, setPatches] = useState(false)
   const t = useLang()
   const infos = SLOTS.map(slotInfo)
+  // la partida jugada más recientemente (o la primera ranura libre si no hay ninguna)
+  const lastI = infos.reduce((b, x, i) => (x && (b < 0 || (x.savedAt ?? 0) > (infos[b].savedAt ?? 0)) ? i : b), -1)
+  const mainSlot = lastI >= 0 ? SLOTS[lastI] : SLOTS[infos.findIndex((x) => !x)] ?? SLOTS[0]
+  const main = lastI >= 0 ? infos[lastI] : null
   useEffect(() => setMood('menu'), []) // música tranquila en el menú
+  const busy = settings || join || patches
+  useEffect(() => {
+    const k = (e) => { if (e.key === 'Enter' && !busy) onPlay(mainSlot) }
+    window.addEventListener('keydown', k)
+    return () => window.removeEventListener('keydown', k)
+  }, [busy, mainSlot, onPlay])
   return (
-    <div className="relative h-full overflow-hidden bg-black font-game text-white select-none">
+    <div className="relative h-full overflow-y-auto overflow-x-hidden bg-black font-game text-white select-none">
       <Backdrop />
-      <div className="relative z-10 mx-auto flex h-full w-[min(1080px,94%)] flex-col justify-center gap-7 py-8">
-        {/* título */}
-        <div>
+      <div className="relative z-10 mx-auto grid min-h-full w-[min(1120px,94%)] content-center items-center gap-8 py-8 md:grid-cols-[1fr_1.05fr]">
+        {/* título y botón principal */}
+        <div className="flex flex-col">
           <div className="ui-hazard h-2.5 w-44" />
-          <h1 className="mt-3 text-[clamp(44px,7vw,88px)] font-bold leading-[0.9] tracking-tight">
+          <h1 className="mt-3 text-[clamp(44px,7vw,92px)] font-bold leading-[0.88] tracking-tight drop-shadow-[0_4px_0_rgba(0,0,0,0.5)]">
             BARRENDERO
             <br />
             <span className="text-[var(--color-hazard)]">LUNAR</span>
           </h1>
-          <p className="mt-3 max-w-md text-sm font-semibold text-slate-300">
-            {t('menu.tagline')}
-          </p>
+          <p className="mt-3 max-w-md text-sm font-semibold text-slate-300">{t('menu.tagline')}</p>
+          <button onClick={() => onPlay(mainSlot)} className="group mt-7 flex max-w-md items-center gap-4 bg-[var(--color-hazard)] px-6 py-4 text-left text-slate-950 shadow-[0_6px_0_#92400e] transition hover:-translate-y-0.5 hover:brightness-110 active:translate-y-1 active:shadow-[0_2px_0_#92400e]">
+            <span className="grid size-12 shrink-0 place-items-center bg-slate-950 text-2xl text-[var(--color-hazard)] transition group-hover:scale-110">▶</span>
+            <span className="flex-1">
+              <span className="block text-2xl font-bold leading-none">{main ? L('CONTINUAR', 'CONTINUE', 'WEITER') : L('EMPEZAR A JUGAR', 'START PLAYING', 'LOSSPIELEN')}</span>
+              <span className="mt-1 block text-xs font-bold opacity-75">
+                {main ? `${t('slot.game', { n: mainSlot })} · ${lang() === 'es' ? main.moonName : tr(main.moonName)} · ${fmt(main.coins)}` : L('Partida nueva en la ranura ', 'New game in slot ', 'Neues Spiel auf Platz ') + mainSlot}
+              </span>
+            </span>
+            <span className="hide-touch border border-slate-950/40 px-1.5 text-[10px] font-bold opacity-60">ENTER</span>
+          </button>
+          <div className="mt-4 flex max-w-md flex-wrap gap-2">
+            <button onClick={() => setJoin(true)} className={`${btn} flex-1 px-4 py-2.5 text-sm bg-sky-500 hover:bg-sky-400 text-slate-950`}>👥 {L('Jugar con amigos', 'Play with friends', 'Mit Freunden spielen')}</button>
+            <button onClick={() => setSettings(true)} title={t('menu.settings')} className={`${btn} px-3.5 py-2.5 text-sm bg-slate-700 hover:bg-slate-600 text-white`}>⚙</button>
+            <button onClick={() => setPatches(true)} className={`${btn} px-4 py-2.5 text-sm bg-slate-700 hover:bg-slate-600 text-white`}>📰 {L('Novedades', 'News', 'Neuigkeiten')}</button>
+          </div>
         </div>
         {/* partidas */}
-        <div>
-          <span className="ui-label">{t('menu.pick')}</span>
-          <div className="mt-2 grid gap-4 md:grid-cols-3">
+        <div className="ui-panel p-4">
+          <div className="mb-3 flex items-center justify-between">
+            <span className="ui-label">{L('Tus partidas', 'Your saves', 'Deine Spielstände')}</span>
+            <span className="text-[11px] font-bold text-slate-500">{infos.filter(Boolean).length}/{SLOTS.length}</span>
+          </div>
+          <div className="flex flex-col gap-2.5">
             {SLOTS.map((slot, i) => (
-              <SlotCard
+              <SlotRow
                 key={slot}
                 slot={slot}
                 info={infos[i]}
+                last={i === lastI}
                 onPlay={() => onPlay(slot)}
                 onDelete={() => { deleteSlot(slot); force((n) => n + 1) }}
               />
             ))}
           </div>
-        </div>
-        <div className="flex items-center gap-3">
-          <button onClick={() => setJoin(true)} className={`${btn} px-5 py-2.5 text-sm bg-sky-500 hover:bg-sky-400 text-slate-950`}>{t('menu.join')}</button>
-          <button onClick={() => setSettings(true)} className={`${btn} px-5 py-2.5 text-sm bg-slate-700 hover:bg-slate-600 text-white`}>{t('menu.settings')}</button>
-          <button onClick={() => setPatches(true)} className={`${btn} px-5 py-2.5 text-sm bg-slate-700 hover:bg-slate-600 text-white`}>{t('menu.patches')}</button>
-          <span className="hide-touch flex items-center gap-1.5 bg-slate-950/85 border border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-300">
+          <div className="hide-touch mt-4 flex flex-wrap items-center gap-1.5 border-t border-slate-800 pt-3 text-xs font-semibold text-slate-400">
             {t('menu.keys')} <Key k="Esc" /> {t('menu.kPause')} · <Key k="L" /> {t('menu.kAch')} · <Key k="E" /> {t('menu.kCave')}
-
-          </span>
-          <span className="ml-auto bg-slate-950/85 border border-slate-700 px-3 py-1.5 text-[11px] font-bold tracking-widest text-slate-400">{VERSION} · BUILD LUNAR</span>
+            <span className="ml-auto text-[10px] font-bold tracking-widest text-slate-500">{VERSION} · BUILD LUNAR</span>
+          </div>
         </div>
       </div>
       {settings && <Settings onClose={() => setSettings(false)} />}
