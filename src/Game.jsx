@@ -25,7 +25,7 @@ import { diaryFound, diaryUnread } from './game/diary'
 import { QUESTS } from './game/quests'
 import { STEPS } from './game/tutorial'
 import { ACHIEVEMENTS } from './game/achievements'
-import { LUCKY_I, MAX_VEH, SUPER } from './game/vehicles'
+import { LUCKY_I, MAX_VEH, SUPER, VEHICLES } from './game/vehicles'
 import { WEAPONS } from './game/aliens'
 import { PARTS } from './game/parts'
 import { ROBOTS } from './game/robots'
@@ -465,6 +465,11 @@ export default function Game({ slot, onExit }) {
       case 'robots': for (const b of s.bays) { b.model = v; b.paid = 0; b.load = 0 } break
       case 'maxUpgrades': maxUp(); break
       case 'maxAll': maxUp(); s.lv.size = TOOLS.length - 1; s.lv.veh = MAX_VEH; s.lv.gun = WEAPONS.length - 1; for (const b of s.bays) b.model = ROBOTS.length - 1; break
+      case 'maxMoon': { // lo mejor que se puede comprar en la luna en la que estás (sin lo de lunas siguientes)
+        const m = s.moon ?? 0, best = (list, ok = () => true) => list.reduce((b, x, i) => ((x.moon ?? 0) <= m && ok(x, i) ? i : b), 0)
+        maxUp(); s.lv.size = best(TOOLS); s.lv.veh = best(VEHICLES, (x) => !x.special); s.lv.gun = best(WEAPONS); const rb = best(ROBOTS); for (const b of s.bays) { b.model = rb; b.paid = 0; b.load = 0 }
+        break
+      }
       case 'tp': e.adminTeleport(v[0], v[1]); break
       case 'spawn': e.adminSpawn(v); break
       case 'killAll': e.adminKillAll(); break

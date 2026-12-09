@@ -78,6 +78,7 @@ export default function Admin({ snap, flags, act, onClose }) {
             <span className="flex items-center gap-1 text-xs">Arma <Sel value={snap.lv.gun || 0} options={WEAPONS.map((w) => w.name)} onChange={(v) => act('gun', v)} /></span>
             <span className="flex items-center gap-1 text-xs">Robots (4 bahías) <Sel value={-1} options={[{ label: '—', value: -1 }, ...ROBOTS.map((r, i) => ({ label: r.name, value: i }))]} onChange={(v) => v >= 0 && act('robots', v)} /></span>
             <B onClick={() => act('maxUpgrades')}>Mejoras al máximo</B>
+            <B onClick={() => act('maxMoon')}>Todo al máximo de esta luna</B>
             <B onClick={() => act('maxAll')}>Todo al máximo</B>
           </Sec>
           <Sec title="Teletransporte">
