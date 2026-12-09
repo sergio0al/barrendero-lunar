@@ -11,8 +11,7 @@ import { moon } from './moons'
 import { renderRock } from './surface'
 import { atBaseDoor, drawBase, pushBase, underBase } from './station'
 import { SUPER, brushOffset, drawVehicle, rideIdx, vehicle, vehicleExtras } from './vehicles'
-import { driveMove, isGround, speedLines, trailDraw, trailTick } from './drive'
-import { engineSound } from './audio'
+import { trailDraw, trailTick } from './drive'
 import { ENEMY_COL, banner, bitBurst, coinBurst, comboKill, confetti, drawJuice, flash, tickJuice } from './juice'
 import { SPIN_MOON, SPIN_NEW, addSpin, spin, tickSpins, wheelPrompt } from './roulette'
 import { ENTRY, IH, IW, ROOMS, basePath, canWalk, drawInteriorDynamic, isExit, isLocked, lockedDoorNear, machineNear, nearDesk, nearWheel, padAt, renderInterior, roomAt, roomEntry, setUnlocked } from './interior'
@@ -631,7 +630,6 @@ export class Engine {
   toolAway() { return (this.stowK ?? 0) > 0.5 }
 
   walk(dt) {
-    this.driveF = 0
     this.tickStow(dt)
     if (this.trans) return this.walkTrans(dt)
     if (this.cut && this.s.scene === 'base') return this.walkCut(dt)
@@ -650,35 +648,20 @@ export class Engine {
     const veh = this.vehicle()
     // velocidad punta de este fotograma (con turbo, habilidades, carrera…)
     const top = veh.v * (this.buffs.turbo ? 1.5 : 1) * (hasSkill(this.s, 'speed') ? 1.12 : 1) * fx.stride(this.s) * this.speedMul * (ice ? glide(this.s) : 1)
-    // en vehículo (y sin resbalar en el hielo) se conduce con inercia: aceleras, frenas y derrapas
-    const drive = !!veh.w && !slip
     if (want) {
       let d = Math.atan2(dy, dx) - p.a
       d = Math.atan2(Math.sin(d), Math.cos(d))
-      // a pie giras al momento; en vehículo, cuanto más deprisa vas, más abierto es el giro
-      const f = drive ? Math.min(1, Math.hypot(p.vx || 0, p.vy || 0) / Math.max(1, top)) : 0
-      p.a += d * Math.min(1, dt * (drive ? 12 - 5 * f : 11)) // giro suave
-      const sp = top * this.staminaMul(dt, true)
-      mv = drive ? driveMove(p, veh, dx, dy, sp, dt) : iceMove(p, dx, dy, sp, dt, slip)
-    } else mv = drive ? driveMove(p, veh, 0, 0, top, dt) : iceMove(p, 0, 0, 0, dt, slip)
+      p.a += d * Math.min(1, dt * 11) // giro suave
+      mv = iceMove(p, dx, dy, top * this.staminaMul(dt, true), dt, slip)
+    } else mv = iceMove(p, 0, 0, 0, dt, slip)
     if (this.frozen > 0) { p.vx = p.vy = 0; mv = [0, 0] }
-    const spd = Math.hypot(p.vx || 0, p.vy || 0)
-    p.moving = want || ((slip || drive) && spd > 25)
-    this.driveF = drive ? Math.min(1.5, spd / Math.max(1, veh.v)) : 0 // para el sonido del motor y las líneas de velocidad
+    p.moving = want || (slip && Math.hypot(p.vx || 0, p.vy || 0) > 25)
     if (p.moving) {
       p.walk += dt * 12
       // el mundo da la vuelta: no hay bordes
       const pr = BODY_R + 2 + veh.w * 0.4
       const [nx, ny, rock] = pushOut(this.s.px + mv[0], this.s.py + mv[1], pr)
-      if (rock) {
-        // chocar con una roca te frena; si ibas lanzado, golpe (temblor, sonido y chispas)
-        if (drive && spd > top * 0.45) {
-          this.shake = Math.max(this.shake, 0.35 + 0.4 * Math.min(1, spd / top))
-          sfx('bump')
-          for (let k = 0; k < 10; k++) this.shards.push(this.shard(nx + (p.vx / spd) * pr, ny + (p.vy / spd) * pr, 12, k % 2 ? '#94a3b8' : '#e2e8f0', 0.5))
-          p.vx *= 0.3; p.vy *= 0.3
-        } else { p.vx = (p.vx || 0) * 0.6; p.vy = (p.vy || 0) * 0.6 }
-      }
+      if (rock) { p.vx = (p.vx || 0) * 0.6; p.vy = (p.vy || 0) * 0.6 } // chocar con una roca te frena el deslizamiento
       if (rock && want && rock.b.mineral !== 'stone') this.mine(rock, dt)
       const [qx, qy] = this.pushSites(nx, ny, pr)
       this.s.px = mod(qx, WORLD_W)
@@ -688,7 +671,7 @@ export class Engine {
     trailTick(this, veh, this.s.px, this.s.py, p.a, top, this.runK > 0.5 || !!this.buffs.turbo, dt) // polvo, marcas y estela
     this.sweepPlayer()
     // ¿has entrado en la base? (solo por la puerta grande)
-    if (this.atDoor(this.s.px, this.s.py, BODY_R + 2 + veh.w * 0.4)) { p.vx = p.vy = 0; this.startTrans('enter') }
+    if (this.atDoor(this.s.px, this.s.py, BODY_R + 2 + veh.w * 0.4)) this.startTrans('enter')
   }
 
   // ¿Hay alguien delante de la puerta? (se abre sola)
@@ -3967,9 +3950,6 @@ export class Engine {
   }
 
   sounds() {
-    // motor del vehículo: sube de tono con la velocidad (solo en la superficie y en marcha)
-    { const v = this.vehicle(), on = this.s.scene === 'moon' && !this.final && !this.paused && !!v.w && !this.trans && !this.dead
-      engineSound(on ? (isGround(v) ? 'wheel' : 'fly') : null, this.driveF || 0, this.runK > 0.5 || !!this.buffs.turbo) }
     this.caveProgress()
     const s = this.s, st = s.stats || {}
     const F = this.final
@@ -4130,7 +4110,6 @@ export class Engine {
     // barrendero, vehículo, herramienta y arma (contra el jefe final, a pie y solo con el arma)
     if (F) this.drawHero(g, t, false, true)
     else this.drawHero(g, t, true)
-    if (!F && this.driveF) speedLines(g, this, this.driveF * (this.runK > 0.5 || this.buffs.turbo ? 1.15 : 1), Math.atan2(this.pl.vy || 0, this.pl.vx || 0), t)
     for (const m of this.mates) if (!m.hidden) this.drawMate(g, m, t)
     // entrando o saliendo de la base: la cúpula tapa al barrendero (pasa por debajo, no por encima)
     if (this.underRoof() && this.onScreen(bx, by, BASE.r * 3)) {
@@ -4238,7 +4217,6 @@ export class Engine {
 
   stop() {
     cancelAnimationFrame(this.raf)
-    engineSound(null) // que no se quede el motor sonando en el menú
     document.removeEventListener('visibilitychange', this.vis)
     this.setBackground(false)
     window.removeEventListener('keydown', this.kd)

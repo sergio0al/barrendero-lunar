@@ -9,7 +9,6 @@ import { onSettings, settings } from '../settings'
 let ctx = null
 let musicBus, sfxBus, delay, noiseBuf
 let ambMood = null
-let engine = null // motor del vehículo (se crea al subirte por primera vez)
 let caveAir, baseHum // fondos que suenan sin parar según dónde estás (volumen 0 si no toca)
 const last = new Map() // efecto → cuándo sonó por última vez
 
@@ -115,7 +114,7 @@ function coinTone(v) {
 // ---------------------------------------------------------------- efectos
 const GAP = { freeze: 1, tick: 0.018,
  wheelWin: 0.5, jackpot: 1, wheelLose: 0.5, bite: 0.12,
- charge: 0.4, spit: 0.15, bossShot: 0.07, ring: 0.3, warn: 0.25, laser: 0.5, growl: 2.5, pop: 0.08, talk: 0.5, accept: 0.3, questDone: 1, notify: 1, drip: 0, shoot: 0.05, hit: 0.035, crit: 0.06, kill: 0.04, hurt: 0.25, coin: 0.055, sell: 0.055, sweep: 0.16, dust: 0.06, dustQuarter: 0.5, die: 1.5, mine: 0.12, pick: 0.08, buy: 0.15, zone: 0.6, boom: 0.08, whoosh: 0.3, roar: 1, full: 1.2, quest: 0.4, click: 0.04, step: 0, bump: 0.35, combo: 0.08, plink: 0.045, streak: 0.4 }
+ charge: 0.4, spit: 0.15, bossShot: 0.07, ring: 0.3, warn: 0.25, laser: 0.5, growl: 2.5, pop: 0.08, talk: 0.5, accept: 0.3, questDone: 1, notify: 1, drip: 0, shoot: 0.05, hit: 0.035, crit: 0.06, kill: 0.04, hurt: 0.25, coin: 0.055, sell: 0.055, sweep: 0.16, dust: 0.06, dustQuarter: 0.5, die: 1.5, mine: 0.12, pick: 0.08, buy: 0.15, zone: 0.6, boom: 0.08, whoosh: 0.3, roar: 1, full: 1.2, quest: 0.4, click: 0.04, step: 0, combo: 0.08, plink: 0.045, streak: 0.4 }
 const SFX = {
   // disparo: más grave y gordo cuanto mejor es el arma (k = nivel del arma)
   shoot(k = 1) {
@@ -236,52 +235,6 @@ const SFX = {
   plink() { tone(2600 + Math.random() * 500, 0.05, { type: 'sine', v: 0.025 }) },
   // racha de barrido: cada 10 notas, dos notas brillantes
   streak(n = 10) { const up = 2 ** (Math.min(12, n / 10) / 12); tone(1319 * up, 0.12, { type: 'triangle', v: 0.06 }); tone(1760 * up, 0.25, { type: 'triangle', v: 0.06, at: 0.08 }) },
-  // chocar con el vehículo contra una roca: golpe sordo y chasquido
-  bump() { tone(70, 0.22, { type: 'sine', v: 0.3, slide: 38 }); noise(0.16, { v: 0.16, f: 700, slide: 160 }) },
-}
-
-// ---------------------------------------------------------------- motor del vehículo
-// kind = 'wheel' (ruedas: motor grave que ruge) · 'fly' (naves: zumbido de turbina y aire) · null (apagado)
-// f = velocidad (0 parado … 1 velocidad punta, algo más con turbo) · boost = corriendo o con turbo
-function makeEngine() {
-  const out = ctx.createGain(); out.gain.value = 0; out.connect(sfxBus)
-  // ruedas: dos dientes de sierra un poco desafinados por un paso bajo (suena a motor)
-  const o1 = ctx.createOscillator(), o2 = ctx.createOscillator(); o1.type = o2.type = 'sawtooth'
-  const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 300; lp.Q.value = 3
-  const wg = ctx.createGain(); wg.gain.value = 0
-  // traqueteo: un oscilador lento que hace vibrar el volumen
-  const lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = 18; lg.gain.value = 0.25
-  lfo.connect(lg); lg.connect(wg.gain)
-  o1.connect(lp); o2.connect(lp); lp.connect(wg); wg.connect(out)
-  // naves: un silbido de turbina y ruido de aire
-  const o3 = ctx.createOscillator(); o3.type = 'triangle'
-  const fg = ctx.createGain(); fg.gain.value = 0
-  const air = ctx.createBufferSource(); air.buffer = noiseBuf; air.loop = true
-  const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 600; bp.Q.value = 0.9
-  o3.connect(fg); air.connect(bp); bp.connect(fg); fg.connect(out)
-  for (const n of [o1, o2, o3, lfo, air]) n.start()
-  return { out, o1, o2, lp, wg, lfo, o3, bp, fg }
-}
-export function engineSound(kind, f = 0, boost = false) {
-  if (!ctx || ctx.state !== 'running') return
-  if (!kind && !engine) return
-  if (!engine) engine = makeEngine()
-  const t = ctx.currentTime, E = engine, s = Math.max(0, Math.min(1.5, f))
-  const on = !!kind && settings().sfx
-  E.out.gain.setTargetAtTime(on ? 0.05 + 0.07 * Math.min(1, s) + (boost ? 0.02 : 0) : 0, t, on ? 0.08 : 0.15)
-  if (!on) return
-  const wheel = kind === 'wheel'
-  E.wg.gain.setTargetAtTime(wheel ? 0.6 : 0, t, 0.1)
-  E.fg.gain.setTargetAtTime(wheel ? 0 : 0.5, t, 0.1)
-  if (wheel) {
-    const hz = 42 + 95 * s + (boost ? 18 : 0) // ralentí … a tope
-    E.o1.frequency.setTargetAtTime(hz, t, 0.06); E.o2.frequency.setTargetAtTime(hz * 1.01 + 1.5, t, 0.06)
-    E.lp.frequency.setTargetAtTime(220 + 900 * s, t, 0.08)
-    E.lfo.frequency.setTargetAtTime(12 + 30 * s, t, 0.1)
-  } else {
-    E.o3.frequency.setTargetAtTime(180 + 520 * s + (boost ? 120 : 0), t, 0.08)
-    E.bp.frequency.setTargetAtTime(400 + 1600 * s, t, 0.1)
-  }
 }
 
 // Suena un efecto (si el audio ya está en marcha y no ha sonado hace nada)

@@ -1,39 +1,12 @@
-// Conducción de los vehículos en la superficie: inercia, derrape, estela y líneas de velocidad.
-// A pie todo sigue igual (respuesta inmediata). En vehículo:
-// - aceleras y frenas poco a poco (cuanto más ligero el vehículo, más ágil)
-// - el morro gira hacia donde apuntas, pero la inercia te lleva un poco de lado: derrapas en las curvas
-// - los de ruedas dejan polvo y marcas de neumático; las naves, una estela de chispas de su color
+// Estela de los vehículos en la superficie: los de ruedas levantan polvo y dejan marcas de neumático
+// al girar fuerte o al correr; las naves dejan una estela de chispas de su color.
+
 // vehículos que van por el suelo (ruedas o patines); el resto vuela
 const GROUND = { scooter: 2, bike: 2, moto: 2, quad: 4, buggy: 4, sled: 4, icebreaker: 4, salamander: 4 }
 // color de la estela de las naves
 const GLOW = { hover: '167,139,250', jet: '34,211,238', super: '240,171,252', manta: '103,232,249', magmahover: '251,146,60', phoenix: '251,146,60', comet: '196,181,253', hive: '253,224,71', leviathan: '244,63,94', singularity: '232,121,249', lucky: '253,224,71' }
 
-export const isGround = (v) => !!GROUND[v.id]
-
-// Aceleración (px/s²) según el vehículo: los de ruedas agarran más, las naves flotan y derrapan más.
-// Se mide en «velocidades punta por segundo» para que todos se sientan parecidos sea cual sea su velocidad.
-function grip(v, top, want) {
-  const k = GROUND[v.id] ? (GROUND[v.id] === 2 ? 4.2 : 3.6) : 2.7
-  return top * (want ? k : k * 0.7)
-}
-
-// Mueve al conductor: la velocidad (pl.vx, pl.vy) se acerca a la deseada con aceleración limitada.
-// Devuelve el desplazamiento de este fotograma.
-export function driveMove(pl, v, dx, dy, top, dt) {
-  const len = Math.hypot(dx, dy)
-  const tx = len ? (dx / len) * top : 0, ty = len ? (dy / len) * top : 0
-  let vx = pl.vx || 0, vy = pl.vy || 0
-  // si estás girando en redondo (más de 110°), frenas más fuerte para dar la vuelta antes
-  const sp = Math.hypot(vx, vy)
-  const back = len && sp > 1 ? (vx * tx + vy * ty) / (sp * top) < -0.35 : false
-  const a = grip(v, top, !!len) * (back ? 1.6 : 1) * dt
-  const ex = tx - vx, ey = ty - vy, e = Math.hypot(ex, ey)
-  if (e <= a) { vx = tx; vy = ty } else { vx += (ex / e) * a; vy += (ey / e) * a }
-  pl.vx = vx; pl.vy = vy
-  return [vx * dt, vy * dt]
-}
-
-// Cuánto derrapas (0 … 1): la parte de tu velocidad que va de lado respecto al morro
+// Cuánto vas de lado (0 … 1) respecto al morro: al girar fuerte el morro va por detrás de la marcha
 export function slide(pl, top) {
   const sp = Math.hypot(pl.vx || 0, pl.vy || 0)
   if (sp < top * 0.25) return 0
@@ -105,31 +78,3 @@ export function trailDraw(g, eng, toScreen) {
   }
   g.restore()
 }
-
-// Líneas de velocidad en los bordes de la pantalla cuando vas muy deprisa (más con turbo o corriendo)
-export function speedLines(g, eng, f, a, t) {
-  if (f < 0.55) return
-  const k = Math.min(1, (f - 0.55) / 0.45)
-  const W = eng.W, H = eng.H, cx = W / 2, cy = H / 2
-  const R = Math.hypot(W, H) / 2
-  g.save()
-  g.lineCap = 'round'
-  for (let i = 0; i < 26; i++) {
-    // ángulos fijos que se recolocan con el tiempo (sin guardar estado)
-    const seed = Math.sin(i * 91.7 + Math.floor(t * 7 + i * 0.37) * 13.3) * 43758.5
-    const r = seed - Math.floor(seed)
-    const ang = r * Math.PI * 2
-    // casi no salen delante (donde miras): sobre todo a los lados y detrás
-    const ahead = Math.cos(ang - a)
-    if (ahead > 0.55) continue
-    const r0 = R * (0.62 + ((i * 0.137) % 0.25)), len = R * (0.12 + 0.18 * k)
-    g.strokeStyle = `rgba(15,23,42,${0.16 * k * (1 - Math.max(0, ahead))})`
-    g.lineWidth = 1.5 + k * 1.5
-    g.beginPath()
-    g.moveTo(cx + Math.cos(ang) * r0, cy + Math.sin(ang) * r0)
-    g.lineTo(cx + Math.cos(ang) * (r0 + len), cy + Math.sin(ang) * (r0 + len))
-    g.stroke()
-  }
-  g.restore()
-}
-
