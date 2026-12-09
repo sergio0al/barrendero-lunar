@@ -64,9 +64,9 @@ export const SKILLS = [
   { id: 'botspeed', name: 'Servomotores', branch: 'bots', col: 4, row: 2, req: ['auto'], world: true, max: 5, base: 4000, mult: 2.6,
     desc: (l) => L(`Tus robots van un ${l * 12} % → ${(l + 1) * 12} % más rápido.`, `Your robots are ${l * 12}% → ${(l + 1) * 12}% faster.`, `Deine Roboter sind ${l * 12} % → ${(l + 1) * 12} % schneller.`) },
   { id: 'bottank', name: 'Depósitos XL', branch: 'bots', col: 5, row: 2, req: ['auto'], world: true, max: 5, base: 5000, mult: 2.6,
-    desc: (l) => L(`El depósito de tus robots es un ${l * 30} % → ${(l + 1) * 30} % más grande.`, `Your robots' tank is ${l * 30}% → ${(l + 1) * 30}% bigger.`, `Der Tank deiner Roboter ist ${l * 30} % → ${(l + 1) * 30} % größer.`) },
+    desc: (l) => L(`El depósito de tus robots es un ${l * 20} % → ${(l + 1) * 20} % más grande.`, `Your robots' tank is ${l * 20}% → ${(l + 1) * 20}% bigger.`, `Der Tank deiner Roboter ist ${l * 20} % → ${(l + 1) * 20} % größer.`) },
   { id: 'botpow', name: 'Cepillos industriales', key: true, branch: 'bots', col: 4, row: 3, req: ['botspeed', 'bottank'], world: true, max: 5, base: 50000, mult: 3,
-    desc: (l) => L(`Tus robots limpian un ${l * 10} % → ${(l + 1) * 10} % más ancho y más fuerte.`, `Your robots clean ${l * 10}% → ${(l + 1) * 10}% wider and stronger.`, `Deine Roboter putzen ${l * 10} % → ${(l + 1) * 10} % breiter und stärker.`) },
+    desc: (l) => L(`Tus robots limpian un ${l * 10} % → ${(l + 1) * 10} % más fuerte (y un poco más ancho).`, `Your robots clean ${l * 10}% → ${(l + 1) * 10}% stronger (and a bit wider).`, `Deine Roboter putzen ${l * 10} % → ${(l + 1) * 10} % stärker (und etwas breiter).`) },
 
   // ---- Combate
   { id: 'dmg', name: 'Munición mejorada', branch: 'war', col: 6, row: 1, req: ['core'], base: 400, mult: 1.8,
@@ -115,7 +115,7 @@ export const fx = {
   synergy: (p, zones) => 1 + 0.003 * lvOf(p, 'synergy') * zones,
   prestige: (p, moons) => 1 + 0.25 * lvOf(p, 'prestige') * moons,
   botspeed: (p) => 1 + 0.12 * lvOf(p, 'botspeed'),
-  bottank: (p) => 1 + 0.3 * lvOf(p, 'bottank'),
+  bottank: (p) => 1 + 0.2 * lvOf(p, 'bottank'),
   botpow: (p) => 1 + 0.1 * lvOf(p, 'botpow'),
   dmg: (p) => 1 + 0.12 * lvOf(p, 'dmg'),
   rate: (p) => 1 + 0.08 * lvOf(p, 'rate'),

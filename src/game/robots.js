@@ -3,20 +3,20 @@ import { tintCtx } from './tint'
 // r = radio de limpieza (px), v = velocidad (px/s), tank = depósito propio (kg), pow = fuerza
 export const ROBOTS = [
   { id: 'bot', name: 'Robotito', r: 16, v: 55, tank: 40, pow: 0.15, cost: 480 },
-  { id: 'disc', name: 'Aspiradora disco', r: 22, v: 70, tank: 90, pow: 0.2, cost: 3600 },
-  { id: 'sweeper', name: 'Barredora de arrastre', r: 30, v: 80, tank: 200, pow: 0.26, cost: 24000 },
-  { id: 'scrubber', name: 'Fregadora con tanque', r: 38, v: 92, tank: 450, pow: 0.32, cost: 160000 },
-  { id: 'truck', name: 'Camión barredor', r: 48, v: 105, tank: 1000, pow: 0.38, cost: 1000000 },
-  { id: 'drone', name: 'Dron aspirador lunar', r: 60, v: 125, tank: 2400, pow: 0.45, cost: 6600000 },
-  { id: 'rover', name: 'Todoterreno lunar', r: 70, v: 135, tank: 5800, pow: 0.52, cost: 43000000 },
-  { id: 'monster', name: 'Coche monstruo', r: 82, v: 145, tank: 14000, pow: 0.6, cost: 300000000 },
-  { id: 'ufo', name: 'Platillo volante', r: 95, v: 270, tank: 34000, pow: 0.7, cost: 2100000000 },
-  { id: 'mothership', name: 'Nave nodriza OVNI', r: 110, v: 320, tank: 85000, pow: 0.8, cost: 15000000000 },
+  { id: 'disc', name: 'Aspiradora disco', r: 21, v: 70, tank: 90, pow: 0.2, cost: 3600 },
+  { id: 'sweeper', name: 'Barredora de arrastre', r: 26, v: 85, tank: 180, pow: 0.26, cost: 24000 },
+  { id: 'scrubber', name: 'Fregadora con tanque', r: 31, v: 100, tank: 380, pow: 0.32, cost: 160000 },
+  { id: 'truck', name: 'Camión barredor', r: 36, v: 120, tank: 750, pow: 0.38, cost: 1000000 },
+  { id: 'drone', name: 'Dron aspirador lunar', r: 42, v: 145, tank: 1500, pow: 0.45, cost: 6600000 },
+  { id: 'rover', name: 'Todoterreno lunar', r: 47, v: 160, tank: 3000, pow: 0.52, cost: 43000000 },
+  { id: 'monster', name: 'Coche monstruo', r: 52, v: 180, tank: 6000, pow: 0.6, cost: 300000000 },
+  { id: 'ufo', name: 'Platillo volante', r: 58, v: 320, tank: 12000, pow: 0.7, cost: 2100000000 },
+  { id: 'mothership', name: 'Nave nodriza OVNI', r: 64, v: 380, tank: 24000, pow: 0.8, cost: 15000000000 },
   // de la segunda luna en adelante (moon = luna mínima para comprarlo)
   // Luna Glacial: ice = trabajan al 100 % con el frío (los demás, al 70 %); heater = calienta a los jugadores cercanos
-  { id: 'penguin', name: 'Pingüibot', r: 112, v: 300, tank: 110000, pow: 0.82, cost: 4e10, moon: 1, ice: true, perk: 'Robot de hielo: rinde al 100 % en la Luna Glacial (los demás, al 70 %)' },
-  { id: 'plowbot', name: 'Quitanieves autónomo', r: 122, v: 340, tank: 170000, pow: 0.86, cost: 1.6e11, moon: 1, ice: true, perk: 'Robot de hielo: rinde al 100 % en la Luna Glacial (los demás, al 70 %)' },
-  { id: 'swarm', name: 'Dron calefactor', r: 130, v: 380, tank: 240000, pow: 0.9, cost: 6e11, moon: 1, ice: true, heater: true, perk: 'Robot de hielo que da calor: los que estén cerca no se congelan' },
+  { id: 'penguin', name: 'Pingüibot', r: 66, v: 360, tank: 36000, pow: 0.82, cost: 4e10, moon: 1, ice: true, perk: 'Robot de hielo: rinde al 100 % en la Luna Glacial (los demás, al 70 %)' },
+  { id: 'plowbot', name: 'Quitanieves autónomo', r: 70, v: 400, tank: 52000, pow: 0.86, cost: 1.6e11, moon: 1, ice: true, perk: 'Robot de hielo: rinde al 100 % en la Luna Glacial (los demás, al 70 %)' },
+  { id: 'swarm', name: 'Dron calefactor', r: 74, v: 440, tank: 75000, pow: 0.9, cost: 6e11, moon: 1, ice: true, heater: true, perk: 'Robot de hielo que da calor: los que estén cerca no se congelan' },
 
 ]
 

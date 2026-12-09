@@ -384,7 +384,7 @@ export class Engine {
   bot(b) {
     const m = ROBOTS[b.model], s = this.s
     const heart = s.glacialHeart ? 1.1 : 1 // Corazón Glacial (ganar al Glaciar Vivo): +10 % para siempre
-    return { ...m, tank: m.tank * fx.bottank(s), v: m.v * fx.botspeed(s) * heart, r: m.r * fx.botpow(s), pow: m.pow * fx.botpow(s) * robotIceK(s.moon, b.model) * heart } // en el hielo, los robots normales rinden menos
+    return { ...m, tank: m.tank * fx.bottank(s), v: m.v * fx.botspeed(s) * heart, r: m.r * (1 + (fx.botpow(s) - 1) * 0.4), /* los cepillos industriales agrandan poco al robot (antes ×1,5) */ pow: m.pow * fx.botpow(s) * robotIceK(s.moon, b.model) * heart } // en el hielo, los robots normales rinden menos
   }
   capacity(p = this.s) {
     return stats.capacity(p.lv.cap) * (this.buffs.bag ? 3 : 1) * (hasSkill(this.s, 'cap') ? 1.15 : 1)
