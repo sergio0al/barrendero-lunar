@@ -8,7 +8,7 @@ import { CELL } from './config'
 import { ROBOTS } from './robots'
 import {
   ASH_EVERY, BOMB_DMG, BOMB_R, BOMB_T, ERUPT_R, HEAT_AMBIENT, HEAT_CAVE, HEAT_COOL, HEAT_DMG, HEAT_LAVA, HEAT_MAX, HEAT_VENT,
-  LAVA_DMG, VENT_R, VOLC_TEXT, bigOf, fireTool, floatsLava, hasPhoenix, inRiver, isCooled, isVolc, riverEpoch, riverSoon,
+  LAVA_DMG, VENT_R, VOLC_TEXT, bigOf, fireTool, floatsLava, hasPhoenix, inRiver, onIsland, isCooled, isVolc, riverEpoch, riverSoon,
   riversNear, volcActive, volcanoOf, volcanoesNear, zonesOfBig, crustsOf,
 } from './volcano'
 
@@ -85,11 +85,11 @@ export function volcTick(eng, dt) {
     const rivers = riversNear(x, y, epoch, S.done, S.sealed)
     const float = floatsLava(s)
     for (const rv of rivers) {
-      if (!inRiver(rv, x, y)) continue
-      if (rv.ob && inRiver(rv, x, y, 0.3)) { // isla con obsidiana en medio del río
+      if (onIsland(rv, x, y)) { // isla con obsidiana en medio del río (solo se llega flotando)
         if (float && !(eng.obTaken ||= new Set()).has(rv.id)) { eng.obTaken.add(rv.id); obsidian(eng, x, y, 'Obsidiana') }
         continue // la isla no quema
       }
+      if (!inRiver(rv, x, y)) continue
       if (!float) { gain = Math.max(gain, HEAT_LAVA); dmg += LAVA_DMG }
     }
     // costras de lava (Martillo de basalto)
@@ -268,8 +268,18 @@ export function volcDraw(eng, g, t) {
     g.save(); g.setLineDash([10, 8]); g.lineWidth = 3; g.strokeStyle = `rgba(239,68,68,${0.5 + 0.4 * Math.sin(t * 8)})`
     for (const rv of next) {
       const [x, y] = sc(rv.x, rv.y)
-      if (!eng.onScreen(x, y, rv.rx + 20)) continue
-      g.beginPath(); g.ellipse(x, y, rv.rx, rv.ry, rv.a, 0, TAU); g.stroke()
+      if (!eng.onScreen(x, y, rv.R)) continue
+      const P = rv.pts.map(([px, py]) => sc(px, py))
+      for (const s of [1, -1]) { // las dos orillas del cauce que viene
+        g.beginPath()
+        P.forEach(([px, py], i) => {
+          const [qx, qy] = P[Math.min(P.length - 1, i + 1)], [rx, ry] = P[Math.max(0, i - 1)]
+          const a = Math.atan2(qy - ry, qx - rx) + Math.PI / 2
+          const ex = px + Math.cos(a) * rv.w * s, ey = py + Math.sin(a) * rv.w * s
+          if (i) g.lineTo(ex, ey); else g.moveTo(ex, ey)
+        })
+        g.stroke()
+      }
     }
     g.restore()
   }
@@ -316,22 +326,59 @@ export function volcDraw(eng, g, t) {
   }
 }
 
+// Río de lava: orilla de roca enfriada, lava roja con el centro amarillo que corre, placas de costra
+// flotando río abajo, burbujas y, si tiene, la isla de basalto con cristales de obsidiana
 function drawRiver(g, sc, rv, t, eng) {
-  const [x, y] = sc(rv.x, rv.y)
-  if (!eng.onScreen(x, y, rv.rx + 30)) return
+  const [cx, cy] = sc(rv.x, rv.y)
+  if (!eng.onScreen(cx, cy, rv.R + 60)) return
+  const P = rv.pts.map(([x, y]) => sc(x, y))
+  const path = () => { g.beginPath(); P.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))) }
+  const isl = rv.isl ? sc(rv.isl.x, rv.isl.y) : null
   g.save()
-  g.translate(x, y); g.rotate(rv.a)
-  g.fillStyle = '#1c1917'; g.beginPath(); g.ellipse(0, 0, rv.rx + 8, rv.ry + 8, 0, 0, TAU); g.fill()
-  const lg = g.createLinearGradient(-rv.rx, 0, rv.rx, 0)
-  const o = (t * 0.25) % 1
-  lg.addColorStop(0, '#b91c1c'); lg.addColorStop(o, '#fb923c'); lg.addColorStop(Math.min(1, o + 0.2), '#fde047'); lg.addColorStop(1, '#dc2626')
-  g.fillStyle = lg; g.beginPath(); g.ellipse(0, 0, rv.rx, rv.ry, 0, 0, TAU); g.fill()
-  g.strokeStyle = 'rgba(254,240,138,0.6)'; g.lineWidth = 2
-  for (let k = 0; k < 3; k++) { const u = ((t * 40 + k * 70) % (rv.rx * 2)) - rv.rx; g.beginPath(); g.moveTo(u, -rv.ry * 0.4); g.lineTo(u + 20, -rv.ry * 0.3); g.stroke() }
-  if (rv.ob && !eng.obTaken?.has(rv.id)) { // isla de basalto con obsidiana
-    g.fillStyle = '#292524'; g.beginPath(); g.ellipse(0, 0, rv.rx * 0.3, rv.ry * 0.3 + 4, 0, 0, TAU); g.fill()
-    g.fillStyle = '#7c3aed'; g.beginPath(); g.moveTo(0, -9); g.lineTo(7, 0); g.lineTo(0, 9); g.lineTo(-7, 0); g.closePath(); g.fill()
-    g.fillStyle = 'rgba(221,214,254,0.9)'; g.beginPath(); g.arc(-2, -3, 2, 0, TAU); g.fill()
+  g.lineCap = 'round'; g.lineJoin = 'round'
+  // resplandor y orillas (con la isla, el cauce se abre a su alrededor)
+  const layers = [[rv.w * 2 + 46, 'rgba(249,115,22,0.16)'], [rv.w * 2 + 14, '#1c1917'], [rv.w * 2 + 6, '#7c2d12'], [rv.w * 2, '#b91c1c'], [rv.w * 1.45, '#ea580c'], [rv.w * 0.8, '#f97316']]
+  for (const [w, col] of layers) {
+    g.strokeStyle = col; g.lineWidth = w; path(); g.stroke()
+    if (isl) { g.fillStyle = col; g.beginPath(); g.arc(isl[0], isl[1], (rv.isl.r + rv.w * 1.4) + (w - rv.w * 2) / 2, 0, TAU); g.fill() }
+  }
+  // corriente: el centro amarillo a trazos que avanza
+  g.strokeStyle = '#fde047'; g.lineWidth = rv.w * 0.3; g.setLineDash([26, 18]); g.lineDashOffset = -t * 55
+  path(); g.stroke()
+  g.strokeStyle = 'rgba(254,249,195,0.55)'; g.lineWidth = 2; g.setLineDash([8, 40]); g.lineDashOffset = -t * 80
+  path(); g.stroke()
+  g.setLineDash([])
+  // placas de costra que flotan río abajo y burbujas
+  const n = P.length
+  for (let k = 0; k < 5; k++) {
+    const u = ((t * 0.035 + k / 5) % 1) * (n - 1), i = Math.floor(u), f = u - i
+    const [ax, ay] = P[i], [bx, by] = P[Math.min(n - 1, i + 1)]
+    const x = ax + (bx - ax) * f, y = ay + (by - ay) * f, s = rv.w * (0.35 + (k % 3) * 0.12)
+    const off = Math.sin(k * 2.3) * rv.w * 0.45
+    const a = Math.atan2(by - ay, bx - ax)
+    g.save(); g.translate(x - Math.sin(a) * off, y + Math.cos(a) * off); g.rotate(a + k)
+    g.fillStyle = 'rgba(41,37,36,0.85)'; g.beginPath(); g.moveTo(-s, -s * 0.4); g.lineTo(s * 0.2, -s * 0.6); g.lineTo(s, 0); g.lineTo(s * 0.1, s * 0.55); g.lineTo(-s * 0.8, s * 0.4); g.closePath(); g.fill()
+    g.strokeStyle = 'rgba(253,186,116,0.7)'; g.lineWidth = 1; g.stroke()
+    g.restore()
+  }
+  for (let k = 0; k < 6; k++) {
+    const ph = (t * 1.3 + k * 0.37) % 1, [x, y] = P[Math.floor(((k * 7.13) % 1) * (n - 1))]
+    g.strokeStyle = `rgba(254,240,138,${0.8 * (1 - ph)})`; g.lineWidth = 1.5
+    g.beginPath(); g.arc(x + Math.sin(k * 5) * rv.w * 0.5, y + Math.cos(k * 3) * rv.w * 0.5, 2 + ph * 6, 0, TAU); g.stroke()
+  }
+  // isla de basalto
+  if (isl) {
+    const [x, y] = isl, r = rv.isl.r
+    g.fillStyle = 'rgba(0,0,0,0.35)'; g.beginPath(); g.ellipse(x + 4, y + 6, r, r * 0.85, 0, 0, TAU); g.fill()
+    g.fillStyle = '#292524'; g.beginPath()
+    for (let k = 0; k < 11; k++) { const a = (k / 11) * TAU, q = r * (0.88 + 0.14 * Math.sin(k * 2.9)); g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q) }
+    g.closePath(); g.fill()
+    g.strokeStyle = '#44403c'; g.lineWidth = 2; g.stroke()
+    if (!eng.obTaken?.has(rv.id)) for (const [dx, dy, s] of [[0, -2, 11], [-9, 5, 7], [8, 6, 6]]) { // cristales de obsidiana
+      g.fillStyle = '#4c1d95'; g.beginPath(); g.moveTo(x + dx, y + dy - s); g.lineTo(x + dx + s * 0.55, y + dy); g.lineTo(x + dx, y + dy + s * 0.5); g.lineTo(x + dx - s * 0.55, y + dy); g.closePath(); g.fill()
+      g.fillStyle = '#8b5cf6'; g.beginPath(); g.moveTo(x + dx, y + dy - s); g.lineTo(x + dx + s * 0.55, y + dy); g.lineTo(x + dx, y + dy); g.closePath(); g.fill()
+    }
+    if (!eng.obTaken?.has(rv.id)) { g.fillStyle = `rgba(221,214,254,${0.5 + 0.5 * Math.sin(t * 4)})`; g.beginPath(); g.arc(x - 2, y - 7, 2, 0, TAU); g.fill() }
   }
   g.restore()
 }

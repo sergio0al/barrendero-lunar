@@ -82,7 +82,9 @@ export function volcanoOf(b) {
 export const volcActive = (b, done, sealed) => !!volcanoOf(b) && !sealed?.has(b) && !zonesOfBig(b).every((z) => done.has(z))
 
 // ---------------------------------------------------------------- ríos de lava (cambian de cauce)
-// Cada mini-zona con el volcán activo tiene 1 o 2 ríos (elipses alargadas). Cambian cada RIVER_T s.
+// Algunas mini-zonas con el volcán activo tienen un río: un cauce largo que serpentea de un lado a otro
+// de la mini-zona (pts = puntos del centro del cauce, w = medio ancho). Algunos se ensanchan en una
+// isla de basalto con obsidiana en medio (isl). Cambian de cauce cada RIVER_T s.
 const riverMemo = new Map()
 export function riversOf(zone, epoch) {
   const key = zone * 1000 + (epoch % 1000)
@@ -90,12 +92,27 @@ export function riversOf(zone, epoch) {
   const rnd = rngOf(zone * 104729 + epoch * 7907 + 3)
   const zx = (zone % MAP_W) * ZW, zy = Math.floor(zone / MAP_W) * ZH
   const out = []
-  const n = rnd() < 0.55 ? 1 : 2
-  for (let k = 0; k < n * 6 && out.length < n; k++) {
-    const x = zx + ZW * (0.15 + rnd() * 0.7), y = zy + ZH * (0.15 + rnd() * 0.7)
-    const rx = 130 + rnd() * 120, ry = 34 + rnd() * 26, a = rnd() * Math.PI
-    if (!farFromBase(x, y, 5) || hitsBoulder(x, y, 60)) continue
-    out.push({ x, y, rx, ry, a, id: `${zone}:${epoch}:${out.length}`, ob: rnd() < 0.6 }) // ob = isla con obsidiana en medio
+  if (rnd() < 0.6) for (let tries = 0; tries < 6 && !out.length; tries++) {
+    // entra por un borde y sale por el de enfrente, serpenteando
+    const vert = rnd() < 0.5
+    const w = 26 + rnd() * 14
+    let x = vert ? zx + ZW * (0.2 + rnd() * 0.6) : zx + 20, y = vert ? zy + 20 : zy + ZH * (0.2 + rnd() * 0.6)
+    let ang = vert ? Math.PI / 2 : 0
+    const base = ang, len = vert ? ZH - 40 : ZW - 40, step = 34
+    const pts = [[x, y]]
+    let ok = true, wob = rnd() * 6
+    for (let d = 0; d < len; d += step) {
+      ang = base + Math.sin(wob + d / 160) * 0.75 + (rnd() - 0.5) * 0.25
+      x += Math.cos(ang) * step; y += Math.sin(ang) * step
+      if (!farFromBase(x, y, 5) || hitsBoulder(x, y, 10)) { ok = false; break }
+      pts.push([x, y])
+    }
+    if (!ok || pts.length < 8) continue
+    let isl = null
+    if (rnd() < 0.6) { const p = pts[Math.floor(pts.length * (0.35 + rnd() * 0.3))]; isl = { x: p[0], y: p[1], r: w * 0.95 } }
+    let cx = 0, cy = 0
+    for (const p of pts) { cx += p[0]; cy += p[1] }
+    out.push({ pts, w, isl, x: cx / pts.length, y: cy / pts.length, R: Math.max(ZW, ZH) * 0.6, id: zone + ':' + epoch })
   }
   if (riverMemo.size > 4000) riverMemo.clear()
   riverMemo.set(key, out)
@@ -103,12 +120,32 @@ export function riversOf(zone, epoch) {
 }
 export const riverEpoch = (moonTime) => Math.floor((moonTime || 0) / RIVER_T)
 export const riverSoon = (moonTime) => RIVER_T - ((moonTime || 0) % RIVER_T) < RIVER_WARN
-// ¿Está (x, y) dentro del río? (elipse girada; k > 1 la agranda)
-export function inRiver(rv, x, y, k = 1) {
-  const dx = wrapD(x - rv.x, WORLD_W), dy = wrapD(y - rv.y, WORLD_H)
-  const c = Math.cos(-rv.a), s = Math.sin(-rv.a)
-  const u = (dx * c - dy * s) / (rv.rx * k), v = (dx * s + dy * c) / (rv.ry * k)
-  return u * u + v * v < 1
+// ¿Está (x, y) en la lava del río? (cerca del cauce; en la isla, no)
+export function inRiver(rv, x, y) {
+  const ox = rv.x + wrapD(x - rv.x, WORLD_W), oy = rv.y + wrapD(y - rv.y, WORLD_H)
+  if (Math.hypot(ox - rv.x, oy - rv.y) > rv.R + rv.w) return false
+  if (rv.isl && Math.hypot(ox - rv.isl.x, oy - rv.isl.y) < riverIslR(rv)) return false
+  const W = rv.isl ? null : rv.w
+  for (let i = 1; i < rv.pts.length; i++) {
+    const [ax, ay] = rv.pts[i - 1], [bx, by] = rv.pts[i]
+    const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy
+    const k = Math.max(0, Math.min(1, ((ox - ax) * dx + (oy - ay) * dy) / L))
+    const w = W ?? riverW(rv, ax + dx * k, ay + dy * k)
+    if (Math.hypot(ox - ax - dx * k, oy - ay - dy * k) < w) return true
+  }
+  return false
+}
+// ancho del cauce en un punto: alrededor de la isla se abre para rodearla
+export const riverW = (rv, x, y) => {
+  if (!rv.isl) return rv.w
+  const d = Math.hypot(x - rv.isl.x, y - rv.isl.y)
+  return rv.w + Math.max(0, 1 - d / (rv.w * 4)) * rv.w * 1.4
+}
+export const riverIslR = (rv) => rv.isl.r
+// ¿Está (x, y) sobre la isla de obsidiana?
+export function onIsland(rv, x, y) {
+  if (!rv.isl) return false
+  return Math.hypot(wrapD(x - rv.isl.x, WORLD_W), wrapD(y - rv.isl.y, WORLD_H)) < rv.isl.r
 }
 // Ríos de las mini-zonas de alrededor de (x, y) con el volcán activo
 export function riversNear(x, y, epoch, done, sealed) {
