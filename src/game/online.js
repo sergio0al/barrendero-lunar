@@ -722,7 +722,10 @@ export class GuestEngine extends Engine {
     for (const p of d.players) {
       seen.add(p.id)
       let m = this.mateMap.get(p.id)
-      if (!m) { m = { ...makeMate(p.id), x: p.x, y: p.y }; this.mateMap.set(p.id, m) }
+      if (!m) {
+        m = { ...makeMate(p.id), x: p.x, y: p.y }; this.mateMap.set(p.id, m)
+        if (this.playersSeen && p.id !== 1) this.notices.push(`¡Se ha unido el jugador ${p.id}!`) // los invitados también se enteran
+      }
       if (m.loc !== p.loc) { m.x = p.x; m.y = p.y; m.vtx = m.vty = 0 } // ha cambiado de sitio: sin deslizarse
       else if (p.moving && m.tx != null) {
         // velocidad entre foto y foto: entre una y otra se le adivina el camino (llegan a tirones)
@@ -734,7 +737,8 @@ export class GuestEngine extends Engine {
       Object.assign(m, { loc: p.loc, tx: p.x, ty: p.y, ta: p.a, moving: p.moving, aimA: p.aimA, arm: !!p.arm, suit: p.suit, lv: p.lv, tipOff: p.tipOff, fill: p.fill, down: !!p.down })
       if (p.id === 1) this.host = p
     }
-    for (const id of this.mateMap.keys()) if (!seen.has(id)) this.mateMap.delete(id)
+    for (const id of this.mateMap.keys()) if (!seen.has(id)) { if (id !== 1) this.notices.push(`El jugador ${id} se ha ido`); this.mateMap.delete(id) }
+    this.playersSeen = true // a partir de la primera foto, los que aparecen son nuevos
     if (!seen.has(1)) this.host = null
     this.mates = [...this.mateMap.values()]
     // la pelea de donde estás (Luna o cueva): los enemigos y el jefe se mueven suavemente hacia donde dice el anfitrión
