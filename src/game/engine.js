@@ -95,6 +95,24 @@ function drawBidon(g, x, y, kg, cap, gulp) {
   g.restore()
 }
 
+// Indicador discreto en el borde alrededor del barrendero: flechita semitransparente y el texto justo
+// detrás, pequeño y sin placa (a = hacia dónde, R = a qué distancia del centro, rgb = color «r,g,b»)
+function subtleArrow(g, W, H, a, R, rgb, label) {
+  const x = W / 2 + Math.cos(a) * R, y = H / 2 + Math.sin(a) * R
+  g.save()
+  g.translate(x, y); g.rotate(a)
+  g.fillStyle = `rgba(${rgb},0.75)`
+  g.beginPath(); g.moveTo(8, 0); g.lineTo(-5, -6); g.lineTo(-2, 0); g.lineTo(-5, 6); g.closePath(); g.fill()
+  g.restore()
+  g.save()
+  g.font = '600 11px "Chakra Petch", system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'
+  const w = g.measureText(label).width
+  const tx = W / 2 + Math.cos(a) * (R + 16 + (w / 2) * Math.abs(Math.cos(a))), ty = H / 2 + Math.sin(a) * (R + 16)
+  g.lineJoin = 'round'; g.lineWidth = 3; g.strokeStyle = 'rgba(15,23,42,0.45)'; g.strokeText(label, tx, ty)
+  g.fillStyle = `rgba(${rgb},0.85)`; g.fillText(label, tx, ty)
+  g.restore()
+}
+
 function plate(g, x, y, w, h, fill, stroke) {
   const c = Math.min(7, h / 3)
   g.beginPath()
@@ -1383,20 +1401,7 @@ export class Engine {
     if (!L || L.follow) return
     const dx = wrapD(L.x - this.s.px, WORLD_W), dy = wrapD(L.y - this.s.py, WORLD_H)
     if (Math.abs(dx) < this.W / 2 - 40 && Math.abs(dy) < this.H / 2 - 40) return
-    const a = Math.atan2(dy, dx), R = 150
-    const x = this.W / 2 + Math.cos(a) * R, y = this.H / 2 + Math.sin(a) * R
-    g.save()
-    g.translate(x, y); g.rotate(a)
-    g.fillStyle = 'rgba(250,204,21,0.95)'; g.strokeStyle = '#0f172a'; g.lineWidth = 2
-    g.beginPath(); g.moveTo(14, 0); g.lineTo(-8, -10); g.lineTo(-3, 0); g.lineTo(-8, 10); g.closePath(); g.fill(); g.stroke()
-    g.restore()
-    const label = `${visitorById(L.id).name.toUpperCase()} · ${Math.round(Math.hypot(dx, dy) / 20)} M`
-    g.font = '700 12px "Chakra Petch", system-ui'; g.textAlign = 'center'
-    // la etiqueta va más allá de la punta de la flecha, sin taparla
-    const w = g.measureText(label).width + 14
-    const tx = this.W / 2 + Math.cos(a) * (R + 22 + (w / 2) * Math.abs(Math.cos(a))), ty = this.H / 2 + Math.sin(a) * (R + 30)
-    plate(g, tx, ty - 10, w, 20, 'rgba(15,23,42,0.9)', '#facc15')
-    g.fillStyle = '#fde68a'; g.fillText(label, tx, ty + 4)
+    subtleArrow(g, this.W, this.H, Math.atan2(dy, dx), 150, '253,230,138', `${visitorById(L.id).name} · ${Math.round(Math.hypot(dx, dy) / 20)} m`)
   }
 
   // ---------- dentro de la base ----------
@@ -2460,22 +2465,9 @@ export class Engine {
     if (!L || this.final) return
     const dx = wrapD(L.x - this.s.px, WORLD_W), dy = wrapD(L.y - this.s.py, WORLD_H)
     if (Math.abs(dx) < this.W / 2 - 60 && Math.abs(dy) < this.H / 2 - 60) return
-    const a = Math.atan2(dy, dx), R = 180
-    const pulse = 1 + 0.15 * Math.sin(performance.now() / 160)
-    const x = this.W / 2 + Math.cos(a) * R, y = this.H / 2 + Math.sin(a) * R
-    g.save()
-    g.translate(x, y); g.rotate(a); g.scale(pulse, pulse)
-    const ice = isIce(this.s.moon), col = ice ? '#38bdf8' : '#f97316' // Luna Glacial: flecha azul hacia el cristal
-    g.shadowColor = col; g.shadowBlur = 14
-    g.fillStyle = col; g.strokeStyle = '#0f172a'; g.lineWidth = 2
-    g.beginPath(); g.moveTo(18, 0); g.lineTo(-10, -13); g.lineTo(-4, 0); g.lineTo(-10, 13); g.closePath(); g.fill(); g.stroke()
-    g.restore()
-    const label = `${ice ? 'GLACIAR VIVO' : isVolc(this.s.moon) ? 'TITÁN DE MAGMA' : 'NÚCLEO LUNAR'} · ${Math.round(Math.hypot(dx, dy) / 20)} M`
-    g.font = '700 12px "Chakra Petch", system-ui'; g.textAlign = 'center'
-    const w = g.measureText(label).width + 14
-    const tx = this.W / 2 + Math.cos(a) * (R + 26 + (w / 2) * Math.abs(Math.cos(a))), ty = this.H / 2 + Math.sin(a) * (R + 32)
-    plate(g, tx, ty - 10, w, 20, 'rgba(15,23,42,0.92)', col)
-    g.fillStyle = ice ? '#e0f2fe' : '#fed7aa'; g.fillText(label, tx, ty + 4)
+    const ice = isIce(this.s.moon) // Luna Glacial: hacia el cristal (azul)
+    const name = ice ? 'Glaciar Vivo' : isVolc(this.s.moon) ? 'Titán de Magma' : 'Núcleo Lunar'
+    subtleArrow(g, this.W, this.H, Math.atan2(dy, dx), 180, ice ? '125,211,252' : '253,186,116', `${name} · ${Math.round(Math.hypot(dx, dy) / 20)} m`)
   }
 
   // Empieza el terremoto: la arena se forma alrededor de la piedra de lava y todos los que estáis en
@@ -3245,25 +3237,7 @@ export class Engine {
   drawCompass(g) {
     const dx = wrapD(BASE.x - this.s.px, WORLD_W), dy = wrapD(BASE.y - this.s.py, WORLD_H)
     if (Math.abs(dx) < this.W / 2 - 60 && Math.abs(dy) < this.H / 2 - 60) return
-    const a = Math.atan2(dy, dx)
-    const R = 120
-    const x = this.W / 2 + Math.cos(a) * R, y = this.H / 2 + Math.sin(a) * R
-    g.save()
-    g.translate(x, y)
-    g.rotate(a)
-    g.fillStyle = 'rgba(14,165,233,0.95)'
-    g.strokeStyle = '#0f172a'; g.lineWidth = 2
-    g.beginPath(); g.moveTo(14, 0); g.lineTo(-8, -10); g.lineTo(-3, 0); g.lineTo(-8, 10); g.closePath(); g.fill(); g.stroke()
-    g.restore()
-    const m = Math.round(Math.hypot(dx, dy) / 20)
-    g.font = '700 12px "Chakra Petch", system-ui'
-    g.textAlign = 'center'
-    const label = `BASE · ${m} M`
-    const tx = this.W / 2 + Math.cos(a) * (R + 34), ty = this.H / 2 + Math.sin(a) * (R + 28)
-    const w = g.measureText(label).width + 14
-    plate(g, tx, ty - 10, w, 20, 'rgba(15,23,42,0.9)', '#0ea5e9')
-    g.fillStyle = '#7dd3fc'
-    g.fillText(label, tx, ty + 4)
+    subtleArrow(g, this.W, this.H, Math.atan2(dy, dx), 120, '125,211,252', `Base · ${Math.round(Math.hypot(dx, dy) / 20)} m`)
   }
 
   // Flecha morada hacia la cueva sin descubrir más cercana (si está a menos de ~1 mini-zona)
@@ -3277,19 +3251,7 @@ export class Engine {
     })
     if (!best) return
     const dx = wrapD(best[0] - this.s.px, WORLD_W), dy = wrapD(best[1] - this.s.py, WORLD_H)
-    const a = Math.atan2(dy, dx), R = 150
-    g.save()
-    g.translate(this.W / 2 + Math.cos(a) * R, this.H / 2 + Math.sin(a) * R)
-    g.rotate(a)
-    g.globalAlpha = 0.6 + 0.4 * Math.sin(performance.now() / 200)
-    g.fillStyle = '#a78bfa'
-    g.strokeStyle = '#1e1b4b'; g.lineWidth = 2
-    g.beginPath(); g.moveTo(12, 0); g.lineTo(-7, -9); g.lineTo(-3, 0); g.lineTo(-7, 9); g.closePath(); g.fill(); g.stroke()
-    g.restore()
-    g.font = '600 12px Fredoka, system-ui'
-    g.textAlign = 'center'
-    g.fillStyle = '#c4b5fd'
-    g.fillText(`eco de cueva bajo el polvo · ${Math.round(bd / 20)} m`, this.W / 2 + Math.cos(a) * (R + 30), this.H / 2 + Math.sin(a) * (R + 26))
+    subtleArrow(g, this.W, this.H, Math.atan2(dy, dx), 150, '196,181,253', `eco de cueva · ${Math.round(bd / 20)} m`)
   }
 
   // Aviso encima del barrendero ("Pulsa E…")
