@@ -1,15 +1,13 @@
 // Más gustito: monedas que saltan y vuelan al contador de arriba, combos al derribar bichos seguidos,
-// estallidos de trocitos, numeritos al barrer, rachas, destellos y un brillo en los bordes
-// de la pantalla cuando llevas una racha larga.
+// estallidos de trocitos y destellos.
 // Todo vive en eng.jz y se dibuja encima de la escena (drawJuice, al final de draw()).
 // Las cosas «del mundo» guardan dónde están (where = moon | cave) y se pasan a pantalla en cada fotograma.
-import { fmt } from './config'
 import { sfx } from './audio'
 
-const MAX_COINS = 110, MAX_BITS = 320, MAX_NUMS = 40
+const MAX_COINS = 110, MAX_BITS = 320
 
 export function jz(eng) {
-  return (eng.jz ??= { coins: [], bits: [], nums: [], banners: [], flash: 0, flashC: '255,255,255', edge: 0, edgeC: [253, 224, 71], combo: { n: 0, at: -1e9 }, target: null, targetAt: -1e9 })
+  return (eng.jz ??= { coins: [], bits: [], banners: [], flash: 0, flashC: '255,255,255', combo: { n: 0, at: -1e9 }, target: null, targetAt: -1e9 })
 }
 
 // ---------------------------------------------------------------- coordenadas
@@ -57,13 +55,6 @@ export function bitBurst(eng, where, x, y, color, n = 16, speed = 260, ring = tr
     J.bits.push({ where, x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0, life: 0.45 + Math.random() * 0.4, s: 2 + Math.random() * 3.5, color: Math.random() < 0.25 ? '#ffffff' : color, rot: Math.random() * 6, ring: false })
   }
   if (ring) J.bits.push({ where, x, y, t: 0, life: 0.35, ring: true, color, r: 10 + n })
-}
-
-// Numerito que sale de la herramienta mientras barres
-export function sweepNum(eng, x, y, kg, col) {
-  const J = jz(eng)
-  if (J.nums.length >= MAX_NUMS) J.nums.shift()
-  J.nums.push({ where: 'moon', x: x + (Math.random() - 0.5) * 16, y, vx: (Math.random() - 0.5) * 40, t: 0, life: 0.75, text: '+' + (kg >= 10 ? fmt(Math.floor(kg)) : kg.toFixed(1)), col })
 }
 
 // Cartel grande en la parte de arriba (combos, rachas, sectores…)
@@ -143,15 +134,9 @@ export function tickJuice(eng, dt) {
   J.coins = J.coins.filter((c) => !c.dead)
   for (const b of J.bits) { b.t += dt; if (!b.ring) { b.x += b.vx * dt; b.y += b.vy * dt; b.vx *= 1 - dt * 4; b.vy *= 1 - dt * 4; b.rot += dt * 8 } }
   J.bits = J.bits.filter((b) => b.t < b.life)
-  for (const q of J.nums) q.t += dt
-  J.nums = J.nums.filter((q) => q.t < q.life)
   for (const b of J.banners) { b.t += dt; b.pop = Math.max(0, b.pop - dt * 5) }
   J.banners = J.banners.filter((b) => b.t < b.life)
   J.flash = Math.max(0, J.flash - dt * 2.8)
-  // brillo de los bordes con racha larga de barrido
-  const F = eng.sweepFx
-  const want = F && F.idle < 0.75 && eng.s.scene === 'moon' ? Math.min(1, Math.max(0, (F.n - 12) / 30)) : 0
-  J.edge += (want - J.edge) * Math.min(1, dt * (want > J.edge ? 3 : 1.5))
 }
 
 // ---------------------------------------------------------------- dibujo
@@ -165,19 +150,10 @@ function coin(g, x, y, s, spin) {
   g.restore()
 }
 
-export function drawJuice(g, eng, t) {
+export function drawJuice(g, eng, _t) {
   const J = eng.jz
   if (!J) return
   const W = eng.W, H = eng.H
-  // brillo de racha en los bordes
-  if (J.edge > 0.02) {
-    const F = eng.sweepFx, tiers = [[255, 255, 255], [253, 224, 71], [251, 146, 60], [244, 114, 182], [192, 132, 252]]
-    const c = tiers[Math.min(4, Math.floor((F?.n || 0) / 8))]
-    const a = J.edge * (0.22 + 0.08 * Math.sin(t * 6))
-    const gr = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.42, W / 2, H / 2, Math.max(W, H) * 0.72)
-    gr.addColorStop(0, `rgba(${c[0]},${c[1]},${c[2]},0)`); gr.addColorStop(1, `rgba(${c[0]},${c[1]},${c[2]},${a})`)
-    g.fillStyle = gr; g.fillRect(0, 0, W, H)
-  }
   // trocitos y aros
   for (const b of J.bits) {
     const p = toScreen(eng, b.where, b.x, b.y)
@@ -194,20 +170,6 @@ export function drawJuice(g, eng, t) {
       g.fillRect(-s / 2, -s / 2, s, s)
       g.restore()
     }
-  }
-  g.globalAlpha = 1
-  // numeritos del barrido
-  g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'
-  for (const q of J.nums) {
-    const p = toScreen(eng, q.where, q.x, q.y)
-    if (!p) continue
-    const k = q.t / q.life
-    const pop = 1 + 0.6 * Math.max(0, 1 - q.t / 0.12)
-    g.globalAlpha = k < 0.55 ? 1 : 1 - (k - 0.55) / 0.45
-    g.font = `700 ${(13 * pop).toFixed(1)}px Fredoka, system-ui`
-    const x = p[0] + q.vx * q.t, y = p[1] - 34 * q.t - 8
-    g.lineWidth = 3.5; g.strokeStyle = 'rgba(15,23,42,0.8)'; g.strokeText(q.text, x, y)
-    g.fillStyle = `rgb(${q.col[0]},${q.col[1]},${q.col[2]})`; g.fillText(q.text, x, y)
   }
   g.globalAlpha = 1
   // monedas

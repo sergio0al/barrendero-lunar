@@ -395,18 +395,15 @@ function signSpot(r, w) {
   return best
 }
 
-// Icono de cada sala en su cartel
-const ICONS = { tolva: '📥', tools: '🧹', upgrades: '🔬', weapons: '🎯', heal: '🛏️', suits: '👕', super: '🚀', vehicles: '🛵', robots: '🤖', refinery: '🏭' }
-
-// Cartel de la sala: placa oscura con el icono en un cuadrado del color de la sala, el nombre grande,
+// Cartel de la sala: placa oscura con una franja del color de la sala, el nombre grande,
 // el subtítulo en su color, una línea de luz abajo y remaches en las esquinas
 function sign(g, r) {
-  const name = r.name.toUpperCase(), icon = ICONS[r.id]
+  const name = r.name.toUpperCase()
   g.font = '700 20px "Chakra Petch", system-ui'
   const nw = g.measureText(name).width
   g.font = '600 12px "Chakra Petch", system-ui'
   const sw = g.measureText(r.sub).width
-  const IC = icon ? 40 : 0 // hueco del icono
+  const IC = 8 // hueco de la franja de color
   const w = Math.max(nw, sw) + 34 + IC, h = 48
   const [x, y] = signSpot(r, w)
   const c = 9, top = y - 24, L = x - w / 2
@@ -426,14 +423,7 @@ function sign(g, r) {
   g.fillStyle = r.color; g.fillRect(L, top + h - 3, w, 3) // línea de luz abajo
   g.restore()
   shape(); g.strokeStyle = r.color; g.lineWidth = 2; g.stroke()
-  // icono en su cuadrado
-  if (icon) {
-    const ix = L + 8, iy = top + 8, is = 32
-    g.fillStyle = r.color; g.beginPath(); g.roundRect(ix, iy, is, is, 6); g.fill()
-    g.fillStyle = 'rgba(255,255,255,0.22)'; g.beginPath(); g.roundRect(ix, iy, is, is / 2, [6, 6, 0, 0]); g.fill()
-    g.font = '20px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", "Twemoji Mozilla", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'
-    g.fillStyle = '#fff'; g.fillText(icon, ix + is / 2, iy + is / 2 + 1)
-  }
+  g.fillStyle = r.color; g.fillRect(L + 6, top + 9, 4, h - 18) // franja de color a la izquierda
   // remaches
   g.fillStyle = 'rgba(148,163,184,0.7)'
   for (const [qx, qy] of [[L + w - 6, top + 6], [L + 6, top + h - 6]]) { g.beginPath(); g.arc(qx, qy, 1.8, 0, Math.PI * 2); g.fill() }
