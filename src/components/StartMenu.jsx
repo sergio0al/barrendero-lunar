@@ -91,13 +91,13 @@ function SlotRow({ slot, info, last, onPlay, onDelete }) {
   const t = useLang()
   if (!info) {
     return (
-      <button onClick={onPlay} className="group flex w-full items-center gap-4 border-2 border-dashed border-slate-600 bg-slate-950/50 px-4 py-4 text-left transition hover:border-emerald-400 hover:bg-emerald-500/10">
-        <span className="grid size-11 shrink-0 place-items-center border-2 border-slate-600 text-2xl font-bold text-slate-500 transition group-hover:border-emerald-400 group-hover:text-emerald-300">+</span>
+      <button onClick={onPlay} className="group flex w-full items-center gap-4 border-2 border-dashed border-slate-600 bg-slate-950/50 px-4 py-4 text-left transition hover:-translate-y-0.5 hover:border-solid hover:border-emerald-400 hover:bg-emerald-500/10 hover:shadow-[0_0_18px_rgba(52,211,153,0.25)] active:translate-y-0.5">
+        <span className="grid size-11 shrink-0 place-items-center rounded-full border-2 border-slate-600 text-2xl font-bold text-slate-500 transition group-hover:rotate-90 group-hover:border-emerald-400 group-hover:text-emerald-300">+</span>
         <span className="flex-1">
           <span className="block text-lg font-bold text-slate-200">{t('slot.new')}</span>
           <span className="block text-xs font-semibold text-slate-500">{t('slot.slot', { n: slot })} · {t('slot.empty')}</span>
         </span>
-        <span className="text-sm font-bold text-emerald-300 opacity-0 transition group-hover:opacity-100">{L('Empezar', 'Start', 'Starten')} ▶</span>
+        <span className="bg-emerald-500 px-3 py-1.5 text-xs font-bold uppercase text-slate-950 shadow-[0_3px_0_#065f46] opacity-0 transition group-hover:opacity-100">▶ {L('Empezar', 'Start', 'Starten')}</span>
       </button>
     )
   }
@@ -105,7 +105,7 @@ function SlotRow({ slot, info, last, onPlay, onDelete }) {
   const pct = Math.round((info.done / Math.max(1, info.zones)) * 100)
   const date = info.savedAt ? new Date(info.savedAt).toLocaleString(locale(), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : null
   return (
-    <div className={`group relative flex items-center gap-4 border-2 bg-slate-950/80 px-4 py-3 transition ${last ? 'border-amber-400/70' : 'border-slate-700 hover:border-slate-500'}`}>
+    <div className={`group relative flex items-center gap-4 border-2 bg-gradient-to-r from-slate-900/95 to-slate-950/90 px-4 py-3 transition hover:-translate-y-0.5 hover:shadow-[0_8px_20px_rgba(0,0,0,0.45)] ${last ? 'border-amber-400/70 shadow-[0_0_20px_rgba(251,191,36,0.15)]' : 'border-slate-700 hover:border-slate-500'}`}>
       {/* la luna de esa partida */}
       <span className="relative size-11 shrink-0 rounded-full" style={{ background: `radial-gradient(circle at 35% 30%, #fff8, transparent 45%), ${M.floor}`, boxShadow: `0 0 14px ${M.accent}55, inset -5px -5px 0 #0005` }}>
         <span className="absolute -bottom-1 -right-1 grid size-5 place-items-center bg-slate-900 text-[10px] font-bold text-slate-300 ring-1 ring-slate-600">{slot}</span>
@@ -115,11 +115,11 @@ function SlotRow({ slot, info, last, onPlay, onDelete }) {
           <span className="truncate text-lg font-bold">{lang() === 'es' ? info.moonName : tr(info.moonName)}</span>
           {last && <span className="bg-amber-400 px-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-950">{L('Última', 'Last', 'Zuletzt')}</span>}
         </span>
-        <span className="mt-0.5 flex items-center gap-3 text-xs font-semibold text-slate-400">
+        <span className="mt-0.5 flex items-center gap-3 whitespace-nowrap text-xs font-semibold text-slate-400">
           <span className="flex items-center gap-1 text-amber-300"><Coin className="size-3.5" />{fmt(info.coins)}</span>
           <span>🤖 {info.robots}/4</span>
           <span>🚀 {info.superShip ? '✓' : `${info.parts}/${info.totalParts}`}</span>
-          {date && <span className="hidden sm:inline text-slate-500">{date}</span>}
+          {date && <span className="hidden xl:inline text-slate-500">{date}</span>}
         </span>
         {/* barra de sectores limpios */}
         <span className="mt-1.5 flex items-center gap-2">
@@ -127,7 +127,10 @@ function SlotRow({ slot, info, last, onPlay, onDelete }) {
           <span className="text-[10px] font-bold tabular-nums text-slate-400">{pct}%</span>
         </span>
       </span>
-      <button onClick={onPlay} className={`${btn} shrink-0 px-4 py-2.5 text-sm bg-[var(--color-hazard)] text-slate-950 hover:brightness-110`}>▶ {L('Jugar', 'Play', 'Spielen')}</button>
+      <button onClick={onPlay} className="group/p relative shrink-0 overflow-hidden bg-[var(--color-hazard)] px-4 py-2.5 text-sm font-bold uppercase tracking-wide text-slate-950 shadow-[0_4px_0_#92400e] transition hover:-translate-y-0.5 hover:brightness-110 hover:shadow-[0_6px_0_#92400e,0_0_18px_rgba(251,146,60,0.55)] active:translate-y-1 active:shadow-[0_1px_0_#92400e]">
+        <span className="pointer-events-none absolute inset-y-0 -left-8 w-6 -skew-x-12 bg-white/40 transition-all duration-500 group-hover/p:left-full" />
+        <span className="relative flex items-center gap-1.5"><span className="grid size-5 place-items-center bg-slate-950 text-[10px] text-[var(--color-hazard)]">▶</span>{L('Jugar', 'Play', 'Spielen')}</span>
+      </button>
       {confirm ? (
         <button onClick={onDelete} onMouseLeave={() => setConfirm(false)} className={`${btn} shrink-0 px-2.5 py-2.5 text-xs bg-red-600 hover:bg-red-500 text-white`}>{t('slot.sure')}</button>
       ) : (
@@ -218,7 +221,7 @@ export default function StartMenu({ onPlay, onJoin, notice }) {
   return (
     <div className="relative h-full overflow-y-auto overflow-x-hidden bg-black font-game text-white select-none">
       <Backdrop />
-      <div className="relative z-10 mx-auto grid min-h-full w-[min(1120px,94%)] content-center items-center gap-8 py-8 md:grid-cols-[1fr_1.05fr]">
+      <div className="relative z-10 mx-auto grid min-h-full w-[min(1120px,94%)] content-center items-center gap-8 py-8 md:gap-x-16 lg:gap-x-24 md:grid-cols-[1fr_1fr]">
         {/* título y botón principal */}
         <div className="flex flex-col">
           <div className="ui-hazard h-2.5 w-44" />
