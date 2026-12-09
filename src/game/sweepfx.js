@@ -4,6 +4,7 @@
 // Al llenar cada cuarto del bidón, un aro de luz y un acorde.
 import { fmt } from './config'
 import { sfx } from './audio'
+import { banner, sweepNum } from './juice'
 
 const IDLE = 0.75 // s sin recoger nada y la racha se acaba
 const NOTES = 50 // notas para llenar el bidón entero (una cada 2 %)
@@ -30,7 +31,16 @@ export function sweepJuice(eng, got, tip, r) {
     F.n++
     F.pulse = 1
     sfx('dust', F.n)
+    if (F.n % 10 === 0) { // racha: cartel cada 10 notas
+      const c = TIERS[tierOf(F.n)]
+      banner(eng, `RACHA ×${F.n}`, `rgb(${c[0]},${c[1]},${c[2]})`, 30 + Math.min(16, F.n / 4), '', 'streak')
+      sfx('streak', F.n)
+    }
   }
+  // numeritos «+kg» que saltan de la herramienta (uno cada poco con lo recogido entre medias)
+  F.popKg = (F.popKg || 0) + got
+  const now = performance.now()
+  if (now - (F.popAt || 0) > 170 && F.popKg > 0.05) { sweepNum(eng, tip.x, tip.y - r, F.popKg, TIERS[tierOf(F.n)]); F.popKg = 0; F.popAt = now }
   // cuartos del bidón: aro de luz y acorde
   const q = Math.floor(Math.min(1, eng.s.bucket / cap) * 4)
   if (F.quarter < 0) F.quarter = q

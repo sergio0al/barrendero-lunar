@@ -13,6 +13,7 @@ import { atBaseDoor, drawBase, pushBase, underBase } from './station'
 import { SUPER, brushOffset, drawVehicle, rideIdx, vehicle, vehicleExtras } from './vehicles'
 import { driveMove, isGround, speedLines, trailDraw, trailTick } from './drive'
 import { engineSound } from './audio'
+import { ENEMY_COL, banner, bitBurst, coinBurst, comboKill, confetti, drawJuice, flash, tickJuice } from './juice'
 import { SPIN_MOON, SPIN_NEW, addSpin, spin, tickSpins, wheelPrompt } from './roulette'
 import { ENTRY, IH, IW, ROOMS, basePath, canWalk, drawInteriorDynamic, isExit, isLocked, lockedDoorNear, machineNear, nearDesk, nearWheel, padAt, renderInterior, roomAt, roomEntry, setUnlocked } from './interior'
 import { ENEMIES, MAX_HP, WEAPONS, drawBlast, drawBullet, drawChest, drawCrystal, drawEnemy, drawOrb, drawWeapon, GRIP, iceType, makeEnemy, moonDmg, moonK, partyDmg, partyHp, weapon } from './aliens'
@@ -1508,6 +1509,7 @@ export class Engine {
       if (live) { this.sellF.n += Math.floor(this.sellAcc); this.sellF.t = Math.min(this.sellF.t, 0.4); this.sellF.bump = 1; this.sellF.scale = Math.min(1.5, (this.sellF.scale || 1) + 0.04) }
       else { this.sellF = { base: true, x: tv.px, y: tv.py - 80, t: 0, n: Math.floor(this.sellAcc), text: '' }; this.floats.push(this.sellF) }
       sfx('coin') // una moneda cada vez que el número de arriba sube
+      coinBurst(this, 'screen', this.W / 2, this.H / 2 - 20, this.sellAcc) // y salen volando al contador
     }
     this.sellAcc = 0
     this.sellFloat = 0.4
@@ -1700,6 +1702,12 @@ export class Engine {
     if (p === this.s) this.stat('kill_' + e.type)
     const cave = this.s.scene === 'cave'
     this.floats.push({ cave, x: e.x, y: e.y - 20, t: 0, text: `+${coins}` })
+    // estallido de trocitos y combo (derribos seguidos: cartel, cámara lenta y monedas extra)
+    if (!this.ghost) bitBurst(this, cave ? 'cave' : 'moon', e.x, e.y, ENEMY_COL[e.type] ?? '#a3e635', 12 + Math.min(20, T.r), 200 + T.r * 6)
+    if (p === this.s && !this.ghost) {
+      const bonus = comboKill(this, coins)
+      if (bonus > 0) { p.coins += bonus; this.floats.push({ cave, x: e.x, y: e.y - 48, t: 0, life: 1.2, big: false, text: `COMBO +${fmt(bonus)}` }) }
+    }
     // cristálido: revienta en escarcha que enfría a quien esté cerca
     if (T.burst) { this.blasts.push({ x: e.x, y: e.y, r: 90, t: 0, cave, color: '#bae6fd' }); this.chillNear(e.x, e.y, 90, T.burst) }
     // una chispa derribada explota y daña a los enemigos de alrededor (a ti no)
@@ -1741,6 +1749,8 @@ export class Engine {
     }
     if (!this.ghost) this.stat('bossKills')
     this.floats.push({ cave: true, x: b.x, y: b.y - 40, t: 0, text: `+${shown}` })
+    banner(this, '¡JEFE DERROTADO!', '#fde047', 52, B.name.toUpperCase()); confetti(this, 160); flash(this, 0.45, '253,224,71')
+    bitBurst(this, 'cave', b.x, b.y, '#fde047', 40, 520)
     this.caveNotice(wantPart ? `¡${B.name} derrotado! Ha soltado una pieza de la nave: la recoge uno que no la tenga` : `¡${B.name} derrotado! +${fmt(shown)} monedas`, true)
   }
 
@@ -3040,6 +3050,7 @@ export class Engine {
 
     if (!this.pl.moving || this.trans) this.staminaMul(dt, false) // quieto (o entrando/saliendo): recuperas estamina
     this.updateShards(dt)
+    tickJuice(this, dt) // monedas que vuelan, combos, confeti, carteles…
     this.updateLost(dt)
     this.lavaChk = (this.lavaChk ?? 0) - dt
     if (this.lavaChk <= 0 && s.scene === 'moon') { this.lavaChk = 1; this.fixLavaRock() } // la arena de la piedra, siempre libre (partidas de antes incluidas)
@@ -3112,7 +3123,8 @@ export class Engine {
           this.dustClears?.add(i)
           c = 1
           const mine = i === zoneAt(s.px, s.py) // si es el tuyo, sale encima de ti
-          this.floats.push({ x: mine ? s.px : zoneX(i) + ZW / 2, y: mine ? s.py - 90 : zoneY(i) + ZH / 2, t: 0, life: 2, text: '¡SECTOR LIMPIO!' })
+          if (mine && s.scene === 'moon' && !this.final) { confetti(this, 110); flash(this, 0.25, '253,224,71'); banner(this, '¡SECTOR LIMPIO!', '#fde047', 46) } // el tuyo: cartel grande y confeti
+          else this.floats.push({ x: zoneX(i) + ZW / 2, y: zoneY(i) + ZH / 2, t: 0, life: 2, text: '¡SECTOR LIMPIO!' })
         }
         this.zoneClean[i] = c
       }
@@ -3545,7 +3557,7 @@ export class Engine {
   // Número de daño que salta del enemigo: blanco normal; crítico más grande, amarillo/rojo y con un golpe de escala
   dmgFloat(x, y, dmg, crit, text) {
     if (!this.ghost) sfx(crit && !text ? 'crit' : 'hit')
-    if (crit && !text) this.critKick = Math.min(9, (this.critKick || 0) + 5) // sacudida corta de pantalla
+    if (crit && !text) { this.critKick = Math.min(9, (this.critKick || 0) + 5); flash(this, 0.1, '254,215,170') } // sacudida corta de pantalla y destello
     this.floats.push({
       dmg: true, crit, cave: this.s.scene === 'cave', life: crit ? 1.1 : 0.8, t: 0,
       x: x + (Math.random() - 0.5) * 24, y, vx: (Math.random() - 0.5) * 50,
@@ -3900,6 +3912,7 @@ export class Engine {
     if (sh > 0.2) g.restore()
     if (F) drawFinalScreen(g, F, this.W, this.H, performance.now() / 1000)
     this.drawIce(g)
+    drawJuice(g, this, performance.now() / 1000)
     if (F && this.down) this.drawDowned(g)
     this.drawTrans(g)
     this.drawMoonTrans(g)
@@ -3986,8 +3999,10 @@ export class Engine {
     else if (same && now.enemies < A.enemies && !now.boss) sfx('pop') // lo ha derribado otro (o ha explotado)
     if (now.crystals > A.crystals) sfx('pick')
     if (now.minerals > A.minerals) sfx('mine')
-    if (now.quests > A.quests) sfx('questDone')
+    if (now.quests > A.quests) { sfx('questDone'); confetti(this, 70); banner(this, '¡ENCARGO COMPLETADO!', '#4ade80', 34) }
     else if (now.rescued > A.rescued || now.done > A.done) sfx('zone')
+    if (now.coins < A.coins - 0.5 && same) confetti(this, 45, this.W / 2, this.H / 2) // has comprado algo
+    if (now.minerals > A.minerals) flash(this, 0.12, '186,230,253')
     if (now.quest && !A.quest) sfx('accept')
     if (now.offer && !A.offer) sfx('notify') // un astronauta tiene un encargo para ti
     if (now.follow && !A.follow) sfx('talk') // el astronauta perdido te sigue

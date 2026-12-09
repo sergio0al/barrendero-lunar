@@ -115,7 +115,7 @@ function coinTone(v) {
 // ---------------------------------------------------------------- efectos
 const GAP = { freeze: 1, tick: 0.018,
  wheelWin: 0.5, jackpot: 1, wheelLose: 0.5, bite: 0.12,
- charge: 0.4, spit: 0.15, bossShot: 0.07, ring: 0.3, warn: 0.25, laser: 0.5, growl: 2.5, pop: 0.08, talk: 0.5, accept: 0.3, questDone: 1, notify: 1, drip: 0, shoot: 0.05, hit: 0.035, crit: 0.06, kill: 0.04, hurt: 0.25, coin: 0.055, sell: 0.055, sweep: 0.16, dust: 0.06, dustQuarter: 0.5, die: 1.5, mine: 0.12, pick: 0.08, buy: 0.15, zone: 0.6, boom: 0.08, whoosh: 0.3, roar: 1, full: 1.2, quest: 0.4, click: 0.04, step: 0, bump: 0.35 }
+ charge: 0.4, spit: 0.15, bossShot: 0.07, ring: 0.3, warn: 0.25, laser: 0.5, growl: 2.5, pop: 0.08, talk: 0.5, accept: 0.3, questDone: 1, notify: 1, drip: 0, shoot: 0.05, hit: 0.035, crit: 0.06, kill: 0.04, hurt: 0.25, coin: 0.055, sell: 0.055, sweep: 0.16, dust: 0.06, dustQuarter: 0.5, die: 1.5, mine: 0.12, pick: 0.08, buy: 0.15, zone: 0.6, boom: 0.08, whoosh: 0.3, roar: 1, full: 1.2, quest: 0.4, click: 0.04, step: 0, bump: 0.35, combo: 0.08, plink: 0.045, streak: 0.4 }
 const SFX = {
   // disparo: más grave y gordo cuanto mejor es el arma (k = nivel del arma)
   shoot(k = 1) {
@@ -225,6 +225,17 @@ const SFX = {
   full() { tone(392, 0.12, { type: 'square', v: 0.05 }); tone(262, 0.2, { type: 'square', v: 0.05, at: 0.12 }) },
   quest() { tone(880, 0.1, { type: 'sine', v: 0.08 }); tone(1320, 0.22, { type: 'sine', v: 0.08, at: 0.09 }) },
   click() { tone(900, 0.03, { type: 'square', v: 0.03 }) },
+  // combo de derribos: arpegio que sube un semitono por cada derribo encadenado
+  combo(n = 2) {
+    const up = 2 ** (Math.min(14, n - 2) / 12)
+    ;[523, 659, 784].forEach((f, i) => tone(f * up, 0.14, { type: 'square', v: 0.04, at: i * 0.045 }))
+    tone(1047 * up, 0.35, { type: 'triangle', v: 0.08, at: 0.13 })
+    if (n >= 5) noise(0.3, { v: 0.05, f: 5000, type: 'highpass', at: 0.12 })
+  },
+  // moneda que entra en el contador de arriba: «tin» muy corto y agudo
+  plink() { tone(2600 + Math.random() * 500, 0.05, { type: 'sine', v: 0.025 }) },
+  // racha de barrido: cada 10 notas, dos notas brillantes
+  streak(n = 10) { const up = 2 ** (Math.min(12, n / 10) / 12); tone(1319 * up, 0.12, { type: 'triangle', v: 0.06 }); tone(1760 * up, 0.25, { type: 'triangle', v: 0.06, at: 0.08 }) },
   // chocar con el vehículo contra una roca: golpe sordo y chasquido
   bump() { tone(70, 0.22, { type: 'sine', v: 0.3, slide: 38 }); noise(0.16, { v: 0.16, f: 700, slide: 160 }) },
 }

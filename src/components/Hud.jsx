@@ -107,7 +107,7 @@ function CoinCounter({ value }) {
   }, [gain])
   return (
     <div className="mt-1.5 flex items-center gap-2 relative">
-      <Coin key={'c' + bump} className="size-6 text-amber-300 coin-spin" />
+      <span data-coin-target className="inline-flex"><Coin key={'c' + bump} className="size-6 text-amber-300 coin-spin" /></span>
       <span key={'n' + bump} className="text-3xl font-bold tabular-nums tracking-tight coin-bump">{fmt(Math.round(shown))}</span>
       {gain && (
         <span key={gain.id} className="coin-gain absolute left-9 -bottom-5 text-sm font-bold text-emerald-300 tabular-nums">
