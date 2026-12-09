@@ -1938,10 +1938,10 @@ export class Engine {
     this.fireCd -= dt
     const wantFire = !ghost && !away && !this.down && !this.dead && !(this.frozen > 0) && (this.firing || this.keys.has('fire'))
     if (ghost) { /* tú no estás en esta cueva */ } else if (gun.dmg > 0) {
-      let target = null
+      let target = null, best = Infinity
       if (this.firing && this.aim) target = Math.atan2(this.aim[1] - this.H / 2, this.aim[0] - this.W / 2)
       else {
-        let best = 700
+        best = 700
         const cands = [...this.enemies, ...(this.boss ? [this.boss] : []), ...(this.final?.state === 'fight' ? [this.finalWorld()] : [])]
         for (const e of cands) {
           const [dx, dy] = sp.d(sp.px, sp.py, e.x, e.y)
