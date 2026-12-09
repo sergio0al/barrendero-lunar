@@ -1936,7 +1936,7 @@ export class Engine {
     // invitados dentro de la cueva: disparan con su arma (en la Luna lo hace updateMate)
     if (s.scene === 'cave') for (const q of players) if (q.p) fireMate(this, q, dt, q.input?.fire)
     this.fireCd -= dt
-    const wantFire = !ghost && !away && !this.down && !this.dead && (this.firing || this.keys.has('fire'))
+    const wantFire = !ghost && !away && !this.down && !this.dead && !(this.frozen > 0) && (this.firing || this.keys.has('fire'))
     if (ghost) { /* tú no estás en esta cueva */ } else if (gun.dmg > 0) {
       let target = null
       if (this.firing && this.aim) target = Math.atan2(this.aim[1] - this.H / 2, this.aim[0] - this.W / 2)
