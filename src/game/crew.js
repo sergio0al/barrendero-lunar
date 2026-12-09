@@ -36,6 +36,34 @@ export const CREW = [
 ]
 
 const JOB_NAME = { sweep: 'Barriendo', carry: 'Llevando cajas', repair: 'Reparando', tablet: 'Revisando datos', idle: 'Descansando', walk: 'De camino' }
+const JOB_COL = { sweep: '#f97316', carry: '#a16207', repair: '#facc15', tablet: '#38bdf8', idle: '#a78bfa', walk: '#4ade80' }
+
+// Placa con el nombre encima de un astronauta: nombre en blanco, punto de color y lo que está haciendo,
+// con un piquito que apunta a su cabeza. (x, y) = centro de la placa · a = opacidad (aparece al acercarte)
+function nameTag(g, x, y, name, sub, col, a = 1) {
+  g.save()
+  g.globalAlpha = Math.max(0, a)
+  g.textBaseline = 'alphabetic'
+  g.font = '700 12px "Chakra Petch", system-ui'
+  const nw = g.measureText(name).width
+  g.font = '600 10px "Chakra Petch", system-ui'
+  const sw = g.measureText(sub).width
+  const W = Math.max(nw, sw + 12) + 16, H = 30, L = x - W / 2, T = y - H / 2 - 4
+  g.fillStyle = 'rgba(0,0,0,0.3)'; g.beginPath(); g.roundRect(L + 1.5, T + 2.5, W, H, 7); g.fill()
+  g.fillStyle = 'rgba(15,23,42,0.93)'
+  g.beginPath(); g.roundRect(L, T, W, H, 7); g.fill()
+  g.beginPath(); g.moveTo(x - 5, T + H); g.lineTo(x, T + H + 5); g.lineTo(x + 5, T + H); g.closePath(); g.fill() // piquito
+  g.strokeStyle = col; g.globalAlpha = Math.max(0, a) * 0.8; g.lineWidth = 1.3; g.beginPath(); g.roundRect(L, T, W, H, 7); g.stroke()
+  g.globalAlpha = Math.max(0, a)
+  g.fillStyle = col; g.fillRect(L + 6, T + 3, W - 12, 2) // franja de color arriba
+  g.textAlign = 'center'
+  g.font = '700 12px "Chakra Petch", system-ui'; g.fillStyle = '#fff'; g.fillText(name, x, T + 16)
+  g.font = '600 10px "Chakra Petch", system-ui'
+  const sx = x - (sw + 9) / 2
+  g.fillStyle = col; g.beginPath(); g.arc(sx + 3, T + 22.5, 3, 0, Math.PI * 2); g.fill()
+  g.textAlign = 'left'; g.fillStyle = '#cbd5e1'; g.fillText(sub, sx + 9, T + 26)
+  g.restore()
+}
 const SPEED = 70
 
 // Generador sencillo con semilla (cada astronauta tiene el suyo)
@@ -239,13 +267,11 @@ export function drawCrew(g, crew, t, px, py, marks = {}) {
     if (marks[m.name]) bubble(g, m.x, m.y, marks[m.name], t)
     // nombre y trabajo si estás cerca
     if (Math.hypot(px - m.x, py - m.y) < 130) {
-      g.textAlign = 'center'
-      g.font = '700 13px "Chakra Petch", system-ui'
-      g.lineWidth = 4; g.strokeStyle = 'rgba(15,23,42,0.9)'; g.fillStyle = '#fff'
-      g.strokeText(m.name, m.x, m.y - 30); g.fillText(m.name, m.x, m.y - 30)
-      g.font = '600 11px "Chakra Petch", system-ui'; g.fillStyle = '#94a3b8'
-      const sub = marks[m.name] === '!' ? 'Tiene un encargo' : marks[m.name] === '?' ? 'Espera tu entrega' : JOB_NAME[m.job]
-      g.strokeText(sub, m.x, m.y - 17); g.fillText(sub, m.x, m.y - 17)
+      const mk = marks[m.name]
+      const sub = mk === '!' ? 'Tiene un encargo' : mk === '?' ? 'Espera tu entrega' : JOB_NAME[m.job]
+      // justo debajo de ti taparía tu bidón: ahí se ve casi transparente
+      const over = Math.abs(m.x - px) < 95 && m.y - py > -5 && m.y - py < 85
+      nameTag(g, m.x, m.y - 30, m.name, sub, mk === '!' ? '#facc15' : mk === '?' ? '#38bdf8' : JOB_COL[m.job] ?? '#94a3b8', Math.min(1, (130 - Math.hypot(px - m.x, py - m.y)) / 30) * (over ? 0.25 : 1))
     }
   }
 }
@@ -265,15 +291,7 @@ export function drawStray(g, v, x, y, a, walk, moving, t, waiting, near) {
   drawPlayer(g, x, y, a, walk, false, wave, 0, moving, t, v.look)
   g.save(); g.translate(x, y); g.rotate(a); hat(g, m, t); g.restore()
   if (waiting) bubble(g, x, y, '!', t)
-  if (near || !waiting) {
-    g.textAlign = 'center'
-    g.font = '700 13px "Chakra Petch", system-ui'
-    g.lineWidth = 4; g.strokeStyle = 'rgba(15,23,42,0.9)'; g.fillStyle = '#fff'
-    g.strokeText(v.name, x, y - 30); g.fillText(v.name, x, y - 30)
-    g.font = '600 11px "Chakra Petch", system-ui'; g.fillStyle = waiting ? '#fde68a' : '#94a3b8'
-    const sub = waiting ? '¡Me he perdido!' : 'Te sigue'
-    g.strokeText(sub, x, y - 17); g.fillText(sub, x, y - 17)
-  }
+  if (near || !waiting) nameTag(g, x, y - 30, v.name, waiting ? '¡Me he perdido!' : 'Te sigue', waiting ? '#facc15' : '#4ade80')
 }
 
 // Retrato del astronauta (para la ventana de diálogo), mirando hacia +x en (0, 0)

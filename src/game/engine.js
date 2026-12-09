@@ -76,6 +76,63 @@ const zoneX = (i) => (i % MAP_W) * ZW
 const zoneY = (i) => Math.floor(i / MAP_W) * ZH
 
 // Placa con esquinas recortadas (estilo de la interfaz) centrada en x
+// Bidón bajo el barrendero: dibujito del bidón que se llena, «26 / 80 KG», porcentaje y barra por tramos.
+// El color va de verde (vacío) a amarillo, naranja y rojo (lleno); lleno, el marco late en rojo.
+function drawBidon(g, x, y, kg, cap, gulp, t) {
+  const k = Math.min(1, kg / Math.max(1e-9, cap)), full = kg >= cap
+  const col = full ? '#ef4444' : k < 0.5 ? '#4ade80' : k < 0.8 ? '#facc15' : '#fb923c'
+  g.save()
+  g.font = '700 12px "Chakra Petch", system-ui'
+  const num = fmt(Math.floor(kg)), tot = ` / ${fmt(cap)}`
+  const nw = g.measureText(num).width
+  g.font = '600 11px "Chakra Petch", system-ui'
+  const tw = g.measureText(tot + ' KG').width
+  g.font = '700 11px "Chakra Petch", system-ui'
+  const pw = g.measureText(full ? 'LLENO' : '100%').width
+  const W = Math.max(112, 7 + 13 + 7 + nw + tw + 8 + pw + 7), H = 27, L = x - W / 2, T = y - 2
+  // fondo y marco (lleno: rojo que late)
+  const pulse = full ? 0.5 + 0.5 * Math.sin(t * 7) : 0
+  g.fillStyle = 'rgba(0,0,0,0.3)'; g.beginPath(); g.roundRect(L + 2, T + 3, W, H, 8); g.fill()
+  const bg = g.createLinearGradient(0, T, 0, T + H)
+  bg.addColorStop(0, full ? `rgba(127,29,29,${0.92 + pulse * 0.08})` : 'rgba(30,41,59,0.95)'); bg.addColorStop(1, full ? 'rgba(69,10,10,0.95)' : 'rgba(15,23,42,0.95)')
+  g.fillStyle = bg; g.beginPath(); g.roundRect(L, T, W, H, 8); g.fill()
+  g.strokeStyle = col; g.globalAlpha = full ? 0.6 + pulse * 0.4 : 0.85; g.lineWidth = 1.5; g.stroke(); g.globalAlpha = 1
+  // el bidón: cuerpo, polvo dentro (con olas cuando entra), aros y tapón
+  const bx = L + 7, by = T + 5, bw = 13, bh = 17
+  g.fillStyle = '#0f172a'; g.beginPath(); g.roundRect(bx, by, bw, bh, 3); g.fill()
+  if (k > 0) {
+    g.save(); g.beginPath(); g.roundRect(bx + 1.5, by + 1.5, bw - 3, bh - 3, 2); g.clip()
+    const lvl = by + 1.5 + (bh - 3) * (1 - k), wv = gulp * 1.5
+    g.fillStyle = col
+    g.beginPath(); g.moveTo(bx, by + bh)
+    for (let i = 0; i <= 6; i++) g.lineTo(bx + (i / 6) * bw, lvl + Math.sin(t * 9 + i * 1.3) * wv)
+    g.lineTo(bx + bw, by + bh); g.closePath(); g.fill()
+    g.fillStyle = 'rgba(255,255,255,0.25)'; g.fillRect(bx + 2.5, lvl, 2, bh) // brillo
+    g.restore()
+  }
+  g.strokeStyle = '#cbd5e1'; g.lineWidth = 1.6; g.beginPath(); g.roundRect(bx, by, bw, bh, 3); g.stroke()
+  g.strokeStyle = 'rgba(203,213,225,0.45)'; g.lineWidth = 1
+  for (const r of [0.33, 0.66]) { g.beginPath(); g.moveTo(bx + 1, by + bh * r); g.lineTo(bx + bw - 1, by + bh * r); g.stroke() }
+  g.fillStyle = '#f97316'; g.fillRect(bx + 3.5, by - 2.5, 6, 3)
+  // números
+  const tx = bx + bw + 7
+  g.textAlign = 'left'; g.textBaseline = 'alphabetic'
+  g.font = '700 12px "Chakra Petch", system-ui'; g.fillStyle = '#fff'; g.fillText(num, tx, T + 13)
+  g.font = '600 11px "Chakra Petch", system-ui'; g.fillStyle = '#94a3b8'; g.fillText(tot + ' KG', tx + nw, T + 13)
+  g.textAlign = 'right'; g.font = '700 11px "Chakra Petch", system-ui'; g.fillStyle = col
+  g.fillText(full ? 'LLENO' : `${Math.floor(k * 100)}%`, L + W - 7, T + 13)
+  // barra por tramos
+  const n = 10, x0 = tx, x1 = L + W - 7, gap = 1.5, sw = (x1 - x0 - gap * (n - 1)) / n, sy = T + 18
+  for (let i = 0; i < n; i++) {
+    const f = Math.max(0, Math.min(1, k * n - i)), sx = x0 + i * (sw + gap)
+    g.fillStyle = 'rgba(255,255,255,0.1)'; g.fillRect(sx, sy, sw, 4)
+    if (f > 0) { g.fillStyle = col; g.fillRect(sx, sy, sw * f, 4) }
+  }
+  // brillo en la punta mientras entra polvo
+  if (gulp > 0 && !full) { const px = x0 + (x1 - x0) * k; g.fillStyle = `rgba(255,255,255,${gulp})`; g.fillRect(px - 2, sy - 1, 4, 6) }
+  g.restore()
+}
+
 function plate(g, x, y, w, h, fill, stroke) {
   const c = Math.min(7, h / 3)
   g.beginPath()
@@ -3209,23 +3266,11 @@ export class Engine {
     // botecito al tragar polvo
     const sc = canisterScale(this)
     g.save(); g.translate(x, y + 10); g.scale(sc, sc); g.translate(-x, -y - 10)
-    g.font = '700 12px "Chakra Petch", system-ui'
-    g.textAlign = 'center'
-    const label = `${fmt(Math.floor(s.bucket))} / ${fmt(cap)} KG` // abreviado (125k) para que no tape las paredes
-    const tw = g.measureText(label).width + 16
-    plate(g, x, y, tw, 20, full ? 'rgba(220,38,38,0.95)' : 'rgba(15,23,42,0.9)', full ? '#fca5a5' : '#334155')
-    // barrita de llenado
-    g.fillStyle = full ? '#fff' : '#f97316'
-    g.fillRect(x - tw / 2 + 4, y + 16, (tw - 8) * Math.min(1, s.bucket / cap), 2)
-    // brillo en la punta de la barrita mientras entra polvo
-    const gl = this.sweepFx?.gulp || 0
-    if (gl > 0 && !full) { g.fillStyle = `rgba(255,255,255,${gl})`; g.fillRect(x - tw / 2 + 4 + (tw - 8) * Math.min(1, s.bucket / cap) - 3, y + 15, 4, 4) }
-    g.fillStyle = '#fff'
-    g.fillText(label, x, y + 13)
+    drawBidon(g, x, y, s.bucket, cap, this.sweepFx?.gulp || 0, performance.now() / 1000)
     g.restore()
     if (full) {
       const a = 0.65 + 0.35 * Math.sin(performance.now() / 150)
-      g.font = '700 13px "Chakra Petch", system-ui'
+      g.font = '700 13px "Chakra Petch", system-ui'; g.textAlign = 'center'; g.textBaseline = 'alphabetic'
       const msg = 'BIDÓN LLENO · VUELVE A LA BASE'
       const mw = g.measureText(msg).width + 18
       plate(g, x, this.H / 2 - BODY_R - 46, mw, 22, `rgba(220,38,38,${a})`, '#fecaca')

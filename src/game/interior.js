@@ -395,18 +395,55 @@ function signSpot(r, w) {
   return best
 }
 
+// Icono de cada sala en su cartel
+const ICONS = { tolva: '📥', tools: '🧹', upgrades: '🔬', weapons: '🎯', heal: '🛏️', suits: '👕', super: '🚀', vehicles: '🛵', robots: '🤖', refinery: '🏭' }
+
+// Cartel de la sala: placa oscura con el icono en un cuadrado del color de la sala, el nombre grande,
+// el subtítulo en su color, una línea de luz abajo y remaches en las esquinas
 function sign(g, r) {
+  const name = r.name.toUpperCase(), icon = ICONS[r.id]
   g.font = '700 20px "Chakra Petch", system-ui'
-  const w = Math.max(g.measureText(r.name.toUpperCase()).width, (g.font = '600 12px "Chakra Petch", system-ui', g.measureText(r.sub).width)) + 34
+  const nw = g.measureText(name).width
+  g.font = '600 12px "Chakra Petch", system-ui'
+  const sw = g.measureText(r.sub).width
+  const IC = icon ? 40 : 0 // hueco del icono
+  const w = Math.max(nw, sw) + 34 + IC, h = 48
   const [x, y] = signSpot(r, w)
-  const c = 8, top = y - 22
-  poly(g, [[x - w / 2 + c, top], [x + w / 2, top], [x + w / 2, top + 44 - c], [x + w / 2 - c, top + 44], [x - w / 2, top + 44], [x - w / 2, top + c]])
-  g.fillStyle = 'rgba(15,23,42,0.92)'; g.fill()
-  g.strokeStyle = r.color; g.lineWidth = 2; g.stroke()
-  g.fillStyle = r.color; g.fillRect(x - w / 2, top + 8, 4, 28)
+  const c = 9, top = y - 24, L = x - w / 2
+  const shape = (dx = 0, dy = 0) => poly(g, [[L + c + dx, top + dy], [L + w + dx, top + dy], [L + w + dx, top + h - c + dy], [L + w - c + dx, top + h + dy], [L + dx, top + h + dy], [L + dx, top + c + dy]])
+  // sombra
+  shape(3, 4); g.fillStyle = 'rgba(0,0,0,0.35)'; g.fill()
+  // placa con degradado y un toque del color de la sala
+  shape()
+  const bg = g.createLinearGradient(0, top, 0, top + h)
+  bg.addColorStop(0, '#1e293b'); bg.addColorStop(1, '#0b1220')
+  g.fillStyle = bg; g.fill()
+  g.save(); shape(); g.clip()
+  const tint = g.createLinearGradient(L, 0, L + w, 0)
+  tint.addColorStop(0, r.color + '55'); tint.addColorStop(0.5, r.color + '10'); tint.addColorStop(1, r.color + '00')
+  g.fillStyle = tint; g.fillRect(L, top, w, h)
+  g.fillStyle = 'rgba(255,255,255,0.06)'; g.fillRect(L, top, w, h * 0.45) // brillo de arriba
+  g.fillStyle = r.color; g.fillRect(L, top + h - 3, w, 3) // línea de luz abajo
+  g.restore()
+  shape(); g.strokeStyle = r.color; g.lineWidth = 2; g.stroke()
+  // icono en su cuadrado
+  if (icon) {
+    const ix = L + 8, iy = top + 8, is = 32
+    g.fillStyle = r.color; g.beginPath(); g.roundRect(ix, iy, is, is, 6); g.fill()
+    g.fillStyle = 'rgba(255,255,255,0.22)'; g.beginPath(); g.roundRect(ix, iy, is, is / 2, [6, 6, 0, 0]); g.fill()
+    g.font = '20px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", "Twemoji Mozilla", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'
+    g.fillStyle = '#fff'; g.fillText(icon, ix + is / 2, iy + is / 2 + 1)
+  }
+  // remaches
+  g.fillStyle = 'rgba(148,163,184,0.7)'
+  for (const [qx, qy] of [[L + w - 6, top + 6], [L + 6, top + h - 6]]) { g.beginPath(); g.arc(qx, qy, 1.8, 0, Math.PI * 2); g.fill() }
+  // textos
+  const tx = L + IC + (w - IC) / 2 + 2
   g.textAlign = 'center'; g.textBaseline = 'alphabetic' // fijo: si venía otro de antes, el subtítulo se salía del cartel
-  g.font = '700 20px "Chakra Petch", system-ui'; g.fillStyle = '#fff'; g.fillText(r.name.toUpperCase(), x + 2, top + 22)
-  g.font = '600 12px "Chakra Petch", system-ui'; g.fillStyle = '#94a3b8'; g.fillText(r.sub, x + 2, top + 37)
+  g.font = '700 20px "Chakra Petch", system-ui'
+  g.fillStyle = 'rgba(0,0,0,0.5)'; g.fillText(name, tx + 1, top + 24)
+  g.fillStyle = '#fff'; g.fillText(name, tx, top + 23)
+  g.font = '600 12px "Chakra Petch", system-ui'; g.fillStyle = r.color; g.fillText(r.sub, tx, top + 39)
 }
 
 // ---------------------------------------------------------------- parte fija (se dibuja una vez)
