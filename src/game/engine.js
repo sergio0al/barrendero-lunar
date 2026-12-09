@@ -11,6 +11,8 @@ import { moon } from './moons'
 import { renderRock } from './surface'
 import { atBaseDoor, drawBase, pushBase, underBase } from './station'
 import { SUPER, brushOffset, drawVehicle, rideIdx, vehicle, vehicleExtras } from './vehicles'
+import { driveMove, isGround, speedLines, trailDraw, trailTick } from './drive'
+import { engineSound } from './audio'
 import { SPIN_MOON, SPIN_NEW, addSpin, spin, tickSpins, wheelPrompt } from './roulette'
 import { ENTRY, IH, IW, ROOMS, basePath, canWalk, drawInteriorDynamic, isExit, isLocked, lockedDoorNear, machineNear, nearDesk, nearWheel, padAt, renderInterior, roomAt, roomEntry, setUnlocked } from './interior'
 import { ENEMIES, MAX_HP, WEAPONS, drawBlast, drawBullet, drawChest, drawCrystal, drawEnemy, drawOrb, drawWeapon, GRIP, iceType, makeEnemy, moonDmg, moonK, partyDmg, partyHp, weapon } from './aliens'
@@ -24,7 +26,7 @@ import { suitById } from './suits'
 import { drawCrew, drawStray, makeCrew, roomHost, updateCrew } from './crew'
 import { LOST_EVERY, LOST_LEAVE, LOST_TALK, VISITORS, hasSkill, visitorById } from './visitors'
 import { FIRST_QUEST, QUESTS, QUEST_GAP, makeQuest, questDone } from './quests'
-import { foeNear, fireMate, freeId, makeMate, mateTip, moonPlayers, playerSuit, tickTeam, updateMate } from './coop'
+import { foeNear, fireMate, freeId, makeMate, mateShooting, mateTip, moonPlayers, playerSuit, tickTeam, updateMate } from './coop'
 import { t } from '../i18n'
 import { fx, gunOf, lvOf } from './skills'
 import { BEACON_R, MACHINES, beacons, drawBeacon, drawCaveExit, refineRate } from './structures'
@@ -528,7 +530,8 @@ export class Engine {
     // el recorrido se mide con la diferencia más corta (por si acabas de dar la vuelta al mundo)
     const from = (prev, now) => ({ x: now.x - wrapD(now.x - prev.x, WORLD_W), y: now.y - wrapD(now.y - prev.y, WORLD_H) })
     let got = 0
-    if (this.tip && p.moving) { const f = from(this.tip, tip); got += this.sweepLine(f.x, f.y, tip.x, tip.y, r, pow) }
+    const away = this.toolAway() // disparando: la herramienta va a la espalda y no barre (el cepillo del vehículo sí)
+    if (this.tip && p.moving && !away) { const f = from(this.tip, tip); got += this.sweepLine(f.x, f.y, tip.x, tip.y, r, pow) }
     if (brush && this.brush && p.moving) { const f = from(this.brush, brush); got += this.sweepLine(f.x, f.y, brush.x, brush.y, veh.w * fx.motor(this.s), pow) }
     // Aura limpiadora: un círculo alrededor del barrendero
     const ar = fx.aura(this.s)
@@ -539,7 +542,8 @@ export class Engine {
     const ex = this.extraBrushes(rideIdx(this.s), px, py, p.a)
     ex.forEach((b, k) => { const q = this.extraP?.[k]; if (q && (p.moving || b.orbit)) { const f = from(q, b); got += this.sweepLine(f.x, f.y, b.x, b.y, b.r, pow) } })
     this.extraP = ex
-    this.tip = tip
+    this.heldTip = tip // dónde la llevaría en la mano (para dibujarla mientras se guarda)
+    this.tip = away ? null : tip
     this.brush = brush
     if (got > 0) this.s.total += got
     if (got > 0) sweepJuice(this, got, tip, r) // chispitas, racha de «+kg», notas y botecito del bidón
@@ -614,7 +618,20 @@ export class Engine {
     return (this.tired && moving ? TIRED_MUL : 1) * (moving ? boost : 1)
   }
 
+  // Herramienta guardada: al disparar el barrendero se cuelga la herramienta a la espalda (no barre) y
+  // la vuelve a sacar un momento después de dejar de disparar. 0 = en las manos … 1 = guardada
+  shooting() {
+    return weapon(this.s.lv.gun).dmg > 0 && this.s.scene !== 'base' && !this.dead && (this.firing || this.keys.has('fire') || performance.now() - (this.shotAt ?? -1e9) < 650)
+  }
+  tickStow(dt) {
+    const want = this.shooting()
+    this.stowK = Math.max(0, Math.min(1, (this.stowK ?? 0) + (want ? dt * 7 : -dt * 3.2)))
+  }
+  toolAway() { return (this.stowK ?? 0) > 0.5 }
+
   walk(dt) {
+    this.driveF = 0
+    this.tickStow(dt)
     if (this.trans) return this.walkTrans(dt)
     if (this.cut && this.s.scene === 'base') return this.walkCut(dt)
     if (this.moonTrans) { this.pl.moving = false; return }
@@ -629,30 +646,48 @@ export class Engine {
     // Luna Glacial: sin agarre resbalas (llevas inercia) y con la Aurora vas más rápido sobre el hielo
     const ice = isIce(this.s.moon), slip = ice && !hasGrip(this.s) && this.frozen <= 0
     let mv = [0, 0]
+    const veh = this.vehicle()
+    // velocidad punta de este fotograma (con turbo, habilidades, carrera…)
+    const top = veh.v * (this.buffs.turbo ? 1.5 : 1) * (hasSkill(this.s, 'speed') ? 1.12 : 1) * fx.stride(this.s) * this.speedMul * (ice ? glide(this.s) : 1)
+    // en vehículo (y sin resbalar en el hielo) se conduce con inercia: aceleras, frenas y derrapas
+    const drive = !!veh.w && !slip
     if (want) {
       let d = Math.atan2(dy, dx) - p.a
       d = Math.atan2(Math.sin(d), Math.cos(d))
-      p.a += d * Math.min(1, dt * 11) // giro suave
-      const sp = this.vehicle().v * (this.buffs.turbo ? 1.5 : 1) * (hasSkill(this.s, 'speed') ? 1.12 : 1) * fx.stride(this.s) * this.speedMul * this.staminaMul(dt, true) * (ice ? glide(this.s) : 1)
-      mv = iceMove(p, dx, dy, sp, dt, slip)
-    } else mv = iceMove(p, 0, 0, 0, dt, slip)
+      // a pie giras al momento; en vehículo, cuanto más deprisa vas, más abierto es el giro
+      const f = drive ? Math.min(1, Math.hypot(p.vx || 0, p.vy || 0) / Math.max(1, top)) : 0
+      p.a += d * Math.min(1, dt * (drive ? 12 - 5 * f : 11)) // giro suave
+      const sp = top * this.staminaMul(dt, true)
+      mv = drive ? driveMove(p, veh, dx, dy, sp, dt) : iceMove(p, dx, dy, sp, dt, slip)
+    } else mv = drive ? driveMove(p, veh, 0, 0, top, dt) : iceMove(p, 0, 0, 0, dt, slip)
     if (this.frozen > 0) { p.vx = p.vy = 0; mv = [0, 0] }
-    p.moving = want || (slip && Math.hypot(p.vx || 0, p.vy || 0) > 25)
+    const spd = Math.hypot(p.vx || 0, p.vy || 0)
+    p.moving = want || ((slip || drive) && spd > 25)
+    this.driveF = drive ? Math.min(1.5, spd / Math.max(1, veh.v)) : 0 // para el sonido del motor y las líneas de velocidad
     if (p.moving) {
       p.walk += dt * 12
       // el mundo da la vuelta: no hay bordes
-      const pr = BODY_R + 2 + this.vehicle().w * 0.4
+      const pr = BODY_R + 2 + veh.w * 0.4
       const [nx, ny, rock] = pushOut(this.s.px + mv[0], this.s.py + mv[1], pr)
-      if (rock) { p.vx = (p.vx || 0) * 0.6; p.vy = (p.vy || 0) * 0.6 } // chocar con una roca te frena el deslizamiento
+      if (rock) {
+        // chocar con una roca te frena; si ibas lanzado, golpe (temblor, sonido y chispas)
+        if (drive && spd > top * 0.45) {
+          this.shake = Math.max(this.shake, 0.35 + 0.4 * Math.min(1, spd / top))
+          sfx('bump')
+          for (let k = 0; k < 10; k++) this.shards.push(this.shard(nx + (p.vx / spd) * pr, ny + (p.vy / spd) * pr, 12, k % 2 ? '#94a3b8' : '#e2e8f0', 0.5))
+          p.vx *= 0.3; p.vy *= 0.3
+        } else { p.vx = (p.vx || 0) * 0.6; p.vy = (p.vy || 0) * 0.6 }
+      }
       if (rock && want && rock.b.mineral !== 'stone') this.mine(rock, dt)
       const [qx, qy] = this.pushSites(nx, ny, pr)
       this.s.px = mod(qx, WORLD_W)
       this.s.py = mod(qy, WORLD_H)
       this.s.sector = zoneAt(this.s.px, this.s.py)
     }
+    trailTick(this, veh, this.s.px, this.s.py, p.a, top, this.runK > 0.5 || !!this.buffs.turbo, dt) // polvo, marcas y estela
     this.sweepPlayer()
     // ¿has entrado en la base? (solo por la puerta grande)
-    if (this.atDoor(this.s.px, this.s.py, BODY_R + 2 + this.vehicle().w * 0.4)) this.startTrans('enter')
+    if (this.atDoor(this.s.px, this.s.py, BODY_R + 2 + veh.w * 0.4)) { p.vx = p.vy = 0; this.startTrans('enter') }
   }
 
   // ¿Hay alguien delante de la puerta? (se abre sola)
@@ -3653,19 +3688,39 @@ export class Engine {
     if (onVehicle) drawVehicle(g, veh.id, cx, cy, p.a, t, !inCave) // en la cueva no se barre: sin cepillo
     if (onVehicle && !inCave) this.drawExtras(g, rideIdx(this.s), this.s.px, this.s.py, p.a, t)
     let tx, ty
-    if (onVehicle && this.tip && !inCave) [tx, ty] = this.toScreen(this.tip.x, this.tip.y)
+    if (onVehicle && this.heldTip && !inCave) [tx, ty] = this.toScreen(this.heldTip.x, this.heldTip.y)
     else {
       const reach = BODY_R + 6 + r
       const sway = p.moving && !(onVehicle && veh.w) ? Math.sin(p.walk * 0.5) * Math.max(4, r * 0.7) : 0
       tx = cx + Math.cos(p.a) * reach - Math.sin(p.a) * sway
       ty = cy + Math.sin(p.a) * reach + Math.cos(p.a) * sway
     }
-    drawTool(g, tool(this.s.lv.size).id, tx, ty, r, Math.atan2(cy - ty, cx - tx) - HANDLE, this.room() <= 0, t)
-    const k = (BODY_R + 5) / Math.max(1, Math.hypot(tx - cx, ty - cy))
-    const toolHands = { x: cx + (tx - cx) * k, y: cy + (ty - cy) * k }
+    const toolHands = this.drawHeldTool(g, cx, cy, tx, ty, r, p.a, this.stowK ?? 0, this.room() <= 0, t)
     const gun = weapon(this.s.lv.gun)
     if (gun.dmg <= 0) { drawPlayer(g, cx, cy, p.a, p.walk, !!veh.w && onVehicle, toolHands, this.s.bucket / this.capacity(), p.moving, t, look); return }
     this.drawArmed(g, cx, cy, t, look, gun, this.armK(t, gun, false), toolHands, !!veh.w && onVehicle)
+  }
+
+  // Herramienta en las manos (stow = 0) o colgada a la espalda (stow = 1) mientras disparas; entre medias
+  // pasa de una a otra encogiéndose (es plegable). Devuelve dónde van las manos, o null si está guardada
+  drawHeldTool(g, cx, cy, tx, ty, r, a, stow, full, t, id = tool(this.s.lv.size).id) {
+    const e = stow * stow * (3 - 2 * stow)
+    const ux = Math.cos(a), uy = Math.sin(a), rx = -uy, ry = ux
+    // a la espalda: detrás del hombro izquierdo (el arma va cruzada al otro lado)
+    const bx = cx - ux * 9 - rx * 6, by = cy - uy * 9 - ry * 6
+    const x = tx + (bx - tx) * e, y = ty + (by - ty) * e
+    // se encoge entera (cabezal y mango) hasta caber en la espalda
+    const sc = 1 + (Math.min(1, 4.5 / Math.max(1, r)) - 1) * e
+    const held = Math.atan2(cy - y, cx - x) - HANDLE
+    const stowed = a + Math.PI / 2 - 0.3 - HANDLE // guardada: el mango cruza la espalda hacia el hombro derecho
+    const ang = held + Math.atan2(Math.sin(stowed - held), Math.cos(stowed - held)) * e
+    g.save()
+    g.translate(x, y); g.scale(sc, sc)
+    drawTool(g, id, 0, 0, r, ang, full && e < 0.5, t)
+    g.restore()
+    if (e > 0.5) return null
+    const k = (BODY_R + 5) / Math.max(1, Math.hypot(x - cx, y - cy))
+    return { x: cx + (x - cx) * k, y: cy + (y - cy) * k }
   }
 
   // 0 = arma a la espalda … 1 = arma en las manos apuntando. Sube deprisa al disparar (o al mantener el botón)
@@ -3748,10 +3803,11 @@ export class Engine {
     if (veh) { drawVehicle(g, veh.id, cx, cy, m.a, t, true); if (!this.cave) this.drawExtras(g, vi, mx, my, m.a, t) }
     const fill = m.fill ?? (m.p ? m.p.bucket / this.capacity(m.p) : this.s.bucket / this.capacity())
     const [tx, ty] = this.toScreen(tip.x, tip.y)
-    drawTool(g, tool(L.size).id, tx, ty, r, Math.atan2(cy - ty, cx - tx) - HANDLE, fill >= 0.999, t)
-    const k = (BODY_R + 5) / Math.max(1, Math.hypot(tx - cx, ty - cy))
+    // también guarda la herramienta mientras dispara
+    const gunM = weapon(L.gun), shootM = gunM.dmg > 0 && mateShooting(this, m)
+    m.stowK = Math.max(0, Math.min(1, (m.stowK ?? 0) + (shootM ? 0.12 : -0.055)))
+    const toolHands = this.drawHeldTool(g, cx, cy, tx, ty, r, m.a, m.stowK, fill >= 0.999, t, tool(L.size).id)
     const look = suitById(m.suit ?? playerSuit(m.id, this.s.suit))
-    const toolHands = { x: cx + (tx - cx) * k, y: cy + (ty - cy) * k }
     const gun = weapon(L.gun)
     if (gun.dmg > 0) this.drawArmed(g, cx, cy, t, look, gun, this.mateArmK(m, t, gun, false), toolHands, !!veh?.w, { a: m.a, walk: m.walk, moving: m.moving, aimA: m.aimA ?? m.a, fill, shotAt: m.shotAt })
     else drawPlayer(g, cx, cy, m.a, m.walk, !!veh?.w, toolHands, fill, m.moving, t, look)
@@ -3898,6 +3954,9 @@ export class Engine {
   }
 
   sounds() {
+    // motor del vehículo: sube de tono con la velocidad (solo en la superficie y en marcha)
+    { const v = this.vehicle(), on = this.s.scene === 'moon' && !this.final && !this.paused && !!v.w && !this.trans && !this.dead
+      engineSound(on ? (isGround(v) ? 'wheel' : 'fly') : null, this.driveF || 0, this.runK > 0.5 || !!this.buffs.turbo) }
     this.caveProgress()
     const s = this.s, st = s.stats || {}
     const F = this.final
@@ -4051,9 +4110,12 @@ export class Engine {
       for (const m of this.marks) { const [sx, sy] = this.toScreen(m.x, m.y); if (this.onScreen(sx, sy)) drawMark(g, sx, sy, m, t) }
       drawFinalWarnings(g, F, fS)
     }
+    // estela del vehículo (polvo, marcas de neumático, chispas), debajo del barrendero
+    trailDraw(g, this, (x, y) => this.toScreen(x, y))
     // barrendero, vehículo, herramienta y arma (contra el jefe final, a pie y solo con el arma)
     if (F) this.drawHero(g, t, false, true)
     else this.drawHero(g, t, true)
+    if (!F && this.driveF) speedLines(g, this, this.driveF * (this.runK > 0.5 || this.buffs.turbo ? 1.15 : 1), Math.atan2(this.pl.vy || 0, this.pl.vx || 0), t)
     for (const m of this.mates) if (!m.hidden) this.drawMate(g, m, t)
     // entrando o saliendo de la base: la cúpula tapa al barrendero (pasa por debajo, no por encima)
     if (this.underRoof() && this.onScreen(bx, by, BASE.r * 3)) {
@@ -4161,6 +4223,7 @@ export class Engine {
 
   stop() {
     cancelAnimationFrame(this.raf)
+    engineSound(null) // que no se quede el motor sonando en el menú
     document.removeEventListener('visibilitychange', this.vis)
     this.setBackground(false)
     window.removeEventListener('keydown', this.kd)

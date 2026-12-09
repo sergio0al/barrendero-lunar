@@ -23,6 +23,7 @@ import { t } from '../i18n'
 import { LAVA_TALK, finalView } from './finalboss'
 import { LOCKERS } from './research'
 import { glide, hasGrip, iceMove, isIce, migrateIce } from './ice'
+import { driveMove, trailTick } from './drive'
 import { migrateVolc } from './volcano'
 import { CELL, fmt, goal, newState, stats } from './config'
 import { GUEST_BUYS, buildSuper, buyRoom, payBay } from './shop'
@@ -817,6 +818,8 @@ export class GuestEngine extends Engine {
     this.tickMoonTrans(dt)
     if (!this.moonTrans) s.moonTime = (s.moonTime ?? 0) + dt // corre suave entre foto y foto del anfitrión
 
+    this.driveF = 0
+    this.tickStow(dt) // disparando: herramienta a la espalda
     if (this.trans) this.walkTrans(dt) // entrando o saliendo de la base (llama a enterBase / exitBase)
     else if (this.cut && s.scene === 'base') { this.walkCut(dt); this.crewStep(dt) } // acabas de abrir una sala
     else if (this.moonTrans) this.pl.moving = false
@@ -993,20 +996,32 @@ export class GuestEngine extends Engine {
     // Luna Glacial: sin agarre resbalas (igual que el anfitrión)
     const ice = isIce(s.moon), slip = ice && !hasGrip(s) && this.frozen <= 0
     let mv
+    const veh = this.vehicle()
+    const top = veh.v * (this.buffs.turbo ? 1.5 : 1) * (hasSkill(s, 'speed') ? 1.12 : 1) * fx.stride(s) * (ice ? glide(s) : 1)
+    const drive = !!veh.w && !slip // en vehículo: inercia y derrape (como el anfitrión)
     if (want) {
       let d = Math.atan2(dy, dx) - p.a
       d = Math.atan2(Math.sin(d), Math.cos(d))
-      p.a += d * Math.min(1, dt * 11)
-      const sp = this.vehicle().v * (this.buffs.turbo ? 1.5 : 1) * (hasSkill(s, 'speed') ? 1.12 : 1) * fx.stride(s) * this.staminaMul(dt, true) * (ice ? glide(s) : 1)
-      mv = iceMove(p, dx, dy, sp, dt, slip)
-    } else mv = iceMove(p, 0, 0, 0, dt, slip)
+      const f = drive ? Math.min(1, Math.hypot(p.vx || 0, p.vy || 0) / Math.max(1, top)) : 0
+      p.a += d * Math.min(1, dt * (drive ? 12 - 5 * f : 11))
+      const sp = top * this.staminaMul(dt, true)
+      mv = drive ? driveMove(p, veh, dx, dy, sp, dt) : iceMove(p, dx, dy, sp, dt, slip)
+    } else mv = drive ? driveMove(p, veh, 0, 0, top, dt) : iceMove(p, 0, 0, 0, dt, slip)
     if (this.frozen > 0) { p.vx = p.vy = 0; mv = [0, 0] }
-    p.moving = want || (slip && Math.hypot(p.vx || 0, p.vy || 0) > 25)
+    const spd = Math.hypot(p.vx || 0, p.vy || 0)
+    p.moving = want || ((slip || drive) && spd > 25)
+    this.driveF = drive ? Math.min(1.5, spd / Math.max(1, veh.v)) : 0
     if (p.moving) {
       p.walk += dt * 12
-      const pr = BODY_R + 2 + this.vehicle().w * 0.4
+      const pr = BODY_R + 2 + veh.w * 0.4
       let [nx, ny, rock] = pushOut(s.px + mv[0], s.py + mv[1], pr)
-      if (rock) { p.vx = (p.vx || 0) * 0.6; p.vy = (p.vy || 0) * 0.6 }
+      if (rock) {
+        if (drive && spd > top * 0.45) {
+          this.shake = Math.max(this.shake, 0.35 + 0.4 * Math.min(1, spd / top))
+          sfx('bump')
+          p.vx *= 0.3; p.vy *= 0.3
+        } else { p.vx = (p.vx || 0) * 0.6; p.vy = (p.vy || 0) * 0.6 }
+      }
       // picando una roca con mineral: saltan trocitos (la pica el anfitrión, que es quien te paga)
       if (rock && want && rock.b.mineral !== 'stone') {
         const mn = mineralById(rock.b.mineral)
@@ -1020,9 +1035,10 @@ export class GuestEngine extends Engine {
       s.py = mod(ny, WORLD_H)
     }
     s.sector = zoneAt(s.px, s.py)
+    trailTick(this, veh, s.px, s.py, p.a, top, this.runK > 0.5 || !!this.buffs.turbo, dt)
     this.sweepPlayer() // barre en tu pantalla al momento; lo de verdad lo hace el anfitrión
     // ¿has entrado en la base? (cada uno entra por su cuenta)
-    if (this.atDoor(s.px, s.py, BODY_R + 2 + this.vehicle().w * 0.4)) this.startTrans('enter')
+    if (this.atDoor(s.px, s.py, BODY_R + 2 + veh.w * 0.4)) { p.vx = p.vy = 0; this.startTrans('enter') }
     this.prompt = this.moonPrompt()
   }
 

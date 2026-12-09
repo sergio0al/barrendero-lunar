@@ -152,6 +152,11 @@ export function mateTip(eng, m, r = eng.toolRadius()) {
   return { x: m.x + fx * reach - fy * sway, y: m.y + fy * reach + fx * sway }
 }
 
+// ¿Está disparando? (entonces lleva la herramienta guardada a la espalda y no barre con ella)
+export function mateShooting(eng, m) {
+  return performance.now() - (m.shotAt ?? -1e9) < 650 || !!m.input?.fire || (!m.remote && eng.keys.has('p2fire'))
+}
+
 // Barre con su herramienta (y el cepillo de su vehículo, si es online). El polvo va a su bidón:
 // el de la partida (compañero local) o el suyo (invitado online, m.p)
 function sweepMate(eng, m) {
@@ -173,6 +178,7 @@ function sweepMate(eng, m) {
     ex.forEach((b, k) => { const q = m.extraP?.[k]; if (q && !far(q, b) && (m.moving || b.orbit)) { const got = line(q, b, b.r); if (got > 0) p.total += got } })
     m.extraP = ex
   }
+  if (mateShooting(eng, m) && gunOf(p).dmg > 0) { m.tip = null; return } // disparando: herramienta guardada
   if (m.tip && m.moving) {
     const got = line(m.tip, tip, r)
     if (got > 0) p.total += got
