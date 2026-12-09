@@ -44,7 +44,7 @@ export function iceMove(pl, dx, dy, speed, dt, slip) {
 
 // ---------------------------------------------------------------- frío
 export const COLD_MAX = 100
-export const COLD_DRAIN = 100 / 45 // por segundo en la superficie (45 s de frío sin parar y te congelas; con el apretón de cada 20 s, unos 36 s)
+export const COLD_DRAIN = 100 / 20 // por segundo en la superficie: con la barra llena, en 20 s de frío sin parar te congelas
 export const COLD_CAVE = 0.6 // en las cuevas de hielo hace algo menos de frío
 // cada 20 s seguidos pasando frío (sin calentarte) el frío aprieta un 50 % más; al calentarte vuelve a empezar
 export const COLD_STEP_T = 20
