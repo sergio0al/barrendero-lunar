@@ -2168,7 +2168,8 @@ export class Engine {
     const ok = (x, y) => caveWalk(cv, x, y) && (!locked || Math.hypot(x - A.x, y - A.y) < A.r - 18)
     // si estás dentro de la roca (p. ej. partida guardada con una versión antigua), vuelves a la entrada
     if (!caveWalk(cv, s.cx, s.cy)) { s.cx = cv.start.x; s.cy = cv.start.y + 40 }
-    const [dx, dy] = this.moveDir()
+    let [dx, dy] = this.moveDir()
+    if (this.frozen > 0) dx = dy = 0 // congelado: tampoco te mueves en la cueva ni en la estación
     p.moving = !this.paused && !!(dx || dy)
     if (p.moving) {
       let d = Math.atan2(dy, dx) - p.a
