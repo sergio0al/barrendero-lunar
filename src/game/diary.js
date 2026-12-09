@@ -2,13 +2,18 @@
 // Se consulta en la mesa del Dormitorio de la base. Casi todo sale de lo que ya guarda la
 // partida (estadísticas, jefes derrotados, rescatados), así que las partidas antiguas
 // ya tienen su diario lleno con lo que hicieron.
-import { ENEMIES } from './aliens'
+import { ENEMIES, ICE_SWAP } from './aliens'
 import { BOSSES } from './bosses'
 import { MINERALS } from './boulders'
 import { PARTS } from './parts'
 import { VISITORS } from './visitors'
 import { tr } from '../i18n'
 
+
+// Luna en la que aparece cada cosa por primera vez (0 = la primera): la guía solo enseña lo de las lunas
+// a las que ya has llegado; lo de las siguientes se añade al empezar cada luna
+const ICE_ONLY = new Set([...Object.values(ICE_SWAP), 'crystalid', 'moth'])
+const enemyMoon = (id) => (ICE_ONLY.has(id) ? 1 : id === 'ravager' ? 2 : 0)
 
 const kills = (s, id) => s.stats?.['kill_' + id] ?? 0
 const mined = (s, id) => s.stats?.['mineral_' + id] ?? 0
@@ -61,12 +66,12 @@ export const DIARY_CATS = [
 
 export const DIARY = [
   ...Object.entries(ENEMIES).map(([id, E]) => ({
-    key: 'enemy:' + id, cat: 'creatures', id, name: E.name, text: CREATURE_TEXT[id] ?? '',
+    key: 'enemy:' + id, cat: 'creatures', id, name: E.name, moon: enemyMoon(id), text: CREATURE_TEXT[id] ?? '',
     found: (s) => kills(s, id) > 0,
     facts: (s) => [`Derrotados: ${kills(s, id)}`, `Daño: ${E.dmg || 'explota'}`, `Vida: ${E.hp}`],
   })),
   ...BOSSES.map((B, i) => ({
-    key: 'boss:' + B.id, cat: 'bosses', id: i, name: B.name, text: BOSS_TEXT[B.id] ?? '',
+    key: 'boss:' + B.id, cat: 'bosses', id: i, name: B.name, moon: B.ice ? 1 : 0, text: BOSS_TEXT[B.id] ?? '',
     found: (s) => (s.bosses ?? []).includes(i) || (s.seenBoss ?? []).includes(i),
     facts: (s) => [(s.bosses ?? []).includes(i) ? 'Derrotado' : 'Sin derrotar', `Guarda: ${PARTS.find((p) => p.id === B.part)?.name ?? '?'}`],
   })),
@@ -83,5 +88,9 @@ export const DIARY = [
 ]
 
 export const diaryFound = (s) => DIARY.filter((d) => d.found(s))
+// Lo que sale en la guía: lo de las lunas a las que ya has llegado (y lo que ya hayas encontrado)
+export const diaryShown = (s) => DIARY.filter((d) => (d.moon ?? 0) <= (s.moon ?? 0) || d.found(s))
+// Lo que la luna m añade a la guía
+export const diaryOfMoon = (m) => DIARY.filter((d) => (d.moon ?? 0) === m)
 // Entradas descubiertas que aún no has leído en la mesa del Dormitorio
 export const diaryUnread = (s) => diaryFound(s).filter((d) => !(s.diaryRead ?? []).includes(d.key))

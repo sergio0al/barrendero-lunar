@@ -20,7 +20,7 @@ import Diary from './components/Diary'
 import TipCard from './components/TipCard'
 import TouchControls from './components/TouchControls'
 import { usePortraitPhone, useTouch, useUiScale } from './ui'
-import { TIPS } from './game/tips'
+import { TIPS, moonTipReady, moonTips } from './game/tips'
 import { diaryFound, diaryUnread } from './game/diary'
 import { QUESTS } from './game/quests'
 import { STEPS } from './game/tutorial'
@@ -276,7 +276,8 @@ export default function Game({ slot, onExit }) {
       // consejos de la primera vez (después del tutorial y sin ventanas abiertas)
       if (e && (s.tut ?? -1) < 0 && shopRef.current === null && !tipRef.current && !e.final) {
         const done = (s.tips ||= [])
-        const t = TIPS.find((x) => !done.includes(x.id) && x.test(s, e))
+        // primero las novedades de la luna en la que estás (empezando por la bienvenida), luego los consejos
+        const t = (moonTipReady(s, e) ? moonTips(s.moon ?? 0).find((x) => !done.includes(x.id)) : null) ?? TIPS.find((x) => !done.includes(x.id) && x.test(s, e))
         if (t) { done.push(t.id); tipRef.current = t; setTip(t) }
       }
       // diario: la mesa del Dormitorio parpadea si hay algo nuevo; con E se abre

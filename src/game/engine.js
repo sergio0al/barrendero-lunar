@@ -2532,10 +2532,8 @@ export class Engine {
     const m = moon(s.moon)
     this.notices.push(`¡Has derrotado al ${name}! +${fmt(coins)} monedas`)
     this.notices.push(`¡Luna completada! Ahora: ${m.name} · polvo ×${fmt(m.mult)}`)
-    if (isIce(s.moon)) {
-      this.notices.push(ICE_TEXT.intro)
-      for (const q of this.mates) if (q.p) this.tell(q.p, ICE_TEXT.intro)
-    }
+    // (la bienvenida a la Luna Glacial sale como primera tarjeta de novedades, abajo a la izquierda: tips.js)
+    if (isIce(s.moon)) for (const q of this.mates) if (q.p) this.tell(q.p, ICE_TEXT.intro)
   }
 
   // Os ha ganado a todos: cada uno vuelve a la base (los robots siguen apagados). La piedra de lava

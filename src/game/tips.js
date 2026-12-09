@@ -46,3 +46,46 @@ export const TIPS = [
     test: (s) => diaryUnread(s).length > 0,
   },
 ]
+
+// ---------------------------------------------------------------- novedades de cada luna
+// Al empezar una luna nueva salen, una detrás de otra y abajo a la izquierda (como los consejos), tarjetas
+// con todo lo nuevo de esa luna. La primera siempre es la de bienvenida a la luna. Se guardan en s.tips
+// (como los consejos) para no repetirse.
+import { ENEMIES } from './aliens'
+import { BOSSES } from './bosses'
+import { ICE_TEXT, isIce } from './ice'
+import { moon } from './moons'
+import { moonUnlocks } from './unlocks'
+import { fmt } from './config'
+import { diaryOfMoon } from './diary'
+
+const names = (list) => (list.length > 1 ? list.slice(0, -1).join(', ') + ' y ' + list[list.length - 1] : list[0])
+const cache = new Map()
+
+export function moonTips(m) {
+  if (!m) return []
+  if (cache.has(m)) return cache.get(m)
+  const M = moon(m)
+  const label = `${M.name} · novedad`
+  const list = []
+  const add = (k, title, text) => list.push({ id: `moon${m}:${k}`, title, text, label, color: isIce(m) ? '#7dd3fc' : '#c4b5fd' })
+  if (isIce(m)) {
+    add('intro', '¡Bienvenido a la Luna Glacial!', ICE_TEXT.intro)
+    add('slide', 'El hielo resbala', 'Tu nave patina sobre el hielo y tarda en frenar: suelta antes de llegar a donde quieres. Las naves con clavos no resbalan.')
+    add('cold', 'Frío y congelación', 'Fuera de la base vas perdiendo calor (la barra azul). Si se vacía te congelas: caliéntate en un géiser humeante, junto a una baliza o dentro de la base.')
+    add('snow', 'Nieve compacta', 'Hay zonas de nieve dura que cuestan mucho más de barrer. Con el equipo de hielo de la base se barren mejor.')
+  } else {
+    add('intro', `¡Bienvenido a la ${M.name}!`, `Una luna nueva llena de polvo. Aquí el polvo vale ×${fmt(M.mult)}.`)
+  }
+  const fresh = diaryOfMoon(m)
+  const bugs = fresh.filter((d) => d.cat === 'creatures').map((d) => ENEMIES[d.id].name)
+  if (bugs.length) add('bugs', 'Bichos nuevos', `En esta luna viven: ${names(bugs)}. Sus fichas ya están en tu guía (el diario de la mesa del Dormitorio).`)
+  const bosses = fresh.filter((d) => d.cat === 'bosses').map((d) => BOSSES[d.id].name)
+  if (bosses.length) add('bosses', 'Jefes nuevos en las cuevas', `Al fondo de las cuevas esperan jefes nuevos: ${names(bosses)}.`)
+  if (moonUnlocks(m).length) add('shop', 'Cosas nuevas en la base', 'Las tiendas de la base tienen herramientas, armas, naves o robots nuevos. Al entrar, el encargado de cada sala te enseña lo nuevo.')
+  cache.set(m, list)
+  return list
+}
+
+// Se enseñan en la Luna, ya aterrizado (después del viaje entre lunas)
+export const moonTipReady = (s, e) => s.scene === 'moon' && !e.moonTrans && !e.trans

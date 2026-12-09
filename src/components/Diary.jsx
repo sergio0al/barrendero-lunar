@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { DIARY, DIARY_CATS } from '../game/diary'
+import { DIARY_CATS, diaryShown } from '../game/diary'
 import { drawEnemy, makeEnemy } from '../game/aliens'
 import { drawBoss, makeBoss } from '../game/bosses'
 import { drawBoulder } from '../game/boulders'
@@ -55,17 +55,19 @@ export default function Diary({ state, onClose }) {
   const s = state
   // lo que no habías leído al abrir sigue marcado como nuevo mientras el diario esté abierto
   const [read] = useState(() => new Set(s.diaryRead ?? []))
-  const found = useMemo(() => new Set(DIARY.filter((d) => d.found(s)).map((d) => d.key)), [s])
-  const firstNew = DIARY.find((d) => found.has(d.key) && !read.has(d.key))
+  // solo lo de las lunas a las que ya has llegado: lo de las siguientes se añade al empezar cada luna
+  const ALL = useMemo(() => diaryShown(s), [s])
+  const found = useMemo(() => new Set(ALL.filter((d) => d.found(s)).map((d) => d.key)), [ALL, s])
+  const firstNew = ALL.find((d) => found.has(d.key) && !read.has(d.key))
   const [cat, setCat] = useState(firstNew?.cat ?? 'creatures')
-  const list = DIARY.filter((d) => d.cat === cat)
+  const list = ALL.filter((d) => d.cat === cat)
   const [sel, setSel] = useState(firstNew?.key ?? list[0].key)
-  const cur = DIARY.find((d) => d.key === sel) ?? list[0]
+  const cur = ALL.find((d) => d.key === sel) ?? list[0]
   const isFound = found.has(cur.key)
   const C = DIARY_CATS.find((c) => c.id === cat)
   const pickCat = (id) => {
     setCat(id)
-    const l = DIARY.filter((d) => d.cat === id)
+    const l = ALL.filter((d) => d.cat === id)
     setSel((l.find((d) => found.has(d.key) && !read.has(d.key)) ?? l.find((d) => found.has(d.key)) ?? l[0]).key)
   }
 
@@ -75,7 +77,7 @@ export default function Diary({ state, onClose }) {
         {/* cintas de las secciones, asomando por arriba del cuaderno */}
         <div className="absolute -top-8 left-12 flex gap-2">
           {DIARY_CATS.map((c) => {
-            const n = DIARY.filter((d) => d.cat === c.id)
+            const n = ALL.filter((d) => d.cat === c.id)
             const f = n.filter((d) => found.has(d.key)).length
             const fresh = n.some((d) => found.has(d.key) && !read.has(d.key))
             const on = c.id === cat
@@ -103,7 +105,7 @@ export default function Diary({ state, onClose }) {
           <section className="diary-page diary-left flex min-h-0 flex-col py-5 pl-14 pr-8">
             <span className="text-[11px] font-bold uppercase tracking-[0.25em] text-[#8a6f4e]">{L('Bitácora · Operario B-07', 'Logbook · Operator B-07', 'Logbuch · Bediener B-07')}</span>
             <h2 className="text-[26px] font-bold leading-tight" style={{ color: C.color, filter: 'brightness(0.7)' }}>{tr(C.name)}</h2>
-            <Progress found={found.size} total={DIARY.length} />
+            <Progress found={found.size} total={ALL.length} />
             <div className="mt-3 grid min-h-0 grid-cols-3 content-start gap-3 overflow-y-auto pr-1 pb-2">
               {list.map((d, k) => {
                 const f = found.has(d.key)
