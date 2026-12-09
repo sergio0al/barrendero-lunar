@@ -18,7 +18,7 @@ import { sfx } from './audio'
 import { tickSweepFx } from './sweepfx'
 import { LOST_TALK, hasSkill, visitorById } from './visitors'
 import { hostRoom, joinRoom } from './net'
-import { fireMate, freeId, makeMate, nearestAim, playerSuit, teamGoal } from './coop'
+import { fireMate, foeNear, freeId, makeMate, nearestAim, playerSuit, teamGoal } from './coop'
 import { t } from '../i18n'
 import { LAVA_TALK, finalView } from './finalboss'
 import { LOCKERS } from './research'
@@ -55,7 +55,7 @@ export function walletOf(s) {
 const plain = (o) => JSON.parse(JSON.stringify(o)) // sin undefined, Set… (para mandarlo)
 const off = (p, tip) => (tip ? [wrapD(tip.x - p.x, WORLD_W), wrapD(tip.y - p.y, WORLD_H)] : null)
 // Cómo se ve un jugador: dónde está, hacia dónde mira, su equipo, su traje y dónde lleva la herramienta
-const pose = (id, p, extra) => ({ id, x: p.x, y: p.y, a: p.a, walk: p.walk, moving: p.moving, aimA: p.aimA, ...extra })
+const pose = (id, p, extra) => ({ id, x: p.x, y: p.y, a: p.a, walk: p.walk, moving: p.moving, aimA: p.aimA, arm: !!p.arm, ...extra })
 const look = (p) => ({ size: p.lv.size, gun: p.lv.gun || 0, veh: rideIdx(p) })
 const NOFIGHT = { crystals: [], enemies: [], bullets: [], orbs: [], blasts: [], floats: [], boss: null, rings: [], marks: [], bossDeath: null, dropAt: null }
 // de 'cave:3' / 'cave:station' a la cueva (3 / 'station')
@@ -482,7 +482,7 @@ export class HostLink {
     // dónde está cada uno (loc) y en qué coordenadas: las de la Luna o las del interior en el que esté
     const hostLoc = e.loc()
     const [mx, my] = s.scene === 'base' ? [s.ix, s.iy] : s.scene === 'cave' ? [s.cx, s.cy] : [s.px, s.py]
-    const me = { x: mx, y: my, a: e.pl.a, walk: e.pl.walk, moving: e.pl.moving, aimA: e.aimA }
+    const me = { x: mx, y: my, a: e.pl.a, walk: e.pl.walk, moving: e.pl.moving, aimA: e.aimA, arm: !!e.armWant }
     // la pelea que ve cada uno: la de la Luna si estáis los dos fuera, la de su cueva si está en una
     let crewPack = null // la tripulación de la base (igual para todos)
     const crew = () => (crewPack ??= e.crew.map((c) => [Math.round(c.x), Math.round(c.y), Math.round(c.a * 100) / 100, c.job]))
@@ -501,8 +501,8 @@ export class HostLink {
       if (m.p) {
         if (!m.input) continue
         const where = m.loc === 'base' ? { x: m.ix, y: m.iy } : { x: m.x, y: m.y }
-        players.push(pose(m.id, { ...m, ...where }, { loc: m.loc, suit: m.suit, lv: look(m.p), tipOff: off(m, m.input.tip), fill: m.p.bucket / e.capacity(m.p), down: !!m.down }))
-      } else if (!m.hidden) players.push(pose(m.id, m, { loc: 'moon', suit: playerSuit(m.id, s.suit), fill: s.bucket / e.capacity() })) // compañero local
+        players.push(pose(m.id, { ...m, ...where, arm: e.mateArmWant(m) }, { loc: m.loc, suit: m.suit, lv: look(m.p), tipOff: off(m, m.input.tip), fill: m.p.bucket / e.capacity(m.p), down: !!m.down }))
+      } else if (!m.hidden) players.push(pose(m.id, { ...m, arm: e.mateArmWant(m) }, { loc: 'moon', suit: playerSuit(m.id, s.suit), fill: s.bucket / e.capacity() })) // compañero local
     }
     const common = {
       t: 'snap',
@@ -731,7 +731,7 @@ export class GuestEngine extends Engine {
         m.vty = Math.max(-cap, Math.min(cap, wrapD(p.y - m.ty, WORLD_H) / SNAP_EVERY))
       } else m.vtx = m.vty = 0
       m.tT = performance.now() / 1000
-      Object.assign(m, { loc: p.loc, tx: p.x, ty: p.y, ta: p.a, moving: p.moving, aimA: p.aimA, suit: p.suit, lv: p.lv, tipOff: p.tipOff, fill: p.fill, down: !!p.down })
+      Object.assign(m, { loc: p.loc, tx: p.x, ty: p.y, ta: p.a, moving: p.moving, aimA: p.aimA, arm: !!p.arm, suit: p.suit, lv: p.lv, tipOff: p.tipOff, fill: p.fill, down: !!p.down })
       if (p.id === 1) this.host = p
     }
     for (const id of this.mateMap.keys()) if (!seen.has(id)) this.mateMap.delete(id)
@@ -864,13 +864,14 @@ export class GuestEngine extends Engine {
     // apuntar: con el ratón o al enemigo más cercano (como el jugador 1)
     if (this.firing && this.aim) this.aimA = Math.atan2(this.aim[1] - this.H / 2, this.aim[0] - this.W / 2)
     else this.aimA = nearestAim(this, s.scene === 'cave' ? { x: s.cx, y: s.cy } : { x: s.px, y: s.py }) ?? this.pl.a
+    this.aimNear = !this.firing && foeNear(this, s.scene === 'cave' ? { x: s.cx, y: s.cy } : { x: s.px, y: s.py })
     this.sendT -= dt
     if (this.sendT <= 0) {
       this.sendT = INPUT_EVERY
       const fire = !this.paused && !this.wait && !this.down && !this.dead && (this.firing || this.keys.has('fire'))
       const gun = gunOf(s)
       this.shotT = (this.shotT ?? 0) - INPUT_EVERY
-      if (fire && gun.shots && this.shotT <= 0 && (this.loc() === 'moon' || this.loc().startsWith('cave:'))) { this.shotT = 1 / gun.rate; sfx('shoot', s.lv.gun) }
+      if (fire && gun.shots && this.shotT <= 0 && (this.loc() === 'moon' || this.loc().startsWith('cave:'))) { this.shotT = 1 / gun.rate; this.shotAt = performance.now(); sfx('shoot', s.lv.gun) }
       const pt = (q) => (q ? { x: q.x, y: q.y } : null)
       const loc = this.loc(), inCave = loc.startsWith('cave:')
       const [x, y] = loc === 'base' ? [s.ix, s.iy] : inCave ? [s.cx, s.cy] : [s.px, s.py]

@@ -22,7 +22,7 @@ import { suitById } from './suits'
 import { drawCrew, drawStray, makeCrew, roomHost, updateCrew } from './crew'
 import { LOST_EVERY, LOST_LEAVE, LOST_TALK, VISITORS, hasSkill, visitorById } from './visitors'
 import { FIRST_QUEST, QUESTS, QUEST_GAP, makeQuest, questDone } from './quests'
-import { fireMate, freeId, makeMate, mateTip, moonPlayers, playerSuit, tickTeam, updateMate } from './coop'
+import { foeNear, fireMate, freeId, makeMate, mateTip, moonPlayers, playerSuit, tickTeam, updateMate } from './coop'
 import { t } from '../i18n'
 import { fx, gunOf, lvOf } from './skills'
 import { BEACON_R, MACHINES, beacons, drawBeacon, drawCaveExit, refineRate } from './structures'
@@ -1950,6 +1950,7 @@ export class Engine {
         }
       }
       this.aimA = target ?? this.pl.a
+      this.aimNear = !this.firing && target != null && best < 450
       if (wantFire && this.fireCd <= 0) {
         this.fireCd = 1 / gun.rate
         this.shotAt = performance.now() // para el retroceso, el fogonazo y que el barrendero se gire a apuntar
@@ -3645,9 +3646,22 @@ export class Engine {
   // y baja despacio cuando llevas un rato sin disparar. always = siempre en las manos (contra el jefe final)
   armK(t, gun, always) {
     const dt = Math.min(0.05, Math.max(0, t - (this.aimDrawT ?? t))); this.aimDrawT = t
-    const want = always || (gun.dmg > 0 && this.s.scene !== 'base' && (performance.now() - (this.shotAt ?? -1e9) < 900 || this.firing || this.keys.has('fire')))
+    const want = always || (gun.dmg > 0 && this.s.scene !== 'base' && (performance.now() - (this.shotAt ?? -1e9) < 900 || this.firing || this.keys.has('fire') || !!this.aimNear))
+    this.armWant = want
     this.aimK = Math.max(0, Math.min(1, (this.aimK ?? 0) + (want ? dt * 9 : -dt * 3)))
     return this.aimK
+  }
+
+  // Lo mismo para un compañero: m.arm lo manda el anfitrión (online, en el invitado); si no, se calcula aquí
+  mateArmWant(m) {
+    if (m.arm != null) return m.arm
+    return performance.now() - (m.shotAt ?? -1e9) < 900 || !!m.input?.fire || (!m.remote && this.keys.has('p2fire')) || foeNear(this, m)
+  }
+  mateArmK(m, t, gun, always) {
+    const dt = Math.min(0.05, Math.max(0, t - (m.armT ?? t))); m.armT = t
+    const want = always || (gun.dmg > 0 && this.mateArmWant(m))
+    m.armK = Math.max(0, Math.min(1, (m.armK ?? 0) + (want ? dt * 9 : -dt * 3)))
+    return m.armK
   }
 
   // El barrendero con el arma, visto desde arriba (inspirado en cómo se agarran en los juegos de disparos cenitales):
@@ -3656,15 +3670,15 @@ export class Engine {
   //   la mano derecha en la empuñadura y la izquierda en el guardamanos. La pistola, con los brazos estirados
   //   y las dos manos juntas delante del pecho
   // Entre medias (K de 0 a 1) el arma pasa de la espalda a las manos con un giro
-  drawArmed(g, cx, cy, t, look, gun, K, toolHands, riding) {
-    const p = this.pl
+  drawArmed(g, cx, cy, t, look, gun, K, toolHands, riding, st = null) {
+    const p = st ?? this.pl
     const G = GRIP[gun.id] ?? { fore: 12 }
     const e = K * K * (3 - 2 * K)
-    const aim = this.aimA ?? p.a
+    const aim = (st ? st.aimA : this.aimA) ?? p.a
     const da = Math.atan2(Math.sin(aim - p.a), Math.cos(aim - p.a))
     const turn = G.one ? 0 : 0.38 // de lado al apuntar con armas largas
     const body = p.a + (da + turn) * e
-    const fill = this.s.bucket / this.capacity()
+    const fill = st ? st.fill : this.s.bucket / this.capacity()
     // en la espalda (según hacia dónde mira el cuerpo)
     const bdx = Math.cos(body), bdy = Math.sin(body)
     // cruzada sobre la espalda (vista desde arriba se ve encima del traje), centrada un poco detrás del cuerpo
@@ -3676,7 +3690,7 @@ export class Engine {
       ? { x: cx + ax * 19, y: cy + ay * 19, a: aim, k: 1 }
       : { x: cx + ax * 8 + rx * 6, y: cy + ay * 8 + ry * 6, a: aim, k: 1 }
     // retroceso: el arma (y las manos) se van un poco hacia atrás al disparar
-    const fl = this.shotFlash()
+    const fl = st ? Math.max(0, 1 - (performance.now() - (st.shotAt ?? -1e9)) / 120) : this.shotFlash()
     hold.x -= ax * 3 * fl; hold.y -= ay * 3 * fl
     const ga = back.a + Math.atan2(Math.sin(hold.a - back.a), Math.cos(hold.a - back.a)) * e
     const gx = back.x + (hold.x - back.x) * e, gy = back.y + (hold.y - back.y) * e, gk = back.k + (hold.k - back.k) * e
@@ -3710,12 +3724,11 @@ export class Engine {
     const [tx, ty] = this.toScreen(tip.x, tip.y)
     drawTool(g, tool(L.size).id, tx, ty, r, Math.atan2(cy - ty, cx - tx) - HANDLE, fill >= 0.999, t)
     const k = (BODY_R + 5) / Math.max(1, Math.hypot(tx - cx, ty - cy))
-    drawPlayer(g, cx, cy, m.a, m.walk, !!veh?.w, { x: cx + (tx - cx) * k, y: cy + (ty - cy) * k }, fill, m.moving, t, suitById(m.suit ?? playerSuit(m.id, this.s.suit)))
+    const look = suitById(m.suit ?? playerSuit(m.id, this.s.suit))
+    const toolHands = { x: cx + (tx - cx) * k, y: cy + (ty - cy) * k }
     const gun = weapon(L.gun)
-    if (gun.dmg > 0) {
-      const side = m.a - Math.PI / 2
-      drawWeapon(g, gun.id, cx + Math.cos(side) * 12, cy + Math.sin(side) * 12, m.aimA, 1)
-    }
+    if (gun.dmg > 0) this.drawArmed(g, cx, cy, t, look, gun, this.mateArmK(m, t, gun, false), toolHands, !!veh?.w, { a: m.a, walk: m.walk, moving: m.moving, aimA: m.aimA ?? m.a, fill, shotAt: m.shotAt })
+    else drawPlayer(g, cx, cy, m.a, m.walk, !!veh?.w, toolHands, fill, m.moving, t, look)
     plate(g, cx, cy - BODY_R - 30, 30, 16, 'rgba(15,23,42,0.85)', '#60a5fa')
     g.fillStyle = '#bfdbfe'
     g.font = 'bold 11px sans-serif'
@@ -3726,12 +3739,10 @@ export class Engine {
 
   // Otro jugador dentro de un interior (base o cueva), en coordenadas de ese interior (ya trasladadas)
   drawMateInside(g, m, x, y, t, armed = false) {
-    drawPlayer(g, x, y, m.a, m.walk, false, null, m.fill ?? 0, m.moving, t, suitById(m.suit ?? playerSuit(m.id, this.s.suit)))
+    const look = suitById(m.suit ?? playerSuit(m.id, this.s.suit))
     const gun = weapon((m.lv ?? m.p?.lv)?.gun || 0)
-    if (armed && gun.dmg > 0) {
-      const side = m.a - Math.PI / 2
-      drawWeapon(g, gun.id, x + Math.cos(side) * 12, y + Math.sin(side) * 12, m.aimA ?? m.a, 1)
-    }
+    if (armed && gun.dmg > 0) this.drawArmed(g, x, y, t, look, gun, this.mateArmK(m, t, gun, !!this.final), null, false, { a: m.a, walk: m.walk, moving: m.moving, aimA: m.aimA ?? m.a, fill: m.fill ?? 0, shotAt: m.shotAt })
+    else drawPlayer(g, x, y, m.a, m.walk, false, null, m.fill ?? 0, m.moving, t, look)
     plate(g, x, y - BODY_R - 30, 30, 16, 'rgba(15,23,42,0.85)', '#60a5fa')
     g.fillStyle = '#bfdbfe'
     g.font = 'bold 11px sans-serif'

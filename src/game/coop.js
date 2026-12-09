@@ -192,6 +192,13 @@ export function keepInArena(eng, m) {
 }
 
 // Ángulo hacia el enemigo más cercano (a menos de 700 px), o null (contra el jefe final, también él)
+// ¿Hay un enemigo a menos de R de p? (entonces se saca el arma y se le apunta aunque no dispares)
+export const foeNear = (eng, p, R = 450) => {
+  const all = [...eng.enemies, ...(eng.boss ? [eng.boss] : [])]
+  for (const e of all) if (Math.hypot(wrapD(e.x - p.x, WORLD_W), wrapD(e.y - p.y, WORLD_H)) < R) return true
+  return false
+}
+
 export function nearestAim(eng, p) {
   let target = null, best = 700
   const all = [...eng.enemies, ...(eng.boss ? [eng.boss] : []), ...(eng.final?.state === 'fight' && eng.arena ? [eng.finalWorld()] : [])]
@@ -210,6 +217,7 @@ export function fireMate(eng, m, dt, want) {
   m.fireCd -= dt
   if (gun.dmg <= 0 || (!m.remote && eng.paused) || !want || m.fireCd > 0) return // el invitado tiene su propia pausa
   m.fireCd = 1 / gun.rate
+  m.shotAt = performance.now() // para que se le vea sacar el arma, apuntar y el fogonazo
   for (let i = 0; i < gun.shots; i++) {
     const a = m.aimA + (gun.shots > 1 ? (i / (gun.shots - 1) - 0.5) * gun.spread * 2 : 0)
     eng.bullets.push({ x: m.x + Math.cos(a) * 20, y: m.y + Math.sin(a) * 20, sx: m.x, sy: m.y, a, heat: gun.heat, freeze: gun.freeze, splash: gun.splash,
