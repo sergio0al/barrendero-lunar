@@ -57,7 +57,13 @@ export function drawPlayer(g, x, y, a, walk, riding, hands, fill, moving = false
 
   // brazos: hasta las manos que agarran la herramienta o, con las manos libres, balanceándose a los lados
   let arm
-  if (hands) {
+  if (hands && hands.x2 != null) {
+    // arma con dos manos de verdad: la derecha (side 1) en la empuñadura y la izquierda (side -1) en el guardamanos
+    const cs = Math.cos(-a - sw * 0.2), sn = Math.sin(-a - sw * 0.2)
+    const loc = (px, py) => [cs * (px - x) - sn * (py - y) - bob * 0.8, sn * (px - x) + cs * (py - y)]
+    const R = loc(hands.x, hands.y), Lh = loc(hands.x2, hands.y2)
+    arm = (side) => { const [hx, hy] = side > 0 ? R : Lh; return [(1 + hx) / 2 + 1, (side * 10 + hy) / 2 + side * 2, hx, hy] }
+  } else if (hands) {
     const cs = Math.cos(-a - sw * 0.2), sn = Math.sin(-a - sw * 0.2)
     const hx = cs * (hands.x - x) - sn * (hands.y - y) - bob * 0.8
     const hy = sn * (hands.x - x) + cs * (hands.y - y)

@@ -240,6 +240,9 @@ const WDRAW = {
     return 40
   },
 }
+// Cómo se agarra cada arma: fore = distancia (desde la empuñadura) a la que va la mano de delante;
+// one = se lleva con las dos manos juntas en la empuñadura y los brazos estirados (pistola)
+export const GRIP = { pistol: { fore: 0, one: true }, rifle: { fore: 13 }, triple: { fore: 9 }, ray: { fore: 12 }, nova: { fore: 14 }, flamer: { fore: 12 }, icicle: { fore: 15 }, storm: { fore: 16 }, quasar: { fore: 15 }, pulsar: { fore: 17 }, nebulon: { fore: 19 }, supernova: { fore: 21 } }
 export function drawWeapon(g, id, x, y, a, k = 1, fire = 0) {
   if (id === 'none') return
   const w = WEAPONS.find((q) => q.id === id), d = WDRAW[id]

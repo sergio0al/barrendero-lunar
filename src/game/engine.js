@@ -11,7 +11,7 @@ import { atBaseDoor, drawBase, pushBase, underBase } from './station'
 import { SUPER, brushOffset, drawVehicle, rideIdx, vehicle, vehicleExtras } from './vehicles'
 import { SPIN_MOON, SPIN_NEW, addSpin, spin, tickSpins, wheelPrompt } from './roulette'
 import { ENTRY, IH, IW, ROOMS, basePath, canWalk, drawInteriorDynamic, isExit, isLocked, lockedDoorNear, machineNear, nearDesk, nearWheel, padAt, renderInterior, roomAt, roomEntry, setUnlocked } from './interior'
-import { ENEMIES, MAX_HP, WEAPONS, drawBlast, drawBullet, drawChest, drawCrystal, drawEnemy, drawOrb, drawWeapon, iceType, makeEnemy, moonDmg, moonK, partyDmg, partyHp, weapon } from './aliens'
+import { ENEMIES, MAX_HP, WEAPONS, drawBlast, drawBullet, drawChest, drawCrystal, drawEnemy, drawOrb, drawWeapon, GRIP, iceType, makeEnemy, moonDmg, moonK, partyDmg, partyHp, weapon } from './aliens'
 import { BOSSES, BOSS_DMG, caveBossFor, CONTACT_DMG, PHASE_NAMES, drawBoss, makeBoss, phaseOf, updateBoss } from './bosses'
 import { drawPart } from './parts'
 import { PARTS } from './parts'
@@ -3616,12 +3616,11 @@ export class Engine {
       drawPlayer(g, cx, cy, p.a, p.walk, false, null, this.s.bucket / this.capacity(), p.moving, t, look)
       return
     }
-    // en la estación vas a pie y solo llevas el arma, con las dos manos
+    // en la cueva y la estación vas a pie y solo llevas el arma: a la espalda al andar, en las manos al disparar
     if (inCave && !onVehicle) {
       const gun = weapon(this.s.lv.gun)
-      const gx = cx + Math.cos(p.a) * 17, gy = cy + Math.sin(p.a) * 17
-      drawPlayer(g, cx, cy, p.a, p.walk, false, gun.dmg > 0 ? { x: gx, y: gy } : null, this.s.bucket / this.capacity(), p.moving, t, look)
-      if (gun.dmg > 0) drawWeapon(g, gun.id, gx, gy, this.final ? this.aimA : p.a, 1, this.shotFlash())
+      if (gun.dmg <= 0) { drawPlayer(g, cx, cy, p.a, p.walk, false, null, this.s.bucket / this.capacity(), p.moving, t, look); return }
+      this.drawArmed(g, cx, cy, t, look, gun, this.armK(t, gun, !!this.final), null, false)
       return
     }
     if (onVehicle) drawVehicle(g, veh.id, cx, cy, p.a, t, !inCave) // en la cueva no se barre: sin cepillo
@@ -3635,27 +3634,58 @@ export class Engine {
       ty = cy + Math.sin(p.a) * reach + Math.cos(p.a) * sway
     }
     drawTool(g, tool(this.s.lv.size).id, tx, ty, r, Math.atan2(cy - ty, cx - tx) - HANDLE, this.room() <= 0, t)
-    const gun = weapon(this.s.lv.gun)
-    // disparando (en la Luna, a pie o en vehículo): el barrendero se gira hacia donde apunta y agarra el arma con
-    // las dos manos delante, visto desde arriba; al dejar de disparar vuelve poco a poco a llevar la herramienta
-    const shooting = gun.dmg > 0 && this.s.scene === 'moon' && performance.now() - (this.shotAt ?? -1e9) < 600
-    const dt = Math.min(0.05, Math.max(0, t - (this.aimDrawT ?? t))); this.aimDrawT = t
-    this.aimK = Math.max(0, Math.min(1, (this.aimK ?? 0) + (shooting ? dt * 10 : -dt * 4)))
-    if (this.aimK > 0) {
-      let da = this.aimA - p.a; da = Math.atan2(Math.sin(da), Math.cos(da))
-      const ba = p.a + da * this.aimK // el cuerpo gira de la marcha al blanco
-      const gx = cx + Math.cos(ba) * 17, gy = cy + Math.sin(ba) * 17
-      drawPlayer(g, cx, cy, ba, p.walk, !!veh.w && onVehicle, { x: gx, y: gy }, this.s.bucket / this.capacity(), p.moving, t, look)
-      drawWeapon(g, gun.id, gx, gy, ba, 1, this.shotFlash())
-      return
-    }
     const k = (BODY_R + 5) / Math.max(1, Math.hypot(tx - cx, ty - cy))
-    drawPlayer(g, cx, cy, p.a, p.walk, !!veh.w && onVehicle, { x: cx + (tx - cx) * k, y: cy + (ty - cy) * k }, this.s.bucket / this.capacity(), p.moving, t, look)
-    // sin disparar: el arma va colgada a la espalda, como un rifle con correa
-    if (gun.dmg > 0) {
-      const back = p.a + Math.PI
-      drawWeapon(g, gun.id, cx + Math.cos(back) * 4 + Math.cos(p.a - Math.PI / 2) * 9, cy + Math.sin(back) * 4 + Math.sin(p.a - Math.PI / 2) * 9, p.a + Math.PI * 0.75, 0.8)
-    }
+    const toolHands = { x: cx + (tx - cx) * k, y: cy + (ty - cy) * k }
+    const gun = weapon(this.s.lv.gun)
+    if (gun.dmg <= 0) { drawPlayer(g, cx, cy, p.a, p.walk, !!veh.w && onVehicle, toolHands, this.s.bucket / this.capacity(), p.moving, t, look); return }
+    this.drawArmed(g, cx, cy, t, look, gun, this.armK(t, gun, false), toolHands, !!veh.w && onVehicle)
+  }
+
+  // 0 = arma a la espalda … 1 = arma en las manos apuntando. Sube deprisa al disparar (o al mantener el botón)
+  // y baja despacio cuando llevas un rato sin disparar. always = siempre en las manos (contra el jefe final)
+  armK(t, gun, always) {
+    const dt = Math.min(0.05, Math.max(0, t - (this.aimDrawT ?? t))); this.aimDrawT = t
+    const want = always || (gun.dmg > 0 && this.s.scene !== 'base' && (performance.now() - (this.shotAt ?? -1e9) < 900 || this.firing || this.keys.has('fire')))
+    this.aimK = Math.max(0, Math.min(1, (this.aimK ?? 0) + (want ? dt * 9 : -dt * 3)))
+    return this.aimK
+  }
+
+  // El barrendero con el arma, visto desde arriba (inspirado en cómo se agarran en los juegos de disparos cenitales):
+  // - a la espalda (K = 0): cruzada en diagonal sobre la espalda, como colgada de una correa
+  // - en las manos (K = 1): de lado, con el hombro izquierdo hacia el blanco; el arma sale del hombro derecho,
+  //   la mano derecha en la empuñadura y la izquierda en el guardamanos. La pistola, con los brazos estirados
+  //   y las dos manos juntas delante del pecho
+  // Entre medias (K de 0 a 1) el arma pasa de la espalda a las manos con un giro
+  drawArmed(g, cx, cy, t, look, gun, K, toolHands, riding) {
+    const p = this.pl
+    const G = GRIP[gun.id] ?? { fore: 12 }
+    const e = K * K * (3 - 2 * K)
+    const aim = this.aimA ?? p.a
+    const da = Math.atan2(Math.sin(aim - p.a), Math.cos(aim - p.a))
+    const turn = G.one ? 0 : 0.38 // de lado al apuntar con armas largas
+    const body = p.a + (da + turn) * e
+    const fill = this.s.bucket / this.capacity()
+    // en la espalda (según hacia dónde mira el cuerpo)
+    const bdx = Math.cos(body), bdy = Math.sin(body)
+    // cruzada sobre la espalda (vista desde arriba se ve encima del traje), centrada un poco detrás del cuerpo
+    const ba = body + Math.PI / 2 - 0.6, half = (G.fore + 10) * 0.85 * 0.6
+    const back = { x: cx - bdx * 6 - Math.cos(ba) * half, y: cy - bdy * 6 - Math.sin(ba) * half, a: ba, k: 0.85 }
+    // en las manos (según hacia dónde apunta)
+    const ax = Math.cos(aim), ay = Math.sin(aim), rx = -ay, ry = ax
+    const hold = G.one
+      ? { x: cx + ax * 19, y: cy + ay * 19, a: aim, k: 1 }
+      : { x: cx + ax * 8 + rx * 6, y: cy + ay * 8 + ry * 6, a: aim, k: 1 }
+    // retroceso: el arma (y las manos) se van un poco hacia atrás al disparar
+    const fl = this.shotFlash()
+    hold.x -= ax * 3 * fl; hold.y -= ay * 3 * fl
+    const ga = back.a + Math.atan2(Math.sin(hold.a - back.a), Math.cos(hold.a - back.a)) * e
+    const gx = back.x + (hold.x - back.x) * e, gy = back.y + (hold.y - back.y) * e, gk = back.k + (hold.k - back.k) * e
+    const inHands = e > 0.45
+    const hands = inHands
+      ? { x: gx, y: gy, x2: gx + Math.cos(ga) * G.fore, y2: gy + Math.sin(ga) * G.fore }
+      : toolHands
+    drawPlayer(g, cx, cy, body, p.walk, riding, hands, fill, p.moving, t, look)
+    drawWeapon(g, gun.id, gx, gy, ga, gk, inHands ? fl : 0)
   }
 
   // Fogonazo del último disparo: 1 justo al disparar … 0 a los 120 ms
