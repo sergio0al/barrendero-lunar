@@ -1743,11 +1743,7 @@ export class Engine {
       shown ||= coins
     }
     if (!this.ghost) this.stat('bossKills')
-    this.floats.push({ cave: true, x: b.x, y: b.y - 40, t: 0, text: `+${shown}` })
-    banner(this, '¡JEFE DERROTADO!', '#fde047', 52, B.name.toUpperCase(), 'boss'); flash(this, 0.45, '253,224,71')
-    bitBurst(this, 'cave', b.x, b.y, '#fde047', 50, 560); bitBurst(this, 'cave', b.x, b.y, '#ffffff', 20, 320)
-    coinBurst(this, 'cave', b.x, b.y, shown, 3) // lluvia de monedas
-    this.slow = Math.max(this.slow || 0, 0.25); this.critKick = Math.min(14, (this.critKick || 0) + 12)
+    this.floats.push({ cave: true, x: b.x, y: b.y - 40, t: 0, text: `+${shown}`, plain: true }) // sin monedas que vuelan (jefes: sin efectos de recompensa)
     this.caveNotice(wantPart ? `¡${B.name} derrotado! Ha soltado una pieza de la nave: la recoge uno que no la tenga` : `¡${B.name} derrotado! +${fmt(shown)} monedas`, true)
   }
 
@@ -2061,8 +2057,7 @@ export class Engine {
           const crit = Math.random() < (b.crit ?? CRIT_CHANCE)
           const dmg = b.dmg * (crit ? CRIT_MULT : 1)
           boss.hp -= dmg
-          this.dmgFloat(boss.x, boss.y - BOSSES[boss.i].r, dmg, crit)
-          if (!this.ghost) bitBurst(this, 'cave', b.x, b.y, crit ? '#fde047' : '#f8fafc', crit ? 12 : 6, crit ? 300 : 170, crit)
+          this.dmgFloat(boss.x, boss.y - BOSSES[boss.i].r, dmg, crit, undefined, true)
         } else this.dmgFloat(boss.x, boss.y - BOSSES[boss.i].r, 0, false, 'ESCUDO')
         boss.hit = 0.15
         b.hits.add(boss)
@@ -2554,8 +2549,7 @@ export class Engine {
     const dmg = b.dmg * (crit ? CRIT_MULT : 1)
     F.hp -= dmg
     F.hit = 0.12
-    this.dmgFloat(wx, wy, dmg, crit)
-    bitBurst(this, 'moon', b.x, b.y, crit ? '#fde047' : '#fca5a5', crit ? 12 : 6, crit ? 300 : 170, crit)
+    this.dmgFloat(wx, wy, dmg, crit, undefined, true)
     if (F.hp <= 0) this.finalDies()
   }
 
@@ -2598,8 +2592,6 @@ export class Engine {
     for (const m of this.mates) if (m.p) { addSpin(m.p); this.tell(m.p, SPIN_MOON) }
     const coins = Math.round(5000 * this.price() * (1 + s.moon))
     s.coins += coins
-    banner(this, '¡NÚCLEO DERROTADO!', '#fde047', 56, `+${fmt(coins)} MONEDAS`, 'boss'); flash(this, 0.5, '253,224,71')
-    coinBurst(this, 'screen', this.W / 2, this.H / 2, coins, 4)
     for (const m of this.mates) if (m.p) {
       const c = Math.round(5000 * this.price(m.p) * (1 + s.moon))
       m.p.coins += c
@@ -3563,9 +3555,9 @@ export class Engine {
   }
 
   // Número de daño que salta del enemigo: blanco normal; crítico más grande, amarillo/rojo y con un golpe de escala
-  dmgFloat(x, y, dmg, crit, text) {
+  dmgFloat(x, y, dmg, crit, text, boss = false) {
     if (!this.ghost) sfx(crit && !text ? 'crit' : 'hit')
-    if (crit && !text) { this.critKick = Math.min(9, (this.critKick || 0) + 5); flash(this, 0.1, '254,215,170') } // sacudida corta de pantalla y destello
+    if (crit && !text) { this.critKick = Math.min(9, (this.critKick || 0) + 5); if (!boss) flash(this, 0.1, '254,215,170') } // sacudida corta de pantalla y destello
     this.floats.push({
       dmg: true, crit, cave: this.s.scene === 'cave', life: crit ? 1.1 : 0.8, t: 0,
       x: x + (Math.random() - 0.5) * 24, y, vx: (Math.random() - 0.5) * 50,

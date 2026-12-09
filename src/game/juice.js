@@ -113,7 +113,7 @@ function scanFloats(eng) {
   for (const f of eng.floats) {
     if (W.has(f)) continue
     W.add(f)
-    if (f.dmg || f.base || f.t > 0.1) continue
+    if (f.dmg || f.base || f.plain || f.t > 0.1) continue
     const m = /^\+(\d+(?:\.\d+)?)$/.exec(f.text || '')
     const n = f.n ?? (m ? Number(m[1]) : null)
     if (n == null || n <= 0) continue
@@ -121,31 +121,9 @@ function scanFloats(eng) {
   }
 }
 
-// Jefes: al enfurecerse o cambiar de fase, cartel rojo, destello y sacudida
-function watchBosses(eng) {
-  const J = jz(eng), b = eng.boss
-  const k = b ? (b.phase || 0) + (b.hp < b.max / 2 ? 1 : 0) : -1
-  if (b && J.bossK != null && k > J.bossK && J.bossId === b) {
-    banner(eng, k >= 2 && b.phase >= 1 ? '¡FASE FINAL!' : '¡FURIOSO!', '#f87171', 46, '', 'boss')
-    flash(eng, 0.3, '248,113,113')
-    eng.critKick = Math.min(12, (eng.critKick || 0) + 8)
-    bitBurst(eng, 'cave', b.x, b.y, '#f87171', 30, 420)
-    sfx('roar')
-  }
-  J.bossK = k; J.bossId = b
-  const F = eng.final
-  const fp = F && F.state === 'fight' ? F.phase : -1
-  if (F && J.finalP != null && fp > J.finalP && J.finalP >= 0) {
-    banner(eng, `FASE ${fp + 1}`, '#f87171', 50, '¡SE ENFURECE!', 'boss')
-    flash(eng, 0.35, '248,113,113')
-  }
-  J.finalP = fp
-}
-
 export function tickJuice(eng, dt) {
   const J = jz(eng)
   scanFloats(eng)
-  watchBosses(eng)
   for (const c of J.coins) {
     c.t += dt; c.spin += dt * 12
     if (!c.home) {
