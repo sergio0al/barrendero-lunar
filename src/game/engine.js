@@ -3729,12 +3729,20 @@ export class Engine {
     const gun = weapon(L.gun)
     if (gun.dmg > 0) this.drawArmed(g, cx, cy, t, look, gun, this.mateArmK(m, t, gun, false), toolHands, !!veh?.w, { a: m.a, walk: m.walk, moving: m.moving, aimA: m.aimA ?? m.a, fill, shotAt: m.shotAt })
     else drawPlayer(g, cx, cy, m.a, m.walk, !!veh?.w, toolHands, fill, m.moving, t, look)
-    plate(g, cx, cy - BODY_R - 30, 30, 16, 'rgba(15,23,42,0.85)', '#60a5fa')
-    g.fillStyle = '#bfdbfe'
+    this.mateTag(g, m, cx, cy)
+  }
+
+  // Etiqueta encima de un compañero: su nombre (o «J2», «J3»… si no tiene), con un color por jugador
+  mateTag(g, m, x, y) {
+    const label = m.name || 'J' + m.id
+    const col = ['#60a5fa', '#f472b6', '#4ade80', '#facc15'][(m.id - 1) % 4]
     g.font = 'bold 11px sans-serif'
+    const w = Math.max(30, g.measureText(label).width + 14)
+    plate(g, x, y - BODY_R - 30, w, 16, 'rgba(15,23,42,0.85)', col)
+    g.fillStyle = '#f1f5f9'
     g.textAlign = 'center'
     g.textBaseline = 'middle'
-    g.fillText('J' + m.id, cx, cy - BODY_R - 22)
+    g.fillText(label, x, y - BODY_R - 22)
   }
 
   // Otro jugador dentro de un interior (base o cueva), en coordenadas de ese interior (ya trasladadas)
@@ -3743,12 +3751,7 @@ export class Engine {
     const gun = weapon((m.lv ?? m.p?.lv)?.gun || 0)
     if (armed && gun.dmg > 0) this.drawArmed(g, x, y, t, look, gun, this.mateArmK(m, t, gun, !!this.final), null, false, { a: m.a, walk: m.walk, moving: m.moving, aimA: m.aimA ?? m.a, fill: m.fill ?? 0, shotAt: m.shotAt })
     else drawPlayer(g, x, y, m.a, m.walk, false, null, m.fill ?? 0, m.moving, t, look)
-    plate(g, x, y - BODY_R - 30, 30, 16, 'rgba(15,23,42,0.85)', '#60a5fa')
-    g.fillStyle = '#bfdbfe'
-    g.font = 'bold 11px sans-serif'
-    g.textAlign = 'center'
-    g.textBaseline = 'middle'
-    g.fillText('J' + m.id, x, y - BODY_R - 22)
+    this.mateTag(g, m, x, y)
   }
 
   // Fondo de la nave entre las salas: casi negro y liso, como el casco entre salas de la estación abandonada

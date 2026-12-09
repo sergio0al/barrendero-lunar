@@ -5,6 +5,7 @@
 //   manda al anfitrión dónde está y si dispara, y el anfitrión barre, pica y dispara por él.
 // - Cada invitado trae su "ficha" (dinero, bidón, vida, mejoras, traje) de su propia partida: lo que gana
 //   es suyo. El anfitrión la lleva mientras juega (mate.p) y se la devuelve en cada foto para que la guarde.
+import { cleanName, myName } from '../settings'
 import { Engine, FIGHT, SPAWN } from './engine'
 import { CAVES, MOUTH_R, caveWalk } from './cave'
 import { doorXY } from './sites'
@@ -55,7 +56,9 @@ export function walletOf(s) {
 const plain = (o) => JSON.parse(JSON.stringify(o)) // sin undefined, Set… (para mandarlo)
 const off = (p, tip) => (tip ? [wrapD(tip.x - p.x, WORLD_W), wrapD(tip.y - p.y, WORLD_H)] : null)
 // Cómo se ve un jugador: dónde está, hacia dónde mira, su equipo, su traje y dónde lleva la herramienta
-const pose = (id, p, extra) => ({ id, x: p.x, y: p.y, a: p.a, walk: p.walk, moving: p.moving, aimA: p.aimA, arm: !!p.arm, ...extra })
+const pose = (id, p, extra) => ({ id, x: p.x, y: p.y, a: p.a, walk: p.walk, moving: p.moving, aimA: p.aimA, arm: !!p.arm, name: p.name || '', ...extra })
+// Cómo se llama un jugador en los avisos: su nombre o «El jugador N»
+export const nameOf = (m) => m?.name || `El jugador ${m?.id ?? '?'}`
 const look = (p) => ({ size: p.lv.size, gun: p.lv.gun || 0, veh: rideIdx(p) })
 const NOFIGHT = { crystals: [], enemies: [], bullets: [], orbs: [], blasts: [], floats: [], boss: null, rings: [], marks: [], bossDeath: null, dropAt: null }
 // de 'cave:3' / 'cave:station' a la cueva (3 / 'station')
@@ -107,7 +110,7 @@ export class HostLink {
 
   data(conn, d) {
     const g = this.guests.get(conn)
-    if (!g) { if (d?.t === 'hello') this.join(conn, d.p, d.token); return }
+    if (!g) { if (d?.t === 'hello') this.join(conn, d.p, d.token, d.name); return }
     const e = this.eng, p = g.mate.p
     g.seen = performance.now()
     if (d.t === 'in') g.mate.input = d
@@ -209,7 +212,7 @@ export class HostLink {
 
   // token: el mismo navegador aunque recargue la página. Si vuelve antes de que se note que se fue,
   // recupera su sitio (su número, su dinero, su bidón…) en vez de quedar un fantasma y entrar como otro
-  join(conn, wallet, token) {
+  join(conn, wallet, token, name) {
     const e = this.eng
     const old = token && [...this.guests.values()].find((g) => g.token === token)
     if (old) {
@@ -231,11 +234,20 @@ export class HostLink {
       e.mates.push(mate)
     }
     mate.input = null
+    mate.name = this.uniqueName(cleanName(name), mate)
     const id = mate.id
     this.guests.set(conn, { conn, id, mate, token, sent: new Set(), seen: performance.now() })
     conn.send({ t: 'welcome', id, deaths: mate.deaths ?? 0, s: this.state(), mapSize: e.s.mapSize, seed: e.s.seed ?? 0, at: [e.s.px, e.s.py], zoneClean: [...e.zoneClean] })
-    e.notices.push(old || back ? `El jugador ${id} ha vuelto` : `¡Se ha unido el jugador ${id}!`)
+    e.notices.push(old || back ? `${nameOf(mate)} ha vuelto` : `¡${nameOf(mate)} se ha unido a la partida!`)
     this.onChange(this.guests.size)
+  }
+
+  // Su nombre, sin repetir el de otro (si coincide: «Sergio (2)»)
+  uniqueName(n, mate) {
+    if (!n) return ''
+    const used = new Set([myName(), ...this.eng.mates.filter((m) => m !== mate).map((m) => m.name)].filter(Boolean).map((x) => x.toLowerCase()))
+    if (!used.has(n.toLowerCase())) return n
+    for (let k = 2; ; k++) { const c = `${n.slice(0, 8)} (${k})`; if (!used.has(c.toLowerCase())) return c }
   }
 
   // Su traje; si es el mismo que el del anfitrión, otro para distinguirlos
@@ -258,7 +270,7 @@ export class HostLink {
     this.guests.delete(conn)
     this.eng.mates = this.eng.mates.filter((m) => m !== g.mate)
     if (g.token) this.away.set(g.token, { mate: g.mate, t: performance.now() })
-    this.eng.notices.push(`El jugador ${g.id} se ha ido`)
+    this.eng.notices.push(`${nameOf(g.mate)} se ha ido de la partida`)
     this.onChange(this.guests.size)
   }
 
@@ -482,7 +494,7 @@ export class HostLink {
     // dónde está cada uno (loc) y en qué coordenadas: las de la Luna o las del interior en el que esté
     const hostLoc = e.loc()
     const [mx, my] = s.scene === 'base' ? [s.ix, s.iy] : s.scene === 'cave' ? [s.cx, s.cy] : [s.px, s.py]
-    const me = { x: mx, y: my, a: e.pl.a, walk: e.pl.walk, moving: e.pl.moving, aimA: e.aimA, arm: !!e.armWant }
+    const me = { x: mx, y: my, a: e.pl.a, walk: e.pl.walk, moving: e.pl.moving, aimA: e.aimA, arm: !!e.armWant, name: myName() }
     // la pelea que ve cada uno: la de la Luna si estáis los dos fuera, la de su cueva si está en una
     let crewPack = null // la tripulación de la base (igual para todos)
     const crew = () => (crewPack ??= e.crew.map((c) => [Math.round(c.x), Math.round(c.y), Math.round(c.a * 100) / 100, c.job]))
@@ -563,7 +575,7 @@ export function joinGame(code, wallet, { onWelcome, onEnd }) {
   const queue = []
   let engine = null
   const link = joinRoom(code, {
-    onOpen: () => link.send({ t: 'hello', p: walletOf(wallet), token: guestToken() }), // te presentas con tu ficha
+    onOpen: () => link.send({ t: 'hello', p: walletOf(wallet), token: guestToken(), name: myName() }), // te presentas con tu ficha
     onData: (d) => {
       if (d?.t === 'welcome') return onWelcome(d)
       if (d?.t === 'full') return onEnd('La sala está llena')
@@ -722,7 +734,10 @@ export class GuestEngine extends Engine {
     for (const p of d.players) {
       seen.add(p.id)
       let m = this.mateMap.get(p.id)
-      if (!m) { m = { ...makeMate(p.id), x: p.x, y: p.y }; this.mateMap.set(p.id, m) }
+      if (!m) {
+        m = { ...makeMate(p.id), x: p.x, y: p.y }; this.mateMap.set(p.id, m)
+        if (this.playersSeen && p.id !== 1) this.notices.push(`¡${p.name || `El jugador ${p.id}`} se ha unido a la partida!`)
+      }
       if (m.loc !== p.loc) { m.x = p.x; m.y = p.y; m.vtx = m.vty = 0 } // ha cambiado de sitio: sin deslizarse
       else if (p.moving && m.tx != null) {
         // velocidad entre foto y foto: entre una y otra se le adivina el camino (llegan a tirones)
@@ -731,10 +746,11 @@ export class GuestEngine extends Engine {
         m.vty = Math.max(-cap, Math.min(cap, wrapD(p.y - m.ty, WORLD_H) / SNAP_EVERY))
       } else m.vtx = m.vty = 0
       m.tT = performance.now() / 1000
-      Object.assign(m, { loc: p.loc, tx: p.x, ty: p.y, ta: p.a, moving: p.moving, aimA: p.aimA, arm: !!p.arm, suit: p.suit, lv: p.lv, tipOff: p.tipOff, fill: p.fill, down: !!p.down })
+      Object.assign(m, { loc: p.loc, tx: p.x, ty: p.y, ta: p.a, moving: p.moving, aimA: p.aimA, arm: !!p.arm, name: p.name || '', suit: p.suit, lv: p.lv, tipOff: p.tipOff, fill: p.fill, down: !!p.down })
       if (p.id === 1) this.host = p
     }
-    for (const id of this.mateMap.keys()) if (!seen.has(id)) this.mateMap.delete(id)
+    for (const [id, m] of this.mateMap) if (!seen.has(id)) { if (id !== 1) this.notices.push(`${nameOf(m)} se ha ido de la partida`); this.mateMap.delete(id) }
+    this.playersSeen = true // a partir de la primera foto, los que aparecen son nuevos
     if (!seen.has(1)) this.host = null
     this.mates = [...this.mateMap.values()]
     // la pelea de donde estás (Luna o cueva): los enemigos y el jefe se mueven suavemente hacia donde dice el anfitrión

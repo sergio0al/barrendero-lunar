@@ -170,7 +170,7 @@ export default function Game({ slot, onExit }) {
       maxStamina: e?.maxStamina() ?? 100,
       party: e?.party() ?? 1,
       // compañeros del cooperativo que están en la superficie (para verlos en el minimapa)
-      mates: (e?.mates ?? []).filter((m) => !m.hidden).map((m) => ({ id: m.id, x: m.vx ?? m.x, y: m.vy ?? m.y, a: m.a ?? 0 })),
+      mates: (e?.mates ?? []).filter((m) => !m.hidden).map((m) => ({ id: m.id, x: m.vx ?? m.x, y: m.vy ?? m.y, a: m.a ?? 0, name: m.name || '' })),
       price: e?.price() ?? 0,
       refineRate: e ? refineRate(store.current) * e.price() : 0,
     })
