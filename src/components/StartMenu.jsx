@@ -97,7 +97,7 @@ function SlotRow({ slot, info, last, onPlay, onDelete }) {
           <span className="block text-lg font-bold text-slate-200">{t('slot.new')}</span>
           <span className="block text-xs font-semibold text-slate-500">{t('slot.slot', { n: slot })} · {t('slot.empty')}</span>
         </span>
-        <span className="bg-emerald-500 px-3 py-1.5 text-xs font-bold uppercase text-slate-950 shadow-[0_3px_0_#065f46] opacity-0 transition group-hover:opacity-100">▶ {L('Empezar', 'Start', 'Starten')}</span>
+        <span className="grid size-11 shrink-0 place-items-center rounded-full border-2 border-emerald-500/50 text-emerald-400/70 transition group-hover:scale-110 group-hover:border-emerald-400 group-hover:bg-emerald-500 group-hover:text-slate-950 group-hover:shadow-[0_0_18px_rgba(52,211,153,0.5)]"><svg viewBox="0 0 16 16" className="ml-0.5 size-4" fill="currentColor"><path d="M4 2.5v11l9-5.5z" /></svg></span>
       </button>
     )
   }
@@ -105,7 +105,7 @@ function SlotRow({ slot, info, last, onPlay, onDelete }) {
   const pct = Math.round((info.done / Math.max(1, info.zones)) * 100)
   const date = info.savedAt ? new Date(info.savedAt).toLocaleString(locale(), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : null
   return (
-    <div className={`group relative flex items-center gap-4 border-2 bg-gradient-to-r from-slate-900/95 to-slate-950/90 px-4 py-3 transition hover:-translate-y-0.5 hover:shadow-[0_8px_20px_rgba(0,0,0,0.45)] ${last ? 'border-amber-400/70 shadow-[0_0_20px_rgba(251,191,36,0.15)]' : 'border-slate-700 hover:border-slate-500'}`}>
+    <div role="button" tabIndex={0} onClick={onPlay} className={`group relative flex cursor-pointer items-center gap-4 border-2 bg-gradient-to-r from-slate-900/95 to-slate-950/90 px-4 py-3 transition hover:-translate-y-0.5 hover:shadow-[0_8px_20px_rgba(0,0,0,0.45)] ${last ? 'border-amber-400/70 shadow-[0_0_20px_rgba(251,191,36,0.15)]' : 'border-slate-700 hover:border-slate-500'}`}>
       {/* la luna de esa partida */}
       <span className="relative size-11 shrink-0 rounded-full" style={{ background: `radial-gradient(circle at 35% 30%, #fff8, transparent 45%), ${M.floor}`, boxShadow: `0 0 14px ${M.accent}55, inset -5px -5px 0 #0005` }}>
         <span className="absolute -bottom-1 -right-1 grid size-5 place-items-center bg-slate-900 text-[10px] font-bold text-slate-300 ring-1 ring-slate-600">{slot}</span>
@@ -127,15 +127,16 @@ function SlotRow({ slot, info, last, onPlay, onDelete }) {
           <span className="text-[10px] font-bold tabular-nums text-slate-400">{pct}%</span>
         </span>
       </span>
-      <button onClick={onPlay} className="group/p relative shrink-0 overflow-hidden bg-[var(--color-hazard)] px-4 py-2.5 text-sm font-bold uppercase tracking-wide text-slate-950 shadow-[0_4px_0_#92400e] transition hover:-translate-y-0.5 hover:brightness-110 hover:shadow-[0_6px_0_#92400e,0_0_18px_rgba(251,146,60,0.55)] active:translate-y-1 active:shadow-[0_1px_0_#92400e]">
-        <span className="pointer-events-none absolute inset-y-0 -left-8 w-6 -skew-x-12 bg-white/40 transition-all duration-500 group-hover/p:left-full" />
-        <span className="relative flex items-center gap-1.5"><span className="grid size-5 place-items-center bg-slate-950 text-[10px] text-[var(--color-hazard)]">▶</span>{L('Jugar', 'Play', 'Spielen')}</span>
-      </button>
+      {/* a la derecha solo un círculo de jugar que se enciende al pasar (toda la fila se puede pulsar) */}
+      <span className="grid size-11 shrink-0 place-items-center rounded-full border-2 border-[var(--color-hazard)] text-[var(--color-hazard)] transition group-hover:scale-110 group-hover:bg-[var(--color-hazard)] group-hover:text-slate-950 group-hover:shadow-[0_0_18px_rgba(251,146,60,0.6)]">
+        <svg viewBox="0 0 16 16" className="ml-0.5 size-4" fill="currentColor"><path d="M4 2.5v11l9-5.5z" /></svg>
+      </span>
+      {/* borrar: pequeño, en la esquina, solo al pasar por la fila */}
       {confirm ? (
-        <button onClick={onDelete} onMouseLeave={() => setConfirm(false)} className={`${btn} shrink-0 px-2.5 py-2.5 text-xs bg-red-600 hover:bg-red-500 text-white`}>{t('slot.sure')}</button>
+        <button onClick={(e) => { e.stopPropagation(); onDelete() }} onMouseLeave={() => setConfirm(false)} className="absolute -top-2.5 right-2 bg-red-600 px-2 py-0.5 text-[10px] font-bold uppercase text-white hover:bg-red-500">{t('slot.sure')}</button>
       ) : (
-        <button onClick={() => setConfirm(true)} title={t('slot.delete')} className="shrink-0 px-1.5 py-2 text-slate-500 opacity-60 transition hover:text-red-400 hover:opacity-100">
-          <svg viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M3 4h10M6 4V2.5h4V4M4.5 4l.7 9.5h5.6l.7-9.5" /></svg>
+        <button onClick={(e) => { e.stopPropagation(); setConfirm(true) }} title={t('slot.delete')} className="absolute -top-2.5 right-2 grid size-5 place-items-center bg-slate-800 text-slate-400 opacity-0 ring-1 ring-slate-600 transition hover:bg-red-600 hover:text-white group-hover:opacity-100">
+          <svg viewBox="0 0 16 16" className="size-3" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M3 4h10M6 4V2.5h4V4M4.5 4l.7 9.5h5.6l.7-9.5" /></svg>
         </button>
       )}
     </div>
