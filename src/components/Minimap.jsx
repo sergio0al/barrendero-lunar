@@ -82,6 +82,15 @@ const icons = {
       <path d="M8 1 L14 14 L8 10.5 L2 14 Z" fill="#fbbf24" stroke="#0f172a" strokeWidth="1.4" strokeLinejoin="round" />
     </svg>
   ),
+  // compañero del cooperativo: flecha azul con su número encima
+  mate: (a, id) => (
+    <span className="relative grid place-items-center">
+      <svg viewBox="0 0 16 16" className="size-3.5" style={{ transform: `rotate(${a + Math.PI / 2}rad)` }}>
+        <path d="M8 1 L14 14 L8 10.5 L2 14 Z" fill="#60a5fa" stroke="#0f172a" strokeWidth="1.4" strokeLinejoin="round" />
+      </svg>
+      {id != null && <span className="absolute -top-3 rounded-sm bg-slate-900/85 px-0.5 text-[8px] font-bold leading-none text-blue-200">J{id}</span>}
+    </span>
+  ),
 }
 
 // Radar (solo para mirar): 5x5 o 7x7 zonas con sus 3x3 mini-zonas, tú, la base, robots, cuevas y regalos.
@@ -160,10 +169,16 @@ export default function Minimap({ snap }) {
 
         })()}
         {mark('base', pos(START_ZONE), icons.base, 'Base lunar')}
+        {(snap.mates ?? []).map((m) => {
+          const zx = ((Math.floor(m.x / ZW) % MAP_W) + MAP_W) % MAP_W, zy = ((Math.floor(m.y / ZH) % (ZONES / MAP_W)) + ZONES / MAP_W) % (ZONES / MAP_W)
+          const fx = (((m.x % ZW) + ZW) % ZW) / ZW, fy = (((m.y % ZH) + ZH) % ZH) / ZH
+          return mark('m' + m.id, pos(zy * MAP_W + zx, fx, fy), icons.mate(m.a, m.id), 'Compañero J' + m.id)
+        })}
         {mark('me', pos(snap.sector, (snap.px % ZW) / ZW || 0, (snap.py % ZH) / ZH || 0), icons.me(snap.facing ?? -Math.PI / 2), 'Tú')}
       </div>
       <div className="mt-2 flex items-center gap-3 text-[11px] font-bold text-slate-400">
         <span className="flex items-center gap-1">{icons.me(-Math.PI / 2)} {L('tú', 'you', 'du')}</span>
+        {snap.mates?.length > 0 && <span className="flex items-center gap-1">{icons.mate(-Math.PI / 2)} {L('equipo', 'team', 'Team')}</span>}
         <span className="flex items-center gap-1">{icons.base} {L('base', 'base', 'Basis')}</span>
         <span className="flex items-center gap-1">{icons.robot} {L('robot', 'robot', 'Roboter')}</span>
         <span className="flex items-center gap-1">{icons.cave('found')} {L('cueva', 'cave', 'Höhle')}</span>
