@@ -83,12 +83,12 @@ const icons = {
     </svg>
   ),
   // compañero del cooperativo: flecha azul con su número encima
-  mate: (a, id, name) => (
+  mate: (a, id) => (
     <span className="relative grid place-items-center">
       <svg viewBox="0 0 16 16" className="size-3.5" style={{ transform: `rotate(${a + Math.PI / 2}rad)` }}>
         <path d="M8 1 L14 14 L8 10.5 L2 14 Z" fill="#60a5fa" stroke="#0f172a" strokeWidth="1.4" strokeLinejoin="round" />
       </svg>
-      {id != null && <span className="absolute -top-3 whitespace-nowrap rounded-sm bg-slate-900/85 px-0.5 text-[8px] font-bold leading-none text-blue-200">{name ? name.slice(0, 2).toUpperCase() : 'J' + id}</span>}
+      {id != null && <span className="absolute -top-3 rounded-sm bg-slate-900/85 px-0.5 text-[8px] font-bold leading-none text-blue-200">J{id}</span>}
     </span>
   ),
 }
@@ -172,7 +172,7 @@ export default function Minimap({ snap }) {
         {(snap.mates ?? []).map((m) => {
           const zx = ((Math.floor(m.x / ZW) % MAP_W) + MAP_W) % MAP_W, zy = ((Math.floor(m.y / ZH) % (ZONES / MAP_W)) + ZONES / MAP_W) % (ZONES / MAP_W)
           const fx = (((m.x % ZW) + ZW) % ZW) / ZW, fy = (((m.y % ZH) + ZH) % ZH) / ZH
-          return mark('m' + m.id, pos(zy * MAP_W + zx, fx, fy), icons.mate(m.a, m.id, m.name), m.name || 'Compañero J' + m.id)
+          return mark('m' + m.id, pos(zy * MAP_W + zx, fx, fy), icons.mate(m.a, m.id), 'Compañero J' + m.id)
         })}
         {mark('me', pos(snap.sector, (snap.px % ZW) / ZW || 0, (snap.py % ZH) / ZH || 0), icons.me(snap.facing ?? -Math.PI / 2), 'Tú')}
       </div>

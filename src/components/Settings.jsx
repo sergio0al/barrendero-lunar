@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import { btn, panel } from './Hud'
-import { cleanName, onSettings, setSetting, settings } from '../settings'
+import { onSettings, setSetting, settings } from '../settings'
 import { toggleFullscreen } from '../ui'
 import { sfx } from '../game/audio'
-import { L, LANGS, useLang } from '../i18n'
+import { LANGS, useLang } from '../i18n'
 
 function Toggle({ on, onChange }) {
   return (
@@ -49,18 +49,6 @@ export default function Settings({ onClose }) {
               {LANGS.map((l) => (
                 <button key={l.id} onClick={() => setSetting('lang', l.id)} className={`${btn} flex-1 py-1.5 text-sm border ${v.lang === l.id ? 'bg-emerald-500/30 border-emerald-400 text-white' : 'bg-slate-800 border-slate-600 text-slate-300 hover:bg-slate-700'}`}>{l.name}</button>
               ))}
-            </div>
-            <span className="ui-label mt-4 block">{L('Tu nombre (cooperativo)', 'Your name (co-op)', 'Dein Name (Koop)')}</span>
-            <div className="py-2 border-b border-white/5">
-              <input
-                value={v.name ?? ''}
-                maxLength={12}
-                onChange={(e) => setSetting('name', e.target.value.slice(0, 12))}
-                onBlur={(e) => setSetting('name', cleanName(e.target.value))}
-                onKeyDown={(e) => e.stopPropagation()}
-                placeholder={L('Sin nombre: te verán como J2, J3…', 'No name: others see J2, J3…', 'Ohne Namen: J2, J3…')}
-                className="w-full bg-slate-900 border border-slate-600 px-3 py-2 text-sm font-bold text-white placeholder:font-normal placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
-              />
             </div>
             <span className="ui-label mt-4 block">{t('set.sound')}</span>
             <Row label={t('set.music')}><Slider value={v.music} onChange={set('music')} /></Row>
