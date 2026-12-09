@@ -2,7 +2,7 @@ import { CELL, UNIT, fmt, stats, tool } from './config'
 import { HANDLE, drawTool } from './tools'
 import { BASE, BIG, DONE_AT, MAP_W, START_ZONE, WORLD_H, WORLD_W, ZH, ZONES, ZW, average, decode, encode, mod, resample, wrapD, zoneAt, zoneDist, moonMapSize, setMapSize } from './map'
 import { ROBOTS, drawRobot } from './robots'
-import { COLD_CAVE, COLD_DRAIN, COLD_MAX, COLD_WARM, FREEZE_T, HEATER_R, ICE_TEXT, clearGeysers, coldK, geyserOf, glide, hasGrip, iceMove, isIce, isWarm, migrateIce, nearGeyser, robotIceK, snowK } from './ice'
+import { COLD_CAVE, COLD_DRAIN, COLD_MAX, coldRamp, COLD_WARM, FREEZE_T, HEATER_R, ICE_TEXT, clearGeysers, coldK, geyserOf, glide, hasGrip, iceMove, isIce, isWarm, migrateIce, nearGeyser, robotIceK, snowK } from './ice'
 import { drawColdBar, drawFrost, drawGeyser, drawIceBlock, drawSnow } from './iceDraw'
 import { canisterScale, drawDustParticle, drawSweepCombo, sweepJuice, tickSweepFx } from './sweepfx'
 import { moon } from './moons'
@@ -1144,30 +1144,18 @@ export class Engine {
   }
 
   // ---------- lo nuevo de cada luna ----------
-  // Al pasar de luna, s.newRooms = salas con cosas nuevas a la venta. Al entrar en una de ellas vas hacia
-  // su encargado y te cuenta lo nuevo; si llegas a la sala del medio (la Tolva) te lleva por todas las que
-  // tienen novedades, una detrás de otra. Devuelve true si empieza el paseo
+  // Al pasar de luna, s.newRooms = salas con cosas nuevas a la venta. Un solo aviso: al llegar a la Tolva
+  // (extracción de polvo) su encargado te dice que mires las tiendas, y con eso queda visto todo.
+  // Devuelve true si empieza el aviso
   checkNews() {
     const s = this.s
     const room = roomAt(s.ix, s.iy)
     if (this.paused || this.trans || this.cut || this.roomNews || this.roomIntro || room === this.lastRoom) return false
     this.lastRoom = room
-    const pending = (s.newRooms ?? []).filter((id) => !isLocked(id))
-    if (!pending.length || !room) return false
-    if (pending.includes(room)) this.newsQ = [room]
-    else if (room === 'tolva') { // la más cercana primero (y desde ella, la siguiente más cercana…)
-      const order = []
-      let at = [s.ix, s.iy]
-      const left = [...pending]
-      while (left.length) {
-        left.sort((a, b) => (basePath(...at, a)?.length ?? 99) - (basePath(...at, b)?.length ?? 99))
-        const id = left.shift()
-        order.push(id)
-        const r = ROOMS.find((q) => q.id === id)
-        at = [r.px, r.py]
-      }
-      this.newsQ = order
-    } else return false
+    if (!(s.newRooms ?? []).length || !room) return false
+    // un solo aviso: en la Tolva (extracción de polvo) te dicen que mires las tiendas, y ya
+    if (room === 'tolva') this.newsQ = ['tolva']
+    else return false
     return this.nextNews()
   }
   nextNews() {
@@ -1202,7 +1190,7 @@ export class Engine {
     if (host) host.cue = null
     this.cut = null
     this.roomNews = null
-    s.newRooms = (s.newRooms ?? []).filter((x) => x !== id)
+    s.newRooms = id === 'tolva' ? [] : (s.newRooms ?? []).filter((x) => x !== id) // el aviso de la Tolva vale por todas
     this.lastRoom = roomAt(s.ix, s.iy)
     if (this.newsQ?.length) this.nextNews()
   }
@@ -1511,7 +1499,9 @@ export class Engine {
     dmg *= partyDmg(this.party()) * moonDmg(this.s.moon) // con más jugadores y en lunas avanzadas, todo pega más
     if (who?.p) return this.hurtMate(who, dmg)
     if (this.god || this.down) return // modo dios (menú de administrador) · derribado contra el jefe final
-    if (rideIdx(this.s) >= SUPER && this.s.scene === 'moon' && !this.final) return // escudo de la supernave (en la superficie; contra el jefe final no sirve)
+    // escudo de la Supernave: solo ella (no las naves de las lunas siguientes, que van detrás en la lista) y solo
+    // en la primera luna, que es la suya; en la superficie y nunca contra el jefe final
+    if (rideIdx(this.s) === SUPER && this.s.moon === 0 && this.s.scene === 'moon' && !this.final) return
     this.s.hp -= dmg
     this.regenWait = 4
     this.hurtFlash = 1
@@ -1545,21 +1535,25 @@ export class Engine {
   // (lo calcula su propio navegador; los golpes de los bichos le llegan con chill)
   tickCold(dt) {
     const s = this.s
-    if (!isIce(s.moon) || this.moonTrans) { this.cold = COLD_MAX; this.frozen = 0; return }
+    if (!isIce(s.moon) || this.moonTrans) { this.cold = COLD_MAX; this.frozen = 0; this.coldT = 0; return }
     if (this.frozen > 0) {
       this.frozen -= dt
       if (this.frozen <= 0) this.cold = 40
       return
     }
-    if (this.warmHere()) this.cold = Math.min(COLD_MAX, this.cold + COLD_WARM * dt)
+    if (this.warmHere()) { this.cold = Math.min(COLD_MAX, this.cold + COLD_WARM * dt); this.coldT = 0 }
     // nave caliente (Rompehielos, Aurora…): fuera no te congelas; contra el Glaciar Vivo (a pie) solo pasas la mitad de frío
     else if ((!isWarm(s) || this.final) && !this.dead && !this.god && s.scene !== 'base') {
       const gear = (tool(s.lv.size).warmK ?? 1) * (this.final && isWarm(s) ? 0.5 : 1)
       // contra el jefe el equipo como mucho te quita la mitad del frío (las hogueras siguen haciendo falta)
       const k = coldK(s) * (s.scene === 'cave' ? COLD_CAVE : 1) * (this.final ? Math.max(0.5, gear) : gear) * (this.final?.chillK ?? 1)
 
-
-      this.cold -= COLD_DRAIN * k * dt
+      // cuanto más rato seguido pasas frío, más aprieta (sube cada 20 s; ver coldRamp)
+      const before = coldRamp(this.coldT)
+      this.coldT = (this.coldT || 0) + dt
+      const ramp = coldRamp(this.coldT)
+      if (ramp > before) this.notices.push(`El frío aprieta: te congelas un ${Math.round((ramp - 1) * 100)} % más rápido. Busca calor`)
+      this.cold -= COLD_DRAIN * k * ramp * dt
     }
     if (this.cold <= 0) this.freeze()
     if (this.cold < 30 && !this.coldWarned) { this.coldWarned = true; this.notices.push(ICE_TEXT.cold) }
@@ -1621,7 +1615,7 @@ export class Engine {
   hurtMate(m, dmg) {
     const p = m.p
     if (m.down) return
-    if (rideIdx(p) >= SUPER && this.s.scene === 'moon' && !this.final) return // escudo de la supernave
+    if (rideIdx(p) === SUPER && this.s.moon === 0 && this.s.scene === 'moon' && !this.final) return // escudo de la Supernave (ver hurt)
     p.hp -= dmg
     m.regenWait = 4
   }

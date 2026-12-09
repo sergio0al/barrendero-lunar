@@ -20,7 +20,11 @@ function Portrait({ m }) {
 export default function RoomNews({ room, moonLv, more, onClose, onSkip }) {
   const r = ROOMS.find((x) => x.id === room)
   const m = CREW.find((c) => c.room === room)
-  const items = moonUnlocks(moonLv).filter((it) => it.roomId === room)
+  const all = moonUnlocks(moonLv)
+  // en la Tolva (el único aviso): qué tiendas tienen cosas nuevas
+  const hub = room === 'tolva'
+  const shops = hub ? [...new Set(all.map((it) => it.roomId))].map((id) => ROOMS.find((x) => x.id === id)).filter(Boolean) : []
+  const items = all.filter((it) => it.roomId === room)
   const closeRef = useRef(onClose)
   useEffect(() => { closeRef.current = onClose })
   useEffect(() => { sfx('talk') }, [])
@@ -41,8 +45,15 @@ export default function RoomNews({ room, moonLv, more, onClose, onSkip }) {
               <span className="ui-label" style={{ color: r.color }}>{tr(r.name)} · {tr(r.sub)}</span>
             </div>
             <p className="mt-1.5 text-[15px] leading-snug text-slate-200">
-              «{L('¡Eh! Con los materiales de esta luna ya fabricamos cosas nuevas. Mira lo que tenemos:', 'Hey! With this moon’s materials we can make new things. Look what we’ve got:', 'He! Mit dem Material dieses Mondes bauen wir neue Sachen. Schau, was wir haben:')}»
+              «{hub
+                ? L('¡Eh! Con los materiales de esta luna las tiendas de la base ya tienen cosas nuevas. Date una vuelta y míralas:', 'Hey! With this moon’s materials the base shops have new things. Go take a look:', 'He! Mit dem Material dieses Mondes haben die Läden der Basis neue Sachen. Schau sie dir an:')
+                : L('¡Eh! Con los materiales de esta luna ya fabricamos cosas nuevas. Mira lo que tenemos:', 'Hey! With this moon’s materials we can make new things. Look what we’ve got:', 'He! Mit dem Material dieses Mondes bauen wir neue Sachen. Schau, was wir haben:')}»
             </p>
+            {hub && (
+              <div className="mt-2.5 flex flex-wrap gap-1.5">
+                {shops.map((r2) => <span key={r2.id} className="rounded-[2px] px-2 py-0.5 text-[12px] font-bold ring-1 ring-white/15" style={{ color: r2.color }}>{tr(r2.name)}</span>)}
+              </div>
+            )}
             <ul className="mt-2.5 space-y-1.5">
               {items.map((it) => (
                 <li key={it.name} className="flex gap-2 text-sm">

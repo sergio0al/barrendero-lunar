@@ -72,7 +72,7 @@ export function moonTips(m) {
   if (isIce(m)) {
     add('intro', '¡Bienvenido a la Luna Glacial!', ICE_TEXT.intro)
     add('slide', 'El hielo resbala', 'Tu nave patina sobre el hielo y tarda en frenar: suelta antes de llegar a donde quieres. Las naves con clavos no resbalan.')
-    add('cold', 'Frío y congelación', 'Fuera de la base vas perdiendo calor (la barra azul). Si se vacía te congelas: caliéntate en un géiser humeante, junto a una baliza o dentro de la base.')
+    add('cold', 'Frío y congelación', 'Fuera de la base vas perdiendo calor (la barra azul). Si se vacía te congelas: caliéntate en un géiser humeante, junto a una baliza o dentro de la base. Cada 20 segundos seguidos pasando frío, aprieta más.')
     add('snow', 'Nieve compacta', 'Hay zonas de nieve dura que cuestan mucho más de barrer. Con el equipo de hielo de la base se barren mejor.')
   } else {
     add('intro', `¡Bienvenido a la ${M.name}!`, `Una luna nueva llena de polvo. Aquí el polvo vale ×${fmt(M.mult)}.`)

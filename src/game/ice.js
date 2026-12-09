@@ -46,6 +46,10 @@ export function iceMove(pl, dx, dy, speed, dt, slip) {
 export const COLD_MAX = 100
 export const COLD_DRAIN = 100 / 80 // por segundo en la superficie (80 s de frío y te congelas)
 export const COLD_CAVE = 0.6 // en las cuevas de hielo hace algo menos de frío
+// cada 20 s seguidos pasando frío (sin calentarte) el frío aprieta un 25 % más; al calentarte vuelve a empezar
+export const COLD_STEP_T = 20
+export const COLD_STEP_K = 0.25
+export const coldRamp = (t) => 1 + COLD_STEP_K * Math.floor((t || 0) / COLD_STEP_T)
 export const COLD_WARM = 45 // por segundo junto a algo caliente
 export const FREEZE_T = 1.8 // s congelado
 export const WARM_R = 230 // radio de calor de un géiser
