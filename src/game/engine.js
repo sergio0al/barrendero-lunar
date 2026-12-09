@@ -12,7 +12,7 @@ import { renderRock } from './surface'
 import { atBaseDoor, drawBase, pushBase, underBase } from './station'
 import { SUPER, brushOffset, drawVehicle, rideIdx, vehicle, vehicleExtras } from './vehicles'
 import { trailDraw, trailTick } from './drive'
-import { ENEMY_COL, banner, bitBurst, coinBurst, comboKill, confetti, drawJuice, flash, tickJuice } from './juice'
+import { ENEMY_COL, banner, bitBurst, coinBurst, comboKill, drawJuice, flash, tickJuice } from './juice'
 import { SPIN_MOON, SPIN_NEW, addSpin, spin, tickSpins, wheelPrompt } from './roulette'
 import { ENTRY, IH, IW, ROOMS, basePath, canWalk, drawInteriorDynamic, isExit, isLocked, lockedDoorNear, machineNear, nearDesk, nearWheel, padAt, renderInterior, roomAt, roomEntry, setUnlocked } from './interior'
 import { ENEMIES, MAX_HP, WEAPONS, drawBlast, drawBullet, drawChest, drawCrystal, drawEnemy, drawOrb, drawWeapon, GRIP, iceType, makeEnemy, moonDmg, moonK, partyDmg, partyHp, weapon } from './aliens'
@@ -1472,6 +1472,16 @@ export class Engine {
     this.selling = s.scene === 'base' && this.pad === 'tolva' && s.bucket > 0
     if (!this.selling) {
       if (this.sellAcc > 0) this.flushSell()
+      // se acabó la venta: cartel con lo ganado, destello y chispas en la Tolva
+      if (this.sellTotal >= 1) {
+        const tv = ROOMS.find((r) => r.id === 'tolva')
+        banner(this, '¡VENDIDO!', '#4ade80', 48, `+${fmt(Math.floor(this.sellTotal))} MONEDAS`, 'sell')
+        flash(this, 0.18, '74,222,128')
+        bitBurst(this, 'base', tv.px, tv.py, '#fde047', 30, 380)
+        coinBurst(this, 'base', tv.px, tv.py - 40, this.sellTotal, 2)
+        sfx('streak', 30)
+      }
+      this.sellTotal = 0
       return
     }
     const kg = Math.min(s.bucket, stats.drain(s.lv.drain) * (this.buffs.express ? 5 : 1) * dt)
@@ -1480,6 +1490,7 @@ export class Engine {
     s.coins += kg * this.price()
     this.stat('sold', kg)
     this.sellAcc = (this.sellAcc || 0) + kg * this.price()
+    this.sellTotal = (this.sellTotal || 0) + kg * this.price()
     this.sellFloat -= dt
     if (this.sellFloat <= 0 || s.bucket === 0) this.flushSell()
   }
@@ -1492,7 +1503,8 @@ export class Engine {
       if (live) { this.sellF.n += Math.floor(this.sellAcc); this.sellF.t = Math.min(this.sellF.t, 0.4); this.sellF.bump = 1; this.sellF.scale = Math.min(1.5, (this.sellF.scale || 1) + 0.04) }
       else { this.sellF = { base: true, x: tv.px, y: tv.py - 80, t: 0, n: Math.floor(this.sellAcc), text: '' }; this.floats.push(this.sellF) }
       sfx('coin') // una moneda cada vez que el número de arriba sube
-      coinBurst(this, 'screen', this.W / 2, this.H / 2 - 20, this.sellAcc) // y salen volando al contador
+      coinBurst(this, 'base', tv.px, tv.py - 40, this.sellAcc) // salen de la Tolva y vuelan al contador
+      bitBurst(this, 'base', tv.px, tv.py, '#94a3b8', 8, 160, false) // el polvo cae en la Tolva
     }
     this.sellAcc = 0
     this.sellFloat = 0.4
@@ -1732,8 +1744,10 @@ export class Engine {
     }
     if (!this.ghost) this.stat('bossKills')
     this.floats.push({ cave: true, x: b.x, y: b.y - 40, t: 0, text: `+${shown}` })
-    banner(this, '¡JEFE DERROTADO!', '#fde047', 52, B.name.toUpperCase()); confetti(this, 160); flash(this, 0.45, '253,224,71')
-    bitBurst(this, 'cave', b.x, b.y, '#fde047', 40, 520)
+    banner(this, '¡JEFE DERROTADO!', '#fde047', 52, B.name.toUpperCase(), 'boss'); flash(this, 0.45, '253,224,71')
+    bitBurst(this, 'cave', b.x, b.y, '#fde047', 50, 560); bitBurst(this, 'cave', b.x, b.y, '#ffffff', 20, 320)
+    coinBurst(this, 'cave', b.x, b.y, shown, 3) // lluvia de monedas
+    this.slow = Math.max(this.slow || 0, 0.25); this.critKick = Math.min(14, (this.critKick || 0) + 12)
     this.caveNotice(wantPart ? `¡${B.name} derrotado! Ha soltado una pieza de la nave: la recoge uno que no la tenga` : `¡${B.name} derrotado! +${fmt(shown)} monedas`, true)
   }
 
@@ -2032,6 +2046,7 @@ export class Engine {
         const dmg = b.dmg * (crit ? CRIT_MULT : 1) * (T.armor && !b.heat ? T.armor : 1) * volcBullet(this, e, T, b) // armadura de hielo: solo el calor la rompe bien · frío contra el fuego
         e.hp -= dmg
         this.dmgFloat(e.x, e.y - T.r, dmg, crit)
+        if (!this.ghost) bitBurst(this, s.scene === 'cave' ? 'cave' : 'moon', b.x, b.y, ENEMY_COL[e.type] ?? '#a3e635', crit ? 10 : 5, crit ? 260 : 150, crit) // trocitos al impactar
         e.hit = 0.15
         if (b.freeze) e.slow = b.freeze // carámbanos: lo dejan lento
         b.hits.add(e)
@@ -2047,6 +2062,7 @@ export class Engine {
           const dmg = b.dmg * (crit ? CRIT_MULT : 1)
           boss.hp -= dmg
           this.dmgFloat(boss.x, boss.y - BOSSES[boss.i].r, dmg, crit)
+          if (!this.ghost) bitBurst(this, 'cave', b.x, b.y, crit ? '#fde047' : '#f8fafc', crit ? 12 : 6, crit ? 300 : 170, crit)
         } else this.dmgFloat(boss.x, boss.y - BOSSES[boss.i].r, 0, false, 'ESCUDO')
         boss.hit = 0.15
         b.hits.add(boss)
@@ -2539,6 +2555,7 @@ export class Engine {
     F.hp -= dmg
     F.hit = 0.12
     this.dmgFloat(wx, wy, dmg, crit)
+    bitBurst(this, 'moon', b.x, b.y, crit ? '#fde047' : '#fca5a5', crit ? 12 : 6, crit ? 300 : 170, crit)
     if (F.hp <= 0) this.finalDies()
   }
 
@@ -2581,6 +2598,8 @@ export class Engine {
     for (const m of this.mates) if (m.p) { addSpin(m.p); this.tell(m.p, SPIN_MOON) }
     const coins = Math.round(5000 * this.price() * (1 + s.moon))
     s.coins += coins
+    banner(this, '¡NÚCLEO DERROTADO!', '#fde047', 56, `+${fmt(coins)} MONEDAS`, 'boss'); flash(this, 0.5, '253,224,71')
+    coinBurst(this, 'screen', this.W / 2, this.H / 2, coins, 4)
     for (const m of this.mates) if (m.p) {
       const c = Math.round(5000 * this.price(m.p) * (1 + s.moon))
       m.p.coins += c
@@ -3033,7 +3052,7 @@ export class Engine {
 
     if (!this.pl.moving || this.trans) this.staminaMul(dt, false) // quieto (o entrando/saliendo): recuperas estamina
     this.updateShards(dt)
-    tickJuice(this, dt) // monedas que vuelan, combos, confeti, carteles…
+    tickJuice(this, dt) // monedas que vuelan, combos, carteles, destellos…
     this.updateLost(dt)
     this.lavaChk = (this.lavaChk ?? 0) - dt
     if (this.lavaChk <= 0 && s.scene === 'moon') { this.lavaChk = 1; this.fixLavaRock() } // la arena de la piedra, siempre libre (partidas de antes incluidas)
@@ -3106,7 +3125,7 @@ export class Engine {
           this.dustClears?.add(i)
           c = 1
           const mine = i === zoneAt(s.px, s.py) // si es el tuyo, sale encima de ti
-          if (mine && s.scene === 'moon' && !this.final) { confetti(this, 110); flash(this, 0.25, '253,224,71'); banner(this, '¡SECTOR LIMPIO!', '#fde047', 46) } // el tuyo: cartel grande y confeti
+          if (mine && s.scene === 'moon' && !this.final) { flash(this, 0.25, '253,224,71'); banner(this, '¡SECTOR LIMPIO!', '#fde047', 46); bitBurst(this, 'moon', s.px, s.py, '#fde047', 36, 480) } // el tuyo: cartel grande y estallido dorado
           else this.floats.push({ x: zoneX(i) + ZW / 2, y: zoneY(i) + ZH / 2, t: 0, life: 2, text: '¡SECTOR LIMPIO!' })
         }
         this.zoneClean[i] = c
@@ -3125,6 +3144,12 @@ export class Engine {
 
   // ---------- dibujo ----------
   // Posición en pantalla de un punto del mundo (el barrendero siempre está en el centro)
+  // Lo mismo dentro de la base (la cámara no baja más allá del borde de abajo, ver drawInteriorScene)
+  baseScreen(x, y) {
+    const camY = Math.min(this.s.iy, Math.max(this.H / 2, IH - this.H / 2))
+    return [this.W / 2 + x - this.s.ix, this.H / 2 + y - camY]
+  }
+
   toScreen(x, y) {
     return [this.W / 2 + wrapD(x - this.s.px, WORLD_W), this.H / 2 + wrapD(y - this.s.py, WORLD_H)]
   }
@@ -3979,9 +4004,9 @@ export class Engine {
     else if (same && now.enemies < A.enemies && !now.boss) sfx('pop') // lo ha derribado otro (o ha explotado)
     if (now.crystals > A.crystals) sfx('pick')
     if (now.minerals > A.minerals) sfx('mine')
-    if (now.quests > A.quests) { sfx('questDone'); confetti(this, 70); banner(this, '¡ENCARGO COMPLETADO!', '#4ade80', 34) }
+    if (now.quests > A.quests) { sfx('questDone'); flash(this, 0.15, '74,222,128'); banner(this, '¡ENCARGO COMPLETADO!', '#4ade80', 34) }
     else if (now.rescued > A.rescued || now.done > A.done) sfx('zone')
-    if (now.coins < A.coins - 0.5 && same) confetti(this, 45, this.W / 2, this.H / 2) // has comprado algo
+    if (now.coins < A.coins - 0.5 && same) bitBurst(this, 'screen', this.W / 2, this.H / 2, '#fde047', 22, 300) // has comprado algo: chispas doradas
     if (now.minerals > A.minerals) flash(this, 0.12, '186,230,253')
     if (now.quest && !A.quest) sfx('accept')
     if (now.offer && !A.offer) sfx('notify') // un astronauta tiene un encargo para ti

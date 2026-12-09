@@ -1,15 +1,15 @@
 // Más gustito: monedas que saltan y vuelan al contador de arriba, combos al derribar bichos seguidos,
-// estallidos de trocitos, numeritos al barrer, rachas, confeti, destellos y un brillo en los bordes
+// estallidos de trocitos, numeritos al barrer, rachas, destellos y un brillo en los bordes
 // de la pantalla cuando llevas una racha larga.
 // Todo vive en eng.jz y se dibuja encima de la escena (drawJuice, al final de draw()).
 // Las cosas «del mundo» guardan dónde están (where = moon | cave) y se pasan a pantalla en cada fotograma.
 import { fmt } from './config'
 import { sfx } from './audio'
 
-const MAX_COINS = 90, MAX_BITS = 260, MAX_NUMS = 40, MAX_CONF = 220
+const MAX_COINS = 110, MAX_BITS = 320, MAX_NUMS = 40
 
 export function jz(eng) {
-  return (eng.jz ??= { coins: [], bits: [], nums: [], conf: [], banners: [], flash: 0, flashC: '255,255,255', edge: 0, edgeC: [253, 224, 71], combo: { n: 0, at: -1e9 }, target: null, targetAt: -1e9 })
+  return (eng.jz ??= { coins: [], bits: [], nums: [], banners: [], flash: 0, flashC: '255,255,255', edge: 0, edgeC: [253, 224, 71], combo: { n: 0, at: -1e9 }, target: null, targetAt: -1e9 })
 }
 
 // ---------------------------------------------------------------- coordenadas
@@ -19,6 +19,7 @@ function toScreen(eng, where, x, y) {
   if (where !== here(eng)) return null
   if (where === 'cave') return [eng.W / 2 + x - eng.s.cx, eng.H / 2 + y - eng.s.cy]
   if (where === 'moon') return eng.toScreen(x, y)
+  if (where === 'base') return eng.baseScreen(x, y)
   return null
 }
 // El contador de monedas del marcador (en coordenadas del lienzo). Se busca cada poco por si cambia.
@@ -39,23 +40,23 @@ function coinTarget(eng) {
 
 // ---------------------------------------------------------------- lanzar efectos
 // Monedas que saltan desde (x, y) y vuelan al contador. Cuantas más monedas ganas, más salen.
-export function coinBurst(eng, where, x, y, amount) {
+export function coinBurst(eng, where, x, y, amount, more = 1) {
   const J = jz(eng)
-  const n = Math.max(2, Math.min(14, Math.round(2 + Math.log10(Math.max(1, amount)) * 2.4)))
+  const n = Math.round(Math.max(2, Math.min(14, Math.round(2 + Math.log10(Math.max(1, amount)) * 2.4))) * more)
   for (let i = 0; i < n && J.coins.length < MAX_COINS; i++) {
-    const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.4, v = 140 + Math.random() * 200
+    const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.4, v = (140 + Math.random() * 200) * (more > 1 ? 1.5 : 1)
     J.coins.push({ where, x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0, burst: 0.32 + Math.random() * 0.22, spin: Math.random() * 6, s: 4.5 + Math.random() * 2.5, home: null })
   }
 }
 
 // Estallido de trocitos (al derribar un bicho, romper algo…)
-export function bitBurst(eng, where, x, y, color, n = 16, speed = 260) {
+export function bitBurst(eng, where, x, y, color, n = 16, speed = 260, ring = true) {
   const J = jz(eng)
   for (let i = 0; i < n && J.bits.length < MAX_BITS; i++) {
     const a = Math.random() * Math.PI * 2, v = speed * (0.35 + Math.random() * 0.8)
     J.bits.push({ where, x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0, life: 0.45 + Math.random() * 0.4, s: 2 + Math.random() * 3.5, color: Math.random() < 0.25 ? '#ffffff' : color, rot: Math.random() * 6, ring: false })
   }
-  J.bits.push({ where, x, y, t: 0, life: 0.35, ring: true, color, r: 10 + n })
+  if (ring) J.bits.push({ where, x, y, t: 0, life: 0.35, ring: true, color, r: 10 + n })
 }
 
 // Numerito que sale de la herramienta mientras barres
@@ -78,18 +79,6 @@ export function banner(eng, text, color = '#fde047', size = 40, sub = '', key = 
 export function flash(eng, k = 0.35, rgb = '255,255,255') {
   const J = jz(eng)
   if (k > J.flash) { J.flash = k; J.flashC = rgb }
-}
-
-// Confeti que cae desde arriba (sector limpio, compras, encargos…)
-export function confetti(eng, n = 90, x = null, y = null) {
-  const J = jz(eng)
-  const cols = ['#facc15', '#f472b6', '#38bdf8', '#4ade80', '#fb923c', '#c084fc', '#ffffff']
-  for (let i = 0; i < n && J.conf.length < MAX_CONF; i++) {
-    const fromTop = x == null
-    const a = fromTop ? Math.PI / 2 + (Math.random() - 0.5) * 0.6 : -Math.PI / 2 + (Math.random() - 0.5) * 2.2
-    const v = fromTop ? 60 + Math.random() * 160 : 260 + Math.random() * 320
-    J.conf.push({ x: fromTop ? Math.random() * eng.W : x, y: fromTop ? -10 - Math.random() * 120 : y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0, life: 2.2 + Math.random() * 1.2, w: 5 + Math.random() * 5, h: 3 + Math.random() * 4, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 14, c: cols[(Math.random() * cols.length) | 0] })
-  }
 }
 
 // ---------------------------------------------------------------- combos al derribar bichos
@@ -132,9 +121,31 @@ function scanFloats(eng) {
   }
 }
 
+// Jefes: al enfurecerse o cambiar de fase, cartel rojo, destello y sacudida
+function watchBosses(eng) {
+  const J = jz(eng), b = eng.boss
+  const k = b ? (b.phase || 0) + (b.hp < b.max / 2 ? 1 : 0) : -1
+  if (b && J.bossK != null && k > J.bossK && J.bossId === b) {
+    banner(eng, k >= 2 && b.phase >= 1 ? '¡FASE FINAL!' : '¡FURIOSO!', '#f87171', 46, '', 'boss')
+    flash(eng, 0.3, '248,113,113')
+    eng.critKick = Math.min(12, (eng.critKick || 0) + 8)
+    bitBurst(eng, 'cave', b.x, b.y, '#f87171', 30, 420)
+    sfx('roar')
+  }
+  J.bossK = k; J.bossId = b
+  const F = eng.final
+  const fp = F && F.state === 'fight' ? F.phase : -1
+  if (F && J.finalP != null && fp > J.finalP && J.finalP >= 0) {
+    banner(eng, `FASE ${fp + 1}`, '#f87171', 50, '¡SE ENFURECE!', 'boss')
+    flash(eng, 0.35, '248,113,113')
+  }
+  J.finalP = fp
+}
+
 export function tickJuice(eng, dt) {
   const J = jz(eng)
   scanFloats(eng)
+  watchBosses(eng)
   for (const c of J.coins) {
     c.t += dt; c.spin += dt * 12
     if (!c.home) {
@@ -156,8 +167,6 @@ export function tickJuice(eng, dt) {
   J.bits = J.bits.filter((b) => b.t < b.life)
   for (const q of J.nums) q.t += dt
   J.nums = J.nums.filter((q) => q.t < q.life)
-  for (const q of J.conf) { q.t += dt; q.x += q.vx * dt; q.y += q.vy * dt; q.vx *= 1 - dt * 1.5; q.vy = q.vy * (1 - dt * 1.5) + 140 * dt; q.rot += q.vr * dt }
-  J.conf = J.conf.filter((q) => q.t < q.life && q.y < eng.H + 20)
   for (const b of J.banners) { b.t += dt; b.pop = Math.max(0, b.pop - dt * 5) }
   J.banners = J.banners.filter((b) => b.t < b.life)
   J.flash = Math.max(0, J.flash - dt * 2.8)
@@ -238,14 +247,6 @@ export function drawJuice(g, eng, t) {
       coin(g, x, y, c.s * (1 - k * 0.35), c.spin)
     }
   }
-  // confeti
-  for (const q of J.conf) {
-    g.globalAlpha = Math.min(1, (q.life - q.t) / 0.5)
-    g.save(); g.translate(q.x, q.y); g.rotate(q.rot); g.scale(1, Math.cos(q.rot * 1.7))
-    g.fillStyle = q.c; g.fillRect(-q.w / 2, -q.h / 2, q.w, q.h)
-    g.restore()
-  }
-  g.globalAlpha = 1
   // carteles
   J.banners.forEach((b, i) => {
     const k = b.t / b.life

@@ -12,6 +12,33 @@ const pt = (d, r) => [R + Math.cos(rad(d)) * r, R + Math.sin(rad(d)) * r]
 const sliceAt = (deg) => { const a = ((deg % 360) + 360) % 360; return SLICES.findIndex((s) => a >= s.a0 && a < s.a1) }
 const ease = (x) => 1 - (1 - x) ** 4 // frena despacio al final
 
+// Premio: destello, lluvia de monedas que caen, chispas que salen de la rueda y el número que sube
+function PrizeFx({ kind, coins }) {
+  const [n, setN] = useState(0)
+  useEffect(() => {
+    if (!coins) return
+    const t0 = performance.now(), dur = kind === 'big' ? 1400 : 800
+    let raf
+    const step = (now) => { const k = Math.min(1, (now - t0) / dur); setN(Math.round(coins * (1 - (1 - k) ** 3))); if (k < 1) raf = requestAnimationFrame(step) }
+    raf = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(raf)
+  }, [coins, kind])
+  const [rain] = useState(() => Array.from({ length: kind === 'big' ? 46 : kind === 'win' ? 20 : 0 }, () => ({ x: Math.random() * 100, d: Math.random() * (kind === 'big' ? 1.2 : 0.6), s: 14 + Math.random() * 14, t: 1.1 + Math.random() * 0.9, r: (Math.random() - 0.5) * 720 })))
+  const [sparks] = useState(() => { const N = kind === 'lose' ? 0 : kind === 'big' ? 28 : 16; return Array.from({ length: N }, (_, i) => { const ang = (i / N) * Math.PI * 2 + Math.random() * 0.3, d = 120 + Math.random() * 120; return { x: Math.cos(ang) * d, y: Math.sin(ang) * d, c: ['#fde047', '#f472b6', '#ffffff', '#fb923c'][i % 4] } }) })
+  return (
+    <>
+      {kind !== 'lose' && <div className={`prize-flash ${kind === 'big' ? 'prize-flash-big' : ''}`} />}
+      <div className="pointer-events-none absolute left-[170px] top-[175px] max-sm:left-1/2 max-sm:top-[190px]">
+        {sparks.map((p, i) => <span key={i} className="prize-spark" style={{ '--x': `${p.x}px`, '--y': `${p.y}px`, background: p.c }} />)}
+      </div>
+      <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-[8px]">
+        {rain.map((c, i) => <span key={i} className="coin-rain" style={{ left: `${c.x}%`, width: c.s, height: c.s, animationDelay: `${c.d}s`, animationDuration: `${c.t}s`, '--r': `${c.r}deg` }} />)}
+      </div>
+      {coins > 0 && <div className={`prize-count ${kind === 'big' ? 'prize-count-big' : ''}`}><Coin className="size-8" /> +{fmt(n)}</div>}
+    </>
+  )
+}
+
 // Ruleta de la base: gira hasta el premio que ha decidido el motor (el anfitrión, si juegas online)
 export default function Roulette({ snap, onSpin, onClose }) {
   const [rot, setRot] = useState(0) // giro de la rueda (grados, sentido horario)
@@ -87,7 +114,8 @@ export default function Roulette({ snap, onSpin, onClose }) {
   return (
     <div className="absolute inset-0 z-20 grid place-items-center bg-slate-950/70 backdrop-blur-sm font-game text-white" onMouseDown={onClose}>
       <div
-        className="relative w-[min(760px,94%)] rounded-[8px] border-4 border-amber-400/80 bg-gradient-to-b from-[#3b0a2a] to-[#1a0614] px-6 py-5 shadow-2xl"
+        key={phase === 'done' ? 'done' + rid : 'wheel'}
+        className={`relative w-[min(760px,94%)] rounded-[8px] border-4 border-amber-400/80 bg-gradient-to-b from-[#3b0a2a] to-[#1a0614] px-6 py-5 shadow-2xl ${phase === 'done' && pr ? (pr.id === 'none' ? 'wheel-nope' : big ? 'wheel-shake-big' : 'wheel-shake') : ''}`}
         style={{ boxShadow: '0 0 60px rgba(236,72,153,0.25), 0 20px 60px rgba(0,0,0,0.6)' }}
         onMouseDown={(e) => e.stopPropagation()}
       >
@@ -165,6 +193,7 @@ export default function Roulette({ snap, onSpin, onClose }) {
             </ul>
           </div>
         </div>
+        {phase === 'done' && pr && <PrizeFx key={rid} kind={pr.id === 'none' ? 'lose' : big ? 'big' : 'win'} coins={res.coins} />}
         <div className="mt-3 flex items-center gap-3 text-xs text-pink-200/50"><span className="flex items-center gap-1"><Key k={L('Espacio', 'Space', 'Leertaste')} /> {L('girar', 'spin', 'drehen')}</span><span className="flex items-center gap-1"><Key k="Esc" /> {L('cerrar', 'close', 'schließen')}</span></div>
       </div>
     </div>

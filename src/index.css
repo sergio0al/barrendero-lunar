@@ -137,3 +137,20 @@ body {
 .moon-digits { font-variant-numeric: tabular-nums; letter-spacing: 0.01em; text-shadow: 0 2px 0 rgba(2, 6, 23, 0.6); }
 .moon-colon { animation: moon-colon 1s steps(1) infinite; }
 @keyframes moon-colon { 0%, 60% { opacity: 1; } 61%, 100% { opacity: 0.35; } }
+
+/* Ruleta: efectos del premio */
+@keyframes wheel-shake { 0%, 100% { transform: none } 20% { transform: translate(-6px, 2px) rotate(-0.6deg) } 40% { transform: translate(5px, -3px) rotate(0.5deg) } 60% { transform: translate(-3px, 2px) } 80% { transform: translate(2px, -1px) } }
+.wheel-shake { animation: wheel-shake 0.45s ease-out }
+.wheel-shake-big { animation: wheel-shake 0.4s ease-out 3 }
+@keyframes wheel-nope { 0%, 100% { transform: none } 25% { transform: translateX(-5px) } 75% { transform: translateX(5px) } }
+.wheel-nope { animation: wheel-nope 0.25s ease-in-out 2; filter: saturate(0.6) }
+@keyframes prize-flash { from { opacity: 0.9 } to { opacity: 0 } }
+.prize-flash { position: absolute; inset: 0; border-radius: 8px; pointer-events: none; background: radial-gradient(circle at 30% 50%, rgba(253,224,71,0.7), rgba(253,224,71,0) 60%); animation: prize-flash 0.7s ease-out forwards }
+.prize-flash-big { background: radial-gradient(circle at 30% 50%, rgba(255,255,255,0.95), rgba(244,114,182,0.5) 45%, rgba(253,224,71,0) 75%); animation-duration: 1.2s }
+@keyframes coin-rain { from { transform: translateY(-40px) rotate(0deg); opacity: 1 } 85% { opacity: 1 } to { transform: translateY(560px) rotate(var(--r)); opacity: 0 } }
+.coin-rain { position: absolute; top: 0; border-radius: 9999px; background: radial-gradient(circle at 35% 35%, #fef3c7 0 18%, #fbbf24 20% 70%, #b45309 72%); box-shadow: 0 0 10px rgba(251,191,36,0.6); animation: coin-rain 1.4s cubic-bezier(0.35, 0, 0.8, 0.6) both }
+@keyframes prize-spark { from { transform: translate(0, 0) scale(1.4); opacity: 1 } to { transform: translate(var(--x), var(--y)) scale(0.2); opacity: 0 } }
+.prize-spark { position: absolute; width: 9px; height: 9px; border-radius: 2px; animation: prize-spark 0.8s cubic-bezier(0.1, 0.7, 0.3, 1) forwards }
+@keyframes prize-count { 0% { transform: translate(-50%, -50%) scale(0.3); opacity: 0 } 25% { transform: translate(-50%, -50%) scale(1.25); opacity: 1 } 40% { transform: translate(-50%, -50%) scale(1) } 80% { opacity: 1 } 100% { transform: translate(-50%, -80%) scale(1); opacity: 0 } }
+.prize-count { position: absolute; left: 50%; top: 42%; display: flex; align-items: center; gap: 8px; font-size: 44px; font-weight: 800; color: #fde047; -webkit-text-stroke: 2px #451a03; text-shadow: 0 4px 0 #78350f, 0 0 24px rgba(253,224,71,0.6); pointer-events: none; white-space: nowrap; animation: prize-count 2.2s ease-out forwards }
+.prize-count-big { font-size: 64px; animation-duration: 3s }
