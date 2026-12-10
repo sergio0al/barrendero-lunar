@@ -83,15 +83,22 @@ function drawBidon(g, x, y, kg, cap, gulp) {
   g.font = '700 12px "Chakra Petch", system-ui'
   g.textAlign = 'center'; g.textBaseline = 'alphabetic'
   const label = `${fmt(Math.floor(kg))} / ${fmt(cap)} KG`
-  const W = g.measureText(label).width + 20, H = 22, L = x - W / 2, T = y - 1
+  const tw = g.measureText(label).width, W = tw + 34, H = 22, L = x - W / 2, T = y - 1
   g.fillStyle = full ? 'rgba(185,28,28,0.95)' : 'rgba(15,23,42,0.88)'
   g.beginPath(); g.roundRect(L, T, W, H, 6); g.fill()
+  // garrafita a la izquierda, que se llena con lo que llevas
+  const cx = L + 8, cy = T + 4, cw = 9, ch = 11
+  g.fillStyle = full ? '#fecaca' : '#fb923c'; g.fillRect(cx + 5, cy - 2, 3, 2) // tapón
+  g.strokeStyle = full ? '#fff' : '#fdba74'; g.lineWidth = 1.2
+  g.beginPath(); g.roundRect(cx, cy, cw, ch, 2); g.stroke()
+  const fh = (ch - 2) * k
+  if (fh > 0) { g.fillStyle = full ? '#fff' : '#f97316'; g.fillRect(cx + 1, cy + ch - 1 - fh, cw - 2, fh) }
   // barrita
   const bx = L + 6, bw = W - 12, by = T + H - 5
   g.fillStyle = 'rgba(255,255,255,0.15)'; g.fillRect(bx, by, bw, 2)
   g.fillStyle = full ? '#fff' : '#f97316'; g.fillRect(bx, by, bw * k, 2)
   if (gulp > 0 && !full) { g.fillStyle = `rgba(255,255,255,${gulp})`; g.fillRect(bx + bw * k - 2, by - 1, 3, 4) }
-  g.fillStyle = '#fff'; g.fillText(label, x, T + 14)
+  g.fillStyle = '#fff'; g.fillText(label, L + 24 + tw / 2, T + 14)
   g.restore()
 }
 
