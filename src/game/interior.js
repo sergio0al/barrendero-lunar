@@ -18,6 +18,8 @@ export const nearDesk = (x, y) => Math.hypot(x - DESK.x, y - DESK.y) < 78
 export const WHEEL = { x: 1187, y: 725, len: 118, dep: 16, a: -Math.PI / 3 }
 const wheelLocal = (x, y) => { const dx = x - WHEEL.x, dy = y - WHEEL.y, c = Math.cos(WHEEL.a), n = Math.sin(WHEEL.a); return [dx * c + dy * n, -dx * n + dy * c] }
 export const nearWheel = (x, y) => { const [u, v] = wheelLocal(x, y); return Math.abs(u) < WHEEL.len / 2 + 10 && v > 0 && v < WHEEL.dep / 2 + 64 }
+// Árbol de Navidad con luces, en la esquina de arriba a la derecha de la Tolva (enfrente de la ruleta)
+export const XMAS = { x: 1474, y: 752, r: 46 }
 const BODY = 14 // radio del barrendero para chocar con las paredes
 
 // rectángulo con esquinas cortadas → polígono
@@ -248,6 +250,7 @@ export function canWalk(x, y) {
   }
   if (Math.abs(x - DESK.x) < DESK.w / 2 + BODY && Math.abs(y - DESK.y) < DESK.h / 2 + BODY) return false
   { const [u, v] = wheelLocal(x, y); if (Math.abs(u) < WHEEL.len / 2 + BODY && v > -WHEEL.dep / 2 - BODY && v < WHEEL.dep / 2 + 10 + BODY) return false }
+  if (Math.hypot(x - XMAS.x, y - XMAS.y) < XMAS.r * 0.75 + BODY) return false
   for (const m of REF_MACHINES) if (Math.abs(x - m.x) < m.w / 2 + BODY && Math.abs(y - m.y) < m.h / 2 + BODY) return false
   return HALLS.some((h) => inRect(h, x, y)) || SHAPES.some((p) => inPoly(p, x, y) && edgeDist(p, x, y) >= BODY)
 }
@@ -381,6 +384,7 @@ function signSpot(r, w) {
     if (!r.noPad && !clear(r.px, r.py, PAD_R * 2, PAD_R * 2)) return false
     if (!clear(DESK.x, DESK.y, DESK.w, DESK.h)) return false
     if (!clear(WHEEL.x, WHEEL.y, 110, 140)) return false
+    if (!clear(XMAS.x, XMAS.y - 8, XMAS.r * 2 + 8, XMAS.r * 2 + 16)) return false
     for (const m of REF_MACHINES) if (!clear(m.x, m.y - 10, m.w, m.h + 40)) return false
     return true
   }
@@ -472,6 +476,7 @@ export function drawInteriorDynamic(g, s, t, pad, diaryNew = 0, others = [], ref
   else sign(g, r) // las salas sin comprar no llevan cartel: solo se ven apagadas
   drawDesk(g, t, diaryNew > 0)
   drawWheel(g, t, spins)
+  drawXmasTree(g, t)
   // puertas automáticas: se abren deprisa al acercarte y se cierran despacio al irte
   const dt = doorT === null ? 0 : Math.min(0.1, Math.max(0, t - doorT))
   doorT = t
@@ -549,6 +554,77 @@ function drawWheel(g, t, spins) {
     g.fillStyle = '#fff'; g.font = '700 11px "Chakra Petch", system-ui'; g.textAlign = 'center'
     g.fillText(String(spins), bx, by + 4 + bob)
   }
+}
+
+// Árbol de Navidad visto desde arriba: pisos de ramas en estrella (cada uno un poco más arriba, para dar volumen),
+// espumillón, bolas, luces de colores que parpadean en ondas y la estrella en la punta
+const XMAS_LIGHTS = ['#f87171', '#fde047', '#60a5fa', '#4ade80', '#f472b6', '#fb923c']
+function drawXmasTree(g, t) {
+  const { x, y, r } = XMAS
+  g.save()
+  g.translate(x, y)
+  // halo cálido en el suelo
+  const halo = g.createRadialGradient(0, 4, 8, 0, 4, r * 2.2)
+  halo.addColorStop(0, `rgba(253,224,71,${0.16 + 0.05 * Math.sin(t * 2)})`); halo.addColorStop(1, 'rgba(253,224,71,0)')
+  g.fillStyle = halo; g.beginPath(); g.arc(0, 4, r * 2.2, 0, Math.PI * 2); g.fill()
+  // sombra y maceta
+  g.fillStyle = 'rgba(15,23,42,0.3)'; g.beginPath(); g.ellipse(5, 9, r * 1.02, r * 0.9, 0, 0, Math.PI * 2); g.fill()
+  g.fillStyle = '#7f1d1d'; g.beginPath(); g.arc(0, 4, r * 0.42, 0, Math.PI * 2); g.fill()
+  g.strokeStyle = '#fbbf24'; g.lineWidth = 2; g.stroke()
+  // pisos de ramas
+  const tiers = [[1, 0, '#14532d', '#166534'], [0.76, -6, '#166534', '#15803d'], [0.52, -11, '#15803d', '#16a34a'], [0.3, -15, '#16a34a', '#22c55e']]
+  tiers.forEach(([k, dy, dark, light], i) => {
+    const R = r * k, n = 9 - i, rot = i * 0.35
+    g.beginPath()
+    for (let j = 0; j < n * 2; j++) {
+      const a = rot + (j / (n * 2)) * Math.PI * 2, rr = j % 2 ? R * 0.72 : R
+      g.lineTo(Math.cos(a) * rr, dy + Math.sin(a) * rr)
+    }
+    g.closePath()
+    const gr = g.createRadialGradient(-R * 0.3, dy - R * 0.3, 2, 0, dy, R)
+    gr.addColorStop(0, light); gr.addColorStop(1, dark)
+    g.fillStyle = gr; g.fill()
+    g.strokeStyle = 'rgba(5,46,22,0.6)'; g.lineWidth = 1.2; g.stroke()
+  })
+  // espumillón dorado en espiral
+  g.strokeStyle = 'rgba(253,230,138,0.75)'; g.lineWidth = 1.6; g.beginPath()
+  for (let k = 0; k <= 60; k++) {
+    const f = k / 60, a = f * Math.PI * 5, rr = r * (0.9 - f * 0.68)
+    g.lineTo(Math.cos(a) * rr, -f * 15 + Math.sin(a) * rr)
+  }
+  g.stroke()
+  // bolas
+  const balls = [[0.6, 0.4, '#ef4444'], [0.66, 2.5, '#3b82f6'], [0.62, 4.4, '#eab308'], [0.42, 1.4, '#a855f7'], [0.4, 3.6, '#ef4444'], [0.44, 5.6, '#e2e8f0']]
+  for (const [k, a, c] of balls) {
+    const bx = Math.cos(a) * r * k, by = -k * 4 - 4 + Math.sin(a) * r * k
+    g.fillStyle = c; g.beginPath(); g.arc(bx, by, 3.4, 0, Math.PI * 2); g.fill()
+    g.fillStyle = 'rgba(255,255,255,0.7)'; g.beginPath(); g.arc(bx - 1, by - 1.2, 1.1, 0, Math.PI * 2); g.fill()
+  }
+  // luces: dos anillos que se encienden en ondas
+  let n = 0
+  for (const [k, cnt, dy] of [[0.88, 16, -2], [0.62, 12, -8], [0.38, 8, -12]]) {
+    for (let j = 0; j < cnt; j++, n++) {
+      const a = (j / cnt) * Math.PI * 2 + k * 2
+      const lx = Math.cos(a) * r * k, ly = dy + Math.sin(a) * r * k
+      const on = 0.5 + 0.5 * Math.sin(t * 3.2 - n * 0.7)
+      const c = XMAS_LIGHTS[n % XMAS_LIGHTS.length]
+      g.globalAlpha = 0.25 + on * 0.75
+      g.shadowColor = c; g.shadowBlur = 4 + on * 8
+      g.fillStyle = c; g.beginPath(); g.arc(lx, ly, 1.8 + on * 0.8, 0, Math.PI * 2); g.fill()
+    }
+  }
+  g.globalAlpha = 1; g.shadowBlur = 0
+  // estrella en la punta
+  const sy = -18, sp = 1 + 0.08 * Math.sin(t * 4)
+  const sg = g.createRadialGradient(0, sy, 1, 0, sy, 18)
+  sg.addColorStop(0, 'rgba(254,240,138,0.7)'); sg.addColorStop(1, 'rgba(254,240,138,0)')
+  g.fillStyle = sg; g.beginPath(); g.arc(0, sy, 18, 0, Math.PI * 2); g.fill()
+  g.save(); g.translate(0, sy); g.scale(sp, sp); g.rotate(Math.sin(t * 0.8) * 0.15)
+  g.beginPath()
+  for (let j = 0; j < 10; j++) { const a = -Math.PI / 2 + (j / 10) * Math.PI * 2, rr = j % 2 ? 3.2 : 7.5; g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr) }
+  g.closePath(); g.fillStyle = '#fde047'; g.fill(); g.strokeStyle = '#a16207'; g.lineWidth = 1; g.stroke()
+  g.restore()
+  g.restore()
 }
 
 // Mesa del diario: un cuaderno abierto, un flexo y, si hay algo nuevo que leer, una luz que parpadea
