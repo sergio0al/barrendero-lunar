@@ -112,9 +112,10 @@ function scanFloats(eng) {
   }
 }
 
-export function tickJuice(eng, dt) {
+// scan = false en el invitado: sus números «+N» llegan copiados del anfitrión en cada foto (y muchos son de los demás)
+export function tickJuice(eng, dt, scan = true) {
   const J = jz(eng)
-  scanFloats(eng)
+  if (scan) scanFloats(eng)
   for (const c of J.coins) {
     c.t += dt; c.spin += dt * 12
     if (!c.home) {

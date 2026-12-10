@@ -15,6 +15,7 @@ import { MACHINES } from './structures'
 import { cueStep, makeCrew } from './crew'
 import { fx, gunOf, migrateSkills } from './skills'
 import { sfx } from './audio'
+import { tickJuice } from './juice'
 import { tickSweepFx } from './sweepfx'
 import { LOST_TALK, hasSkill, visitorById } from './visitors'
 import { hostRoom, joinRoom } from './net'
@@ -819,6 +820,7 @@ export class GuestEngine extends Engine {
     if (!this.moonTrans) s.moonTime = (s.moonTime ?? 0) + dt // corre suave entre foto y foto del anfitrión
 
     this.tickStow(dt) // disparando: herramienta a la espalda
+    tickJuice(this, dt, false) // monedas que vuelan, carteles («¡Encargo completado!»), destellos: sin esto se quedaban quietos en pantalla
     if (this.trans) this.walkTrans(dt) // entrando o saliendo de la base (llama a enterBase / exitBase)
     else if (this.cut && s.scene === 'base') { this.walkCut(dt); this.crewStep(dt) } // acabas de abrir una sala
     else if (this.moonTrans) this.pl.moving = false

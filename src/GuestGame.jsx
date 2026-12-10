@@ -180,6 +180,8 @@ export default function GuestGame({ code, slot, onExit }) {
         moonTrans: !!e.moonTrans,
         maxStamina: e.maxStamina(),
         party: new Set([...e.mates.map((m) => m.id), e.myId]).size,
+        // todos los demás jugadores que están en la superficie, estés donde estés (para el minimapa)
+        mates: e.mates.filter((m) => m.loc === 'moon').map((m) => ({ id: m.id, x: m.x, y: m.y, a: m.a ?? 0 })),
         price: e.price(),
         refineRate: refineRate(s) * e.price(),
       })
