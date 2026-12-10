@@ -3,9 +3,6 @@ import { fmt, goal } from '../game/config'
 import { moon } from '../game/moons'
 import { kindById } from '../game/events'
 import { partyDmg, partyHp, weapon } from '../game/aliens'
-import { PARTS } from '../game/parts'
-import { ACHIEVEMENTS } from '../game/achievements'
-import { rideIdx, vehicle } from '../game/vehicles'
 
 import { Coin } from './Icons'
 import { QUESTS, questDone, questProgress } from '../game/quests'
@@ -155,7 +152,7 @@ const Row = ({ label, children }) => (
   </div>
 )
 
-export default function Hud({ snap, touch = false }) {
+export default function Hud({ snap }) {
   const g = goal(snap.goal)
   const m = moon(snap.moon)
   const prevTarget = snap.goal > 0 ? goal(snap.goal - 1).target : 0
@@ -210,44 +207,12 @@ export default function Hud({ snap, touch = false }) {
           <div className="mt-1">
             <Segments value={st} max={MAX_STAMINA} color={snap.tired ? '#facc15' : '#22d3ee'} low={snap.tired} />
           </div>
-          <div className="mt-3 flex flex-col gap-1 border-t border-white/5 pt-2">
+          {(snap.refineRate > 0 || party > 1) && <div className="mt-3 flex flex-col gap-1 border-t border-white/5 pt-2">
             {snap.refineRate > 0 && <Row label={t('hud.refinery')}>+{fmt(snap.refineRate)}/s</Row>}
             {party > 1 && <Row label={t('hud.difficulty')}>{t('hud.diffVal', { hp: partyHp(party).toFixed(1), dmg: partyDmg(party).toFixed(1), n: party })}</Row>}
-            <Row label={t('hud.weapon')}>{tr(weapon(snap.lv.gun).name)}</Row>
-            <Row label={t('hud.vehicle')}>{tr(vehicle(rideIdx(snap))
-.name)}</Row>
-            <Row label={t('hud.parts')}>{snap.superShip ? t('hud.built') : `${snap.parts?.length ?? 0} / ${PARTS.length}`}</Row>
-            <Row label={t('hud.ach')}>
-              {snap.ach?.length ?? 0} / {ACHIEVEMENTS.length}
-            </Row>
-          </div>
+          </div>}
         </div>
         {party > 1 && <TeamCounter kg={snap.teamKg ?? 0} goalIdx={snap.teamGoal ?? 0} party={party} />}
-        {/* con el dedo no hay teclas: las instrucciones de teclado sobran (los consejos explican lo demás) */}
-        {!touch && <div className={`${panel} px-4 py-2.5 text-[13px] font-semibold text-slate-300 leading-snug`}>
-          <span className="ui-label block mb-1">{t('hud.help')}</span>
-
-          {station ? (
-            snap.stationOn ? L(<>Estación reactivada. Lee los terminales que te falten y sal por la puerta con <Key k="E" />.</>,
-              <>Station reactivated. Read the remaining terminals and leave through the door with <Key k="E" />.</>,
-              <>Station reaktiviert. Lies die restlichen Terminals und geh mit <Key k="E" /> durch die Tür.</>)
-              : L(<>Robots averiados y terminales con <b className="text-emerald-300">notas</b>. Llega a la <b className="text-sky-300">sala de control</b> (al norte) y reactívala con <Key k="E" />.</>,
-                <>Broken robots and terminals with <b className="text-emerald-300">notes</b>. Reach the <b className="text-sky-300">control room</b> (north) and reactivate it with <Key k="E" />.</>,
-                <>Kaputte Roboter und Terminals mit <b className="text-emerald-300">Notizen</b>. Erreiche den <b className="text-sky-300">Kontrollraum</b> (im Norden) und reaktiviere ihn mit <Key k="E" />.</>)
-          ) : snap.scene === 'cave' ? L(
-            <>Cofres, enemigos y un <b className="text-red-400">jefe</b> al fondo que suelta una pieza. Sal por la entrada con <Key k="E" />.</>,
-            <>Chests, enemies and a <b className="text-red-400">boss</b> at the end that drops a part. Leave through the entrance with <Key k="E" />.</>,
-            <>Truhen, Gegner und ein <b className="text-red-400">Boss</b> am Ende, der ein Teil fallen lässt. Verlass die Höhle am Eingang mit <Key k="E" />.</>
-          ) : snap.scene === 'base' ? L(
-            <>Pisa la placa de cada sala para comprar. <b className="text-sky-300">Tolva</b>: descargar. <b className="text-green-400">Dormitorio</b>: curarte. Salas con <b className="text-amber-300">candado</b>: <Key k="E" /> en su puerta para comprarlas. Salida abajo.</>,
-            <>Step on each room's pad to buy. <b className="text-sky-300">Hopper</b>: unload. <b className="text-green-400">Dormitory</b>: heal. Rooms with a <b className="text-amber-300">padlock</b>: <Key k="E" /> at the door to buy them. Exit at the bottom.</>,
-            <>Stell dich auf die Platte eines Raums, um zu kaufen. <b className="text-sky-300">Trichter</b>: abladen. <b className="text-green-400">Schlafsaal</b>: heilen. Räume mit <b className="text-amber-300">Schloss</b>: <Key k="E" /> an der Tür zum Kaufen. Ausgang unten.</>
-          ) : (
-            <span className="flex flex-wrap items-center gap-1">
-              <Key k="W" /><Key k="A" /><Key k="S" /><Key k="D" /> {L('mover', 'move', 'laufen')} · <Key k="Shift" /> {L('correr', 'run', 'rennen')} · <Key k={L('Espacio', 'Space', 'Leertaste')} /> {L('disparar', 'shoot', 'schießen')} · <Key k="L" /> {L('logros', 'achievements', 'Erfolge')}. {L('Vende en la', 'Sell at the', 'Verkaufe in der')} <b className="text-sky-300">{L('base', 'base', 'Basis')}</b>.
-            </span>
-          )}
-        </div>}
       </div>
 
       {/* Arriba centro: orden de trabajo */}

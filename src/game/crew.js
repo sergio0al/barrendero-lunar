@@ -35,8 +35,6 @@ export const CREW = [
     look: { main: '#d9f99d', shade: '#4d7c0f', stripe: '#1f2937', helmet: '#f7fee7', visor: ['#bef264', '#365314'] } },
 ]
 
-const JOB_NAME = { sweep: 'Barriendo', carry: 'Llevando cajas', repair: 'Reparando', tablet: 'Revisando datos', idle: 'Descansando', walk: 'De camino' }
-const JOB_COL = { sweep: '#f97316', carry: '#a16207', repair: '#facc15', tablet: '#38bdf8', idle: '#a78bfa', walk: '#4ade80' }
 
 // Placa con el nombre encima de un astronauta: nombre en blanco, punto de color y lo que está haciendo,
 // con un piquito que apunta a su cabeza. (x, y) = centro de la placa · a = opacidad (aparece al acercarte)
@@ -265,14 +263,6 @@ export function drawCrew(g, crew, t, px, py, marks = {}) {
     }
     g.restore()
     if (marks[m.name]) bubble(g, m.x, m.y, marks[m.name], t)
-    // nombre y trabajo si estás cerca
-    if (Math.hypot(px - m.x, py - m.y) < 130) {
-      const mk = marks[m.name]
-      const sub = mk === '!' ? 'Tiene un encargo' : mk === '?' ? 'Espera tu entrega' : JOB_NAME[m.job]
-      // justo debajo de ti taparía tu bidón: ahí se ve casi transparente
-      const over = Math.abs(m.x - px) < 95 && m.y - py > -5 && m.y - py < 85
-      nameTag(g, m.x, m.y - 30, m.name, sub, mk === '!' ? '#facc15' : mk === '?' ? '#38bdf8' : JOB_COL[m.job] ?? '#94a3b8', Math.min(1, (130 - Math.hypot(px - m.x, py - m.y)) / 30) * (over ? 0.25 : 1))
-    }
   }
 }
 

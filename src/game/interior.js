@@ -367,78 +367,6 @@ export function slidingDoor(g, x, y, o, open) {
 }
 const beacon = (g, x, y) => { g.fillStyle = '#0f172a'; g.fillRect(x - 7, y - 7, 14, 14); g.fillStyle = '#facc15'; g.fillRect(x - 5, y - 5, 10, 10) }
 
-// Dónde cabe entero el cartel (w × 44) dentro de su sala, lo más cerca posible del sitio pensado:
-// sin pisar paredes, puertas, la placa, la mesa ni las máquinas. Antes algunos se salían por encima
-// de la pared (Laboratorio, Dormitorio…). Se calcula una vez por sala y ancho.
-const signSpots = new Map()
-function signSpot(r, w) {
-  const key = r.id + ':' + Math.round(w)
-  if (signSpots.has(key)) return signSpots.get(key)
-  const H = 44, M = 20 // M = separación con la pared (que mide 13 px hacia dentro)
-  const fits = (cx, cy) => {
-    for (const fx of [-0.5, 0, 0.5]) for (const fy of [-0.5, 0, 0.5]) {
-      const x = cx + fx * w, y = cy + fy * H
-      if (!inPoly(r.pts, x, y) || edgeDist(r.pts, x, y) < M) return false
-    }
-    const clear = (bx, by, bw, bh) => Math.abs(cx - bx) > (w + bw) / 2 + 6 || Math.abs(cy - by) > (H + bh) / 2 + 6
-    if (!r.noPad && !clear(r.px, r.py, PAD_R * 2, PAD_R * 2)) return false
-    if (!clear(DESK.x, DESK.y, DESK.w, DESK.h)) return false
-    if (!clear(WHEEL.x, WHEEL.y, 110, 140)) return false
-    if (!clear(XMAS.x, XMAS.y - 8, XMAS.r * 2 + 8, XMAS.r * 2 + 16)) return false
-    for (const m of REF_MACHINES) if (!clear(m.x, m.y - 10, m.w, m.h + 40)) return false
-    return true
-  }
-  let best = [r.sign[0], r.sign[1]]
-  search: for (let d = 0; d <= 260; d += 6)
-    for (let k = 0, n = Math.max(1, Math.round(d / 4)); k < n; k++) {
-      const a = (k / n) * Math.PI * 2
-      const cx = r.sign[0] + Math.cos(a) * d, cy = r.sign[1] + Math.sin(a) * d
-      if (fits(cx, cy)) { best = [cx, cy]; break search }
-    }
-  signSpots.set(key, best)
-  return best
-}
-
-// Cartel de la sala: placa oscura con una franja del color de la sala, el nombre grande,
-// el subtítulo en su color, una línea de luz abajo y remaches en las esquinas
-function sign(g, r) {
-  const name = r.name.toUpperCase()
-  g.font = '700 20px "Chakra Petch", system-ui'
-  const nw = g.measureText(name).width
-  g.font = '600 12px "Chakra Petch", system-ui'
-  const sw = g.measureText(r.sub).width
-  const IC = 8 // hueco de la franja de color
-  const w = Math.max(nw, sw) + 34 + IC, h = 48
-  const [x, y] = signSpot(r, w)
-  const c = 9, top = y - 24, L = x - w / 2
-  const shape = (dx = 0, dy = 0) => poly(g, [[L + c + dx, top + dy], [L + w + dx, top + dy], [L + w + dx, top + h - c + dy], [L + w - c + dx, top + h + dy], [L + dx, top + h + dy], [L + dx, top + c + dy]])
-  // sombra
-  shape(3, 4); g.fillStyle = 'rgba(0,0,0,0.35)'; g.fill()
-  // placa con degradado y un toque del color de la sala
-  shape()
-  const bg = g.createLinearGradient(0, top, 0, top + h)
-  bg.addColorStop(0, '#1e293b'); bg.addColorStop(1, '#0b1220')
-  g.fillStyle = bg; g.fill()
-  g.save(); shape(); g.clip()
-  const tint = g.createLinearGradient(L, 0, L + w, 0)
-  tint.addColorStop(0, r.color + '55'); tint.addColorStop(0.5, r.color + '10'); tint.addColorStop(1, r.color + '00')
-  g.fillStyle = tint; g.fillRect(L, top, w, h)
-  g.fillStyle = 'rgba(255,255,255,0.06)'; g.fillRect(L, top, w, h * 0.45) // brillo de arriba
-  g.fillStyle = r.color; g.fillRect(L, top + h - 3, w, 3) // línea de luz abajo
-  g.restore()
-  shape(); g.strokeStyle = r.color; g.lineWidth = 2; g.stroke()
-  g.fillStyle = r.color; g.fillRect(L + 6, top + 9, 4, h - 18) // franja de color a la izquierda
-  // remaches
-  g.fillStyle = 'rgba(148,163,184,0.7)'
-  for (const [qx, qy] of [[L + w - 6, top + 6], [L + 6, top + h - 6]]) { g.beginPath(); g.arc(qx, qy, 1.8, 0, Math.PI * 2); g.fill() }
-  // textos
-  const tx = L + IC + (w - IC) / 2 + 2
-  g.textAlign = 'center'; g.textBaseline = 'alphabetic' // fijo: si venía otro de antes, el subtítulo se salía del cartel
-  g.font = '700 20px "Chakra Petch", system-ui'
-  g.fillStyle = 'rgba(0,0,0,0.5)'; g.fillText(name, tx + 1, top + 24)
-  g.fillStyle = '#fff'; g.fillText(name, tx, top + 23)
-  g.font = '600 12px "Chakra Petch", system-ui'; g.fillStyle = r.color; g.fillText(r.sub, tx, top + 39)
-}
 
 // ---------------------------------------------------------------- parte fija (se dibuja una vez)
 export function renderInterior() {
@@ -472,8 +400,7 @@ export function drawInteriorDynamic(g, s, t, pad, diaryNew = 0, others = [], ref
     else drawPad(g, r, t, on.has(r.id))
   }
   drawMachines(g, t, refine, isLocked('refinery'), [{ x: s.ix ?? 0, y: s.iy ?? 0 }, ...others])
-  for (const r of ROOMS) if (isLocked(r.id)) lockedRoom(g, r)
-  else sign(g, r) // las salas sin comprar no llevan cartel: solo se ven apagadas
+  for (const r of ROOMS) if (isLocked(r.id)) lockedRoom(g, r) // las salas sin comprar se ven apagadas (sin carteles)
   drawDesk(g, t, diaryNew > 0)
   drawWheel(g, t, spins)
   drawXmasTree(g, t)
