@@ -566,10 +566,14 @@ export class HostLink {
 export function joinGame(code, wallet, { onWelcome, onEnd }) {
   const queue = []
   let engine = null
+  let wait = null // conectado pero el anfitrión no contesta
   const link = joinRoom(code, {
-    onOpen: () => link.send({ t: 'hello', p: walletOf(wallet), token: guestToken() }), // te presentas con tu ficha
+    onOpen: () => {
+      link.send({ t: 'hello', p: walletOf(wallet), token: guestToken() }) // te presentas con tu ficha
+      wait = setTimeout(() => { link.close(); onEnd('El anfitrión no responde. Prueba otra vez en un momento') }, 20000)
+    },
     onData: (d) => {
-      if (d?.t === 'welcome') return onWelcome(d)
+      if (d?.t === 'welcome') { clearTimeout(wait); return onWelcome(d) }
       if (d?.t === 'full') return onEnd('La sala está llena')
       if (d?.t === 'bye') return onEnd('El anfitrión ha cerrado la partida')
       if (engine) engine.receive(d)
@@ -583,7 +587,7 @@ export function joinGame(code, wallet, { onWelcome, onEnd }) {
   window.addEventListener('pagehide', bye)
   return {
     send: link.send,
-    close: () => { window.removeEventListener('pagehide', bye); bye(); link.close() },
+    close: () => { clearTimeout(wait); window.removeEventListener('pagehide', bye); bye(); link.close() },
     attach(e) { engine = e; for (const d of queue.splice(0)) e.receive(d) },
   }
 }

@@ -31,3 +31,5 @@ npm run dev
 ```
 
 Abre http://localhost:5180
+
+Desde otro equipo de la misma wifi (por ejemplo un portátil para jugar online), abre la dirección «Network» que muestra `npm run dev` (http://IP-del-PC:5180). Si un invitado no consigue unirse, el juego lo reintenta solo y, como último intento, pasa por un servidor de apoyo (TURN) que funciona aunque las redes no se dejen hablar directamente.
