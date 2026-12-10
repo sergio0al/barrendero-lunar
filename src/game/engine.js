@@ -3736,7 +3736,9 @@ export class Engine {
   // y baja despacio cuando llevas un rato sin disparar. always = siempre en las manos (contra el jefe final)
   armK(t, gun, always) {
     const dt = Math.min(0.05, Math.max(0, t - (this.aimDrawT ?? t))); this.aimDrawT = t
-    const want = always || (gun.dmg > 0 && this.s.scene !== 'base' && (performance.now() - (this.shotAt ?? -1e9) < 900 || this.firing || this.keys.has('fire') || !!this.aimNear))
+    // a pie no se saca el arma solo por tener un bicho cerca: se apunta al disparar (en vehículo sí, como antes)
+    const near = !!this.aimNear && rideIdx(this.s) > 0
+    const want = always || (gun.dmg > 0 && this.s.scene !== 'base' && (performance.now() - (this.shotAt ?? -1e9) < 900 || this.firing || this.keys.has('fire') || near))
     this.armWant = want
     this.aimK = Math.max(0, Math.min(1, (this.aimK ?? 0) + (want ? dt * 9 : -dt * 3)))
     return this.aimK
@@ -3745,7 +3747,7 @@ export class Engine {
   // Lo mismo para un compañero: m.arm lo manda el anfitrión (online, en el invitado); si no, se calcula aquí
   mateArmWant(m) {
     if (m.arm != null) return m.arm
-    return performance.now() - (m.shotAt ?? -1e9) < 900 || !!m.input?.fire || (!m.remote && this.keys.has('p2fire')) || foeNear(this, m)
+    return performance.now() - (m.shotAt ?? -1e9) < 900 || !!m.input?.fire || (!m.remote && this.keys.has('p2fire')) || (rideIdx(m.p ?? m) > 0 && foeNear(this, m))
   }
   mateArmK(m, t, gun, always) {
     const dt = Math.min(0.05, Math.max(0, t - (m.armT ?? t))); m.armT = t
