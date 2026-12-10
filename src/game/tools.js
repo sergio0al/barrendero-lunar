@@ -443,21 +443,11 @@ function tinted(g, filter, fn) {
   g.restore()
 }
 
-// Dibuja la herramienta `id` centrada en (x, y). `full` la tiñe de rojo.
-export function drawTool(g, id, x, y, r, tilt, full, t) {
+// Dibuja la herramienta `id` centrada en (x, y). (`full` ya no dibuja nada: el aviso de bidón lleno va aparte)
+export function drawTool(g, id, x, y, r, tilt, _full, t) {
   g.save()
   g.translate(x, y)
   g.rotate(tilt)
   tools[id](g, r, t)
   g.restore()
-  if (full) {
-    g.save()
-    g.strokeStyle = `rgba(239,68,68,${0.55 + 0.45 * Math.sin(t * 8)})`
-    g.lineWidth = 3
-    g.setLineDash([8, 6])
-    g.beginPath()
-    g.arc(x, y, r + 6, 0, Math.PI * 2)
-    g.stroke()
-    g.restore()
-  }
 }

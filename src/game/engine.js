@@ -123,6 +123,30 @@ function drawBidon(g, x, y, kg, cap, gulp, t = 0) {
   g.restore()
 }
 
+// Aviso de bidón lleno encima del barrendero: cápsula oscura con un punto rojo que late,
+// «Bidón lleno» en rojo y «vuelve a la base» más suave; flota un poco arriba y abajo
+function fullNotice(g, x, y, t) {
+  y += Math.sin(t * 2.5) * 2
+  g.save()
+  g.textBaseline = 'middle'
+  const A = 'Bidón lleno', B = 'vuelve a la base'
+  g.font = '700 13px "Chakra Petch", system-ui'; const wa = g.measureText(A).width
+  g.font = '600 12px "Chakra Petch", system-ui'; const wb = g.measureText(B).width
+  const W = 26 + wa + 12 + wb + 14, H = 26, L = x - W / 2, T = y - H / 2
+  g.fillStyle = 'rgba(15,23,42,0.35)'; g.beginPath(); g.roundRect(L + 1, T + 3, W, H, H / 2); g.fill()
+  g.fillStyle = 'rgba(15,23,42,0.9)'; g.beginPath(); g.roundRect(L, T, W, H, H / 2); g.fill()
+  g.strokeStyle = 'rgba(248,113,113,0.55)'; g.lineWidth = 1.2; g.stroke()
+  // punto que late
+  const p = 0.5 + 0.5 * Math.sin(t * 6)
+  g.fillStyle = `rgba(239,68,68,${0.25 * p})`; g.beginPath(); g.arc(L + 14, y, 7 + p * 2, 0, Math.PI * 2); g.fill()
+  g.fillStyle = '#ef4444'; g.beginPath(); g.arc(L + 14, y, 4, 0, Math.PI * 2); g.fill()
+  g.textAlign = 'left'
+  g.font = '700 13px "Chakra Petch", system-ui'; g.fillStyle = '#fca5a5'; g.fillText(A, L + 26, y + 0.5)
+  g.fillStyle = 'rgba(148,163,184,0.6)'; g.fillRect(L + 26 + wa + 5.5, y - 1, 2, 2)
+  g.font = '600 12px "Chakra Petch", system-ui'; g.fillStyle = '#e2e8f0'; g.fillText(B, L + 26 + wa + 12, y + 0.5)
+  g.restore()
+}
+
 // Indicador discreto en el borde alrededor del barrendero: flechita semitransparente y el texto justo
 // detrás, pequeño y sin placa (a = hacia dónde, R = a qué distancia del centro, rgb = color «r,g,b»)
 function subtleArrow(g, W, H, a, R, rgb, label) {
@@ -3251,15 +3275,7 @@ export class Engine {
     g.save(); g.translate(bx, by); g.scale(sc, sc); g.translate(-bx, -by)
     drawBidon(g, bx, by, s.bucket, cap, this.sweepFx?.gulp || 0, performance.now() / 1000)
     g.restore()
-    if (full) {
-      const a = 0.65 + 0.35 * Math.sin(performance.now() / 150)
-      g.font = '700 13px "Chakra Petch", system-ui'; g.textAlign = 'center'; g.textBaseline = 'alphabetic'
-      const msg = 'BIDÓN LLENO · VUELVE A LA BASE'
-      const mw = g.measureText(msg).width + 18
-      plate(g, x, this.H / 2 - BODY_R - 46, mw, 22, `rgba(220,38,38,${a})`, '#fecaca')
-      g.fillStyle = '#fff'
-      g.fillText(msg, x, this.H / 2 - BODY_R - 31)
-    }
+    if (full) fullNotice(g, x, this.H / 2 - BODY_R - 40, performance.now() / 1000)
   }
 
   // Flecha alrededor del barrendero que apunta a la base (si no se ve)
