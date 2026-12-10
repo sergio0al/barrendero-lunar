@@ -3243,9 +3243,9 @@ export class Engine {
     const cap = Math.floor(this.capacity())
     const x = this.W / 2 + Math.sin(performance.now() / 45) * 1 * this.shake * (settings().shake ? 1 : 0) // temblor suave si está lleno
     const y = this.H / 2 + BODY_R + 26
-    drawSweepCombo(g, this, this.W / 2, this.H / 2, y)
-    // el bidón va al lado izquierdo del barrendero (botecito al tragar polvo)
-    const bx = x - BODY_R - 22, by = this.H / 2 - 2
+    drawSweepCombo(g, this, this.W / 2, this.H / 2, y - 14)
+    // el bidón va debajo del barrendero (botecito al tragar polvo)
+    const bx = x, by = y - 4
     const sc = canisterScale(this)
     g.save(); g.globalAlpha = 0.72; g.translate(bx, by); g.scale(sc * 0.82, sc * 0.82); g.translate(-bx, -by) // discreto
     drawBidon(g, bx, by, s.bucket, cap, this.sweepFx?.gulp || 0, performance.now() / 1000)
