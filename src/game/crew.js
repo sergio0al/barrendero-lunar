@@ -183,7 +183,7 @@ function bubble(g, x, y, mark, t) {
   const C = mark === '!' ? ['#fde68a', '#f59e0b', '#78350f', '#451a03'] : mark === '?' ? ['#bbf7d0', '#22c55e', '#14532d', '#052e16'] : ['#f1f5f9', '#cbd5e1', '#475569', '#334155']
   const bob = mark === '…' ? 0 : Math.abs(Math.sin(t * 3)) * 6
   const w = 30, h = 26, r = 9
-  const bx = x - w / 2, by = y - 50 - bob // justo encima de la cabeza
+  const bx = x - w / 2, by = y - 62 - bob // encima de la cabeza, con un poco de aire
   // un poco más grande al botar (como si «saltara»)
   const k = mark === '…' ? 1 : 1 + 0.08 * Math.max(0, Math.sin(t * 6))
   g.save()

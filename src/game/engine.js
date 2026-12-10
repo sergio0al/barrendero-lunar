@@ -77,21 +77,49 @@ const zoneY = (i) => Math.floor(i / MAP_W) * ZH
 
 // Placa con esquinas recortadas (estilo de la interfaz) centrada en x
 // Bidón bajo el barrendero: «26 / 80 KG» y una barrita fina que se llena (lleno: rojo)
-function drawBidon(g, x, y, kg, cap, gulp) {
+// Bidón de verdad (garrafa con asa y tapón), visto de frente, con una ventanita que deja ver el polvo
+// que llevas y debajo los kg. (x, y) = centro del bidón
+function drawBidon(g, x, y, kg, cap, gulp, t = 0) {
   const k = Math.min(1, kg / Math.max(1e-9, cap)), full = kg >= cap
+  const w = 22, h = 28, L = x - w / 2, T = y - h / 2
   g.save()
-  g.font = '700 12px "Chakra Petch", system-ui'
-  g.textAlign = 'center'; g.textBaseline = 'alphabetic'
-  const label = `${fmt(Math.floor(kg))} / ${fmt(cap)} KG`
-  const W = g.measureText(label).width + 20, H = 22, L = x - W / 2, T = y - 1
-  g.fillStyle = full ? 'rgba(185,28,28,0.95)' : 'rgba(15,23,42,0.88)'
-  g.beginPath(); g.roundRect(L, T, W, H, 6); g.fill()
-  // barrita
-  const bx = L + 6, bw = W - 12, by = T + H - 5
-  g.fillStyle = 'rgba(255,255,255,0.15)'; g.fillRect(bx, by, bw, 2)
-  g.fillStyle = full ? '#fff' : '#f97316'; g.fillRect(bx, by, bw * k, 2)
-  if (gulp > 0 && !full) { g.fillStyle = `rgba(255,255,255,${gulp})`; g.fillRect(bx + bw * k - 2, by - 1, 3, 4) }
-  g.fillStyle = '#fff'; g.fillText(label, x, T + 14)
+  // sombra
+  g.fillStyle = 'rgba(15,23,42,0.28)'; g.beginPath(); g.roundRect(L + 2, T + 3, w, h, 5); g.fill()
+  // tapón y boca (arriba a la derecha) y asa (arriba a la izquierda)
+  g.fillStyle = '#1e293b'; g.fillRect(x + 3, T - 5, 6, 6)
+  g.fillStyle = full ? '#fca5a5' : '#fbbf24'; g.beginPath(); g.roundRect(x + 2, T - 7, 8, 3, 1); g.fill()
+  // cuerpo
+  const body = full ? ['#ef4444', '#b91c1c'] : ['#f97316', '#c2410c']
+  const grd = g.createLinearGradient(L, 0, L + w, 0)
+  grd.addColorStop(0, body[0]); grd.addColorStop(1, body[1])
+  g.fillStyle = grd
+  g.beginPath(); g.moveTo(L + 4, T); g.lineTo(x + 1, T); g.lineTo(L + w, T + 6); g.lineTo(L + w, T + h - 4)
+  g.quadraticCurveTo(L + w, T + h, L + w - 4, T + h); g.lineTo(L + 4, T + h); g.quadraticCurveTo(L, T + h, L, T + h - 4)
+  g.lineTo(L, T + 4); g.quadraticCurveTo(L, T, L + 4, T); g.closePath(); g.fill()
+  g.strokeStyle = 'rgba(15,23,42,0.75)'; g.lineWidth = 1.5; g.stroke()
+  // asa (hueco)
+  g.fillStyle = 'rgba(15,23,42,0.55)'; g.beginPath(); g.roundRect(L + 3, T + 2.5, 8, 3, 1.5); g.fill()
+  // nervio en X en el lateral (como las garrafas)
+  g.strokeStyle = 'rgba(255,255,255,0.18)'; g.lineWidth = 1
+  g.beginPath(); g.moveTo(L + 3, T + 9); g.lineTo(L + w - 3, T + h - 3); g.moveTo(L + w - 3, T + 9); g.lineTo(L + 3, T + h - 3); g.stroke()
+  // ventanita con el polvo dentro
+  const wx = L + 6, ww = w - 12, wy = T + 9, wh = h - 13
+  g.fillStyle = 'rgba(15,23,42,0.75)'; g.beginPath(); g.roundRect(wx, wy, ww, wh, 2); g.fill()
+  const fh = wh * k
+  if (fh > 0) {
+    const wave = Math.sin(t * 4) * (k < 1 ? 0.8 : 0)
+    g.fillStyle = full ? '#fecaca' : '#e2e8f0'
+    g.beginPath(); g.moveTo(wx, wy + wh); g.lineTo(wx, wy + wh - fh + wave); g.lineTo(wx + ww, wy + wh - fh - wave); g.lineTo(wx + ww, wy + wh); g.closePath(); g.fill()
+  }
+  if (gulp > 0 && !full) { g.fillStyle = `rgba(255,255,255,${gulp})`; g.fillRect(wx, wy + wh - fh - 1.5, ww, 2) }
+  g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillRect(wx + 1, wy + 1, 1.5, wh - 2)
+  // brillo en el cuerpo
+  g.fillStyle = 'rgba(255,255,255,0.25)'; g.fillRect(L + 2, T + 7, 1.5, h - 12)
+  // kg debajo
+  g.font = '700 11px "Chakra Petch", system-ui'; g.textAlign = 'center'; g.textBaseline = 'alphabetic'
+  const label = `${fmt(Math.floor(kg))}/${fmt(cap)}`
+  g.lineJoin = 'round'; g.lineWidth = 3; g.strokeStyle = 'rgba(15,23,42,0.85)'; g.strokeText(label, x, T + h + 13)
+  g.fillStyle = full ? '#fca5a5' : '#fff'; g.fillText(label, x, T + h + 13)
   g.restore()
 }
 
@@ -3217,10 +3245,11 @@ export class Engine {
     const x = this.W / 2 + Math.sin(performance.now() / 22) * 3 * this.shake * (settings().shake ? 1 : 0)
     const y = this.H / 2 + BODY_R + 26
     drawSweepCombo(g, this, this.W / 2, this.H / 2, y)
-    // botecito al tragar polvo
+    // el bidón va al lado izquierdo del barrendero (botecito al tragar polvo)
+    const bx = x - BODY_R - 26, by = this.H / 2 - 2
     const sc = canisterScale(this)
-    g.save(); g.translate(x, y + 10); g.scale(sc, sc); g.translate(-x, -y - 10)
-    drawBidon(g, x, y, s.bucket, cap, this.sweepFx?.gulp || 0)
+    g.save(); g.translate(bx, by); g.scale(sc, sc); g.translate(-bx, -by)
+    drawBidon(g, bx, by, s.bucket, cap, this.sweepFx?.gulp || 0, performance.now() / 1000)
     g.restore()
     if (full) {
       const a = 0.65 + 0.35 * Math.sin(performance.now() / 150)
