@@ -132,6 +132,28 @@ export function Key({ k }) {
   )
 }
 
+// Guía de la base: una fila por cosa que hacer, con una marca del color de su sala
+function GuideRow({ color, name, children }) {
+  return (
+    <div className="flex items-center gap-2.5 py-[3px]">
+      <span className="size-2 shrink-0 rotate-45" style={{ background: color, boxShadow: `0 0 6px ${color}88` }} />
+      <span className="w-[5.2rem] shrink-0 text-[10.5px] font-bold uppercase tracking-wide" style={{ color }}>{name}</span>
+      <span className="flex items-center gap-1 whitespace-nowrap text-[12.5px] text-slate-300">{children}</span>
+    </div>
+  )
+}
+function BaseGuide() {
+  return (
+    <div className="mt-0.5 flex flex-col">
+      <GuideRow color="#38bdf8" name={L('Placas', 'Pads', 'Platten')}>{L('Písalas y compra', 'Step on to buy', 'Drauf = kaufen')}</GuideRow>
+      <GuideRow color="#7dd3fc" name={L('Tolva', 'Hopper', 'Trichter')}>{L('Vacía el bidón', 'Unload dust', 'Staub abladen')}</GuideRow>
+      <GuideRow color="#4ade80" name={L('Dormitorio', 'Dormitory', 'Schlafsaal')}>{L('Cura tu vida', 'Heal up', 'Heilen')}</GuideRow>
+      <GuideRow color="#fbbf24" name={L('Candado', 'Padlock', 'Schloss')}><Key k="E" /> {L('en la puerta', 'at the door', 'an der Tür')}</GuideRow>
+      <GuideRow color="#94a3b8" name={L('Salida', 'Exit', 'Ausgang')}>{L('Por abajo', 'At the bottom', 'Unten')} <span className="text-slate-400">↓</span></GuideRow>
+    </div>
+  )
+}
+
 // Barra en bloques, como un medidor de consola
 function Segments({ value, max, n = 12, color, low }) {
   const on = Math.ceil((Math.max(0, value) / max) * n)
@@ -238,10 +260,8 @@ export default function Hud({ snap, touch = false }) {
             <>Cofres, enemigos y un <b className="text-red-400">jefe</b> al fondo que suelta una pieza. Sal por la entrada con <Key k="E" />.</>,
             <>Chests, enemies and a <b className="text-red-400">boss</b> at the end that drops a part. Leave through the entrance with <Key k="E" />.</>,
             <>Truhen, Gegner und ein <b className="text-red-400">Boss</b> am Ende, der ein Teil fallen lässt. Verlass die Höhle am Eingang mit <Key k="E" />.</>
-          ) : snap.scene === 'base' ? L(
-            <>Pisa la placa de cada sala para comprar. <b className="text-sky-300">Tolva</b>: descargar. <b className="text-green-400">Dormitorio</b>: curarte. Salas con <b className="text-amber-300">candado</b>: <Key k="E" /> en su puerta para comprarlas. Salida abajo.</>,
-            <>Step on each room's pad to buy. <b className="text-sky-300">Hopper</b>: unload. <b className="text-green-400">Dormitory</b>: heal. Rooms with a <b className="text-amber-300">padlock</b>: <Key k="E" /> at the door to buy them. Exit at the bottom.</>,
-            <>Stell dich auf die Platte eines Raums, um zu kaufen. <b className="text-sky-300">Trichter</b>: abladen. <b className="text-green-400">Schlafsaal</b>: heilen. Räume mit <b className="text-amber-300">Schloss</b>: <Key k="E" /> an der Tür zum Kaufen. Ausgang unten.</>
+          ) : snap.scene === 'base' ? (
+            <BaseGuide />
           ) : (
             <span className="flex flex-wrap items-center gap-1">
               <Key k="W" /><Key k="A" /><Key k="S" /><Key k="D" /> {L('mover', 'move', 'laufen')} · <Key k="Shift" /> {L('correr', 'run', 'rennen')} · <Key k={L('Espacio', 'Space', 'Leertaste')} /> {L('disparar', 'shoot', 'schießen')} · <Key k="L" /> {L('logros', 'achievements', 'Erfolge')}. {L('Vende en la', 'Sell at the', 'Verkaufe in der')} <b className="text-sky-300">{L('base', 'base', 'Basis')}</b>.

@@ -15,7 +15,7 @@ import { trailDraw, trailTick } from './drive'
 import { drawCanopy, drawKnees, drawSteer, drawToolArm, riderFrame, riderHands, riderLift, riderStyle, withRiderScale } from './rider'
 import { ENEMY_COL, banner, bitBurst, coinBurst, comboKill, drawJuice, flash, tickJuice } from './juice'
 import { SPIN_MOON, SPIN_NEW, addSpin, spin, tickSpins, wheelPrompt } from './roulette'
-import { ENTRY, IH, IW, ROOMS, basePath, canWalk, drawInteriorDynamic, isExit, isLocked, lockedDoorNear, machineNear, nearDesk, nearWheel, padAt, renderInterior, roomAt, roomEntry, setUnlocked } from './interior'
+import { ENTRY, IH, IW, ROOMS, XMAS, basePath, canWalk, drawInteriorDynamic, isExit, isLocked, lockedDoorNear, machineNear, nearDesk, nearWheel, padAt, renderInterior, roomAt, roomEntry, setUnlocked } from './interior'
 import { ENEMIES, MAX_HP, WEAPONS, drawBlast, drawBullet, drawChest, drawCrystal, drawEnemy, drawOrb, drawWeapon, GRIP, iceType, makeEnemy, moonDmg, moonK, partyDmg, partyHp, weapon } from './aliens'
 import { BOSSES, BOSS_DMG, caveBossFor, CONTACT_DMG, PHASE_NAMES, drawBoss, makeBoss, phaseOf, updateBoss } from './bosses'
 import { drawPart } from './parts'
@@ -59,7 +59,7 @@ import { LOCKERS, drawStationDoor, drawStationLive, lampGlow, lampHoles, makeSta
 import { EVENT_GAP, EVENT_TTL, FIRST_EVENT, drawGift, kindById, pickKind } from './events'
 import { uiScale } from '../ui'
 import { settings } from '../settings'
-import { setMood, sfx } from './audio'
+import { setMood, setXmas, sfx } from './audio'
 import { COOL_T, MAGMA } from './finalboss'
 import { FINAL, GLACIER, LAVA_TALK, ROCK_FALL_T, drawFinalBoss, drawFinalGround, drawFinalOrb, drawFinalScreen, drawFinalWarnings, drawLavaRock, drawMark, drawRockFall, finalBlocks, finalHits, finalName, lightFire, makeFinal, nearLitFire, updateFinal } from './finalboss'
 
@@ -4022,6 +4022,7 @@ export class Engine {
     const t = performance.now()
     if (near) this.fightUntil = t + 4000
     const fight = t < (this.fightUntil || 0)
+    setXmas(s.scene === 'base' ? (280 - Math.hypot((s.ix ?? 0) - XMAS.x, (s.iy ?? 0) - XMAS.y)) / 180 : 0) // villancico cerca del árbol
     setMood(this.final || this.boss ? 'boss' : fight ? 'fight' : s.scene === 'cave' ? 'cave' : s.scene === 'base' ? 'base' : 'moon', s.scene)
   }
 
@@ -4233,6 +4234,7 @@ export class Engine {
   }
 
   stop() {
+    setXmas(0)
     cancelAnimationFrame(this.raf)
     document.removeEventListener('visibilitychange', this.vis)
     this.setBackground(false)

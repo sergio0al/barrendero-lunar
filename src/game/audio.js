@@ -9,6 +9,7 @@ import { onSettings, settings } from '../settings'
 let ctx = null
 let musicBus, sfxBus, delay, noiseBuf
 let ambMood = null
+let xmasBus, duck // música del árbol de Navidad y lo que baja la música normal mientras suena
 let caveAir, baseHum // fondos que suenan sin parar según dónde estás (volumen 0 si no toca)
 const last = new Map() // efecto → cuándo sonó por última vez
 
@@ -17,6 +18,7 @@ function applyVolumes(st = settings()) {
   if (!ctx) return
   musicBus.gain.setTargetAtTime(vol(st.music) * 0.55, ctx.currentTime, 0.05)
   sfxBus.gain.setTargetAtTime(vol(st.sfx) * 0.9, ctx.currentTime, 0.05)
+  xmasLevel()
 }
 onSettings(applyVolumes)
 
@@ -28,7 +30,9 @@ export function unlock() {
   const comp = ctx.createDynamicsCompressor()
   comp.threshold.value = -16; comp.ratio.value = 4
   comp.connect(ctx.destination)
-  musicBus = ctx.createGain(); musicBus.connect(comp)
+  musicBus = ctx.createGain()
+  duck = ctx.createGain(); musicBus.connect(duck); duck.connect(comp)
+  xmasBus = ctx.createGain(); xmasBus.gain.value = 0; xmasBus.connect(comp)
   sfxBus = ctx.createGain(); sfxBus.connect(comp)
   // eco para el arpegio (le da aire de espacio)
   delay = ctx.createDelay(1)
@@ -267,6 +271,76 @@ export function setMood(m, place = m) {
   if (MOODS[m]) nextMood = m
 }
 
+// ---------------------------------------------------------------- villancico del árbol
+// Cerca del árbol de Navidad de la base suena «Jingle Bells» (popular, de dominio público) con campanitas,
+// más fuerte cuanto más cerca, y la música normal baja. k = 0 (lejos) … 1 (al lado)
+let xmasK = 0, xmasT = 0, xmasI = 0, xmasOn = false
+export function setXmas(k) {
+  k = Math.max(0, Math.min(1, k || 0))
+  if (Math.abs(k - xmasK) < 0.02 && k > 0 && k < 1) return
+  xmasK = k
+  xmasLevel()
+}
+function xmasLevel() {
+  if (!ctx) return
+  const t = ctx.currentTime
+  xmasBus.gain.setTargetAtTime(vol(settings().music) * 0.6 * xmasK, t, 0.25)
+  duck.gain.setTargetAtTime(1 - 0.85 * xmasK, t, 0.25)
+}
+// [nota MIDI (0 = silencio), corcheas, raíz del bajo al empezar el compás]
+const E = 64, G = 67, C = 60, D = 62, F = 65
+const JINGLE = [
+  [E, 1, 48], [E, 1], [E, 2], [E, 1], [E, 1], [E, 2],
+  [E, 1, 48], [G, 1], [C, 1.5], [D, 0.5], [E, 4],
+  [F, 1, 53], [F, 1], [F, 1.5], [F, 0.5], [F, 1, 48], [E, 1], [E, 1], [E, 0.5], [E, 0.5],
+  [E, 1, 50], [D, 1], [D, 1], [E, 1], [D, 2, 43], [G, 2],
+  [E, 1, 48], [E, 1], [E, 2], [E, 1], [E, 1], [E, 2],
+  [E, 1, 48], [G, 1], [C, 1.5], [D, 0.5], [E, 4],
+  [F, 1, 53], [F, 1], [F, 1.5], [F, 0.5], [F, 1, 48], [E, 1], [E, 1], [E, 0.5], [E, 0.5],
+  [G, 1, 43], [G, 1], [F, 1], [D, 1], [C, 4, 48],
+]
+function bell(f, t, dur, v) {
+  // campana: fundamental + parcial inarmónico que se apaga antes
+  for (const [m, a, d] of [[1, 1, 1], [2.76, 0.35, 0.4], [5.4, 0.12, 0.2]]) {
+    const o = ctx.createOscillator(), g = ctx.createGain()
+    o.type = 'sine'; o.frequency.value = f * m
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v * a, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + dur * d)
+    o.connect(g); g.connect(xmasBus); o.start(t); o.stop(t + dur + 0.05)
+  }
+}
+function xmasSchedule() {
+  if (xmasK <= 0.01) { xmasOn = false; return }
+  if (!xmasOn || xmasT < ctx.currentTime - 0.5) { xmasOn = true; xmasT = ctx.currentTime + 0.1; xmasI = 0 } // vuelve a empezar al acercarte
+  const q = 60 / 132 / 2 // corchea a 132 bpm
+  while (xmasT < ctx.currentTime + 0.25) {
+    const [n, len, root] = JINGLE[xmasI]
+    if (n) {
+      bell(N(n + 12), xmasT, Math.max(0.35, len * q * 1.6), 0.07)
+      const o = ctx.createOscillator(), g = ctx.createGain() // voz suave debajo de la campana
+      o.type = 'triangle'; o.frequency.value = N(n)
+      g.gain.setValueAtTime(0.0001, xmasT); g.gain.exponentialRampToValueAtTime(0.035, xmasT + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, xmasT + len * q * 0.95)
+      o.connect(g); g.connect(xmasBus); o.start(xmasT); o.stop(xmasT + len * q + 0.05)
+    }
+    if (root) {
+      const o = ctx.createOscillator(), g = ctx.createGain()
+      o.type = 'sine'; o.frequency.value = N(root - 12)
+      g.gain.setValueAtTime(0.0001, xmasT); g.gain.exponentialRampToValueAtTime(0.08, xmasT + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, xmasT + q * 3.5)
+      o.connect(g); g.connect(xmasBus); o.start(xmasT); o.stop(xmasT + q * 4)
+    }
+    // cascabeles en cada corchea (ruido agudo muy corto), más fuertes en el tiempo
+    const beats = Math.max(1, Math.round(len))
+    for (let b = 0; b < beats; b++) {
+      const tt = xmasT + b * q, s = ctx.createBufferSource(), fl = ctx.createBiquadFilter(), g = ctx.createGain()
+      s.buffer = noiseBuf; fl.type = 'highpass'; fl.frequency.value = 6500
+      g.gain.setValueAtTime(b % 2 ? 0.02 : 0.035, tt); g.gain.exponentialRampToValueAtTime(0.0001, tt + 0.09)
+      s.connect(fl); fl.connect(g); g.connect(xmasBus); s.start(tt, Math.random() * 0.5); s.stop(tt + 0.1)
+    }
+    xmasT += len * q
+    xmasI = (xmasI + 1) % JINGLE.length
+    if (xmasI === 0) xmasT += q * 4 // un respiro antes de repetir
+  }
+}
+
 function startMusic() {
   nextT = ctx.currentTime + 0.1
   setInterval(schedule, 60)
@@ -274,6 +348,7 @@ function startMusic() {
 
 function schedule() {
   if (!ctx || ctx.state !== 'running') return
+  xmasSchedule()
   if (nextT < ctx.currentTime - 0.5) nextT = ctx.currentTime + 0.05 // la pestaña estuvo dormida
   while (nextT < ctx.currentTime + 0.25) {
     playStep(nextT)
