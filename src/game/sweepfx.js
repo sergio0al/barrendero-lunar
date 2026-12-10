@@ -84,7 +84,7 @@ export function drawDustParticle(g, q, x, y, base) {
 }
 
 // Escala del bidón (botecito al tragar polvo)
-export const canisterScale = (eng) => 1 + (eng.sweepFx?.gulp || 0) * 0.14
+export const canisterScale = (eng) => 1 + (eng.sweepFx?.gulp || 0) * 0.05
 
 // Aros de los cuartos del bidón y el «+kg» de la racha encima del barrendero
 export function drawSweepCombo(g, eng, cx, cy, plateY) {
