@@ -129,6 +129,25 @@ export function Key({ k }) {
   )
 }
 
+// Partida online: código de la sala (para pasárselo a los amigos) y quién hay
+function RoomCard({ room }) {
+  return (
+    <div className={`${panel} px-4 py-2.5`}>
+      <div className="flex items-center justify-between">
+        <span className="ui-label flex items-center gap-1.5">
+          <span className="size-1.5 rounded-full bg-emerald-400 shadow-[0_0_6px_#34d399] animate-pulse" />
+          {L('Partida online', 'Online game', 'Online-Spiel')}
+        </span>
+        <span className="text-[11px] font-bold text-slate-400">{room.sub}</span>
+      </div>
+      <div className="mt-1 flex items-baseline justify-between gap-2">
+        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">{L('Sala', 'Room', 'Raum')}</span>
+        <span className="text-xl font-bold tracking-[0.2em] text-sky-200 tabular-nums">{room.code}</span>
+      </div>
+    </div>
+  )
+}
+
 // Barra en bloques, como un medidor de consola
 function Segments({ value, max, n = 12, color, low }) {
   const on = Math.ceil((Math.max(0, value) / max) * n)
@@ -152,7 +171,7 @@ const Row = ({ label, children }) => (
   </div>
 )
 
-export default function Hud({ snap }) {
+export default function Hud({ snap, room = null }) {
   const g = goal(snap.goal)
   const m = moon(snap.moon)
   const prevTarget = snap.goal > 0 ? goal(snap.goal - 1).target : 0
@@ -212,6 +231,7 @@ export default function Hud({ snap }) {
             {party > 1 && <Row label={t('hud.difficulty')}>{t('hud.diffVal', { hp: partyHp(party).toFixed(1), dmg: partyDmg(party).toFixed(1), n: party })}</Row>}
           </div>}
         </div>
+        {room && <RoomCard room={room} />}
         {party > 1 && <TeamCounter kg={snap.teamKg ?? 0} goalIdx={snap.teamGoal ?? 0} party={party} />}
       </div>
 

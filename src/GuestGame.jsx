@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import GameCanvas from './components/GameCanvas'
 import Hud, { btn, Key, panel } from './components/Hud'
-import { tr } from './i18n'
+import { L, tr } from './i18n'
 import Minimap from './components/Minimap'
 import TouchControls from './components/TouchControls'
 import SkillTree from './components/SkillTree'
@@ -238,11 +238,8 @@ export default function GuestGame({ code, slot, onExit }) {
       <div className="pointer-events-none absolute inset-0" style={{ zoom: k }}>
         {snap && !paused && !panelId && !snap.moonTrans && (
           <>
-            <Hud snap={snap} touch={touch} />
+            <Hud snap={snap} room={{ code, sub: L(`Jugador ${myId}`, `Player ${myId}`, `Spieler ${myId}`) + (slot == null ? L(' · sin guardar', ' · not saved', ' · ungespeichert') : '') }} />
             {!snap.final && <Minimap snap={snap} />}
-            <div className="absolute top-3 left-1/2 -translate-x-1/2 bg-sky-900/90 border border-sky-400/60 px-3 py-1 font-game text-xs font-bold tracking-widest text-sky-100">
-              ONLINE · SALA {code} · JUGADOR {myId}{slot == null ? ' · SIN GUARDAR' : ''}
-            </div>
           </>
         )}
         {snap?.wait && WAIT_TEXT[snap.wait] && !paused && (

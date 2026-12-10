@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import GameCanvas from './components/GameCanvas'
 import Hud from './components/Hud'
-import { tr } from './i18n'
+import { L, tr } from './i18n'
 import SkillTree from './components/SkillTree'
 import Refinery from './components/Refinery'
 import Roulette from './components/Roulette'
@@ -498,7 +498,7 @@ export default function Game({ slot, onExit }) {
       <div className="pointer-events-none absolute inset-0" style={{ zoom: k }}>
         {shop === null && !snap.moonTrans && (
           <>
-            <Hud snap={snap} touch={touch} />
+            <Hud snap={snap} room={online?.code ? { code: online.code, sub: L(`${online.n} ${online.n === 1 ? 'invitado' : 'invitados'}`, `${online.n} ${online.n === 1 ? 'guest' : 'guests'}`, `${online.n} ${online.n === 1 ? 'Gast' : 'Gäste'}`) } : null} />
             {snap.scene === 'moon' && !snap.final && <Minimap snap={snap} />}
             {snap.tut >= 0 && !snap.final && <Tutorial snap={snap} step={snap.tut} onNext={tutNext} onSkip={tutSkip} />}
           </>
@@ -513,11 +513,6 @@ export default function Game({ slot, onExit }) {
           </div>
         )}
         {tip && shop === null && !snap.final && <TipCard tip={tip} onClose={closeTip} />}
-        {online?.code && shop === null && (
-          <div className="absolute top-3 left-1/2 -translate-x-1/2 bg-sky-900/90 border border-sky-400/60 px-3 py-1 font-game text-xs font-bold tracking-widest text-sky-100">
-            SALA {online.code} · {online.n} {online.n === 1 ? 'INVITADO' : 'INVITADOS'}
-          </div>
-        )}
       </div>
       {/* ventanas (tiendas, diario, pausa…), también encogidas */}
       {shop !== null && (
