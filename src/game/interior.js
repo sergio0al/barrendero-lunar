@@ -12,7 +12,7 @@ export const ENTRY = { x: 1350, y: 1560 } // donde apareces al entrar (pasillo d
 export const PAD_R = 44
 // Tablero del diario, de pie contra la pared de arriba del Dormitorio (como la ruleta: desde arriba
 // se ve su canto). w × h = lo que ocupa en el suelo (para chocar)
-export const DESK = { x: 880, y: 703, w: 104, h: 24 }
+export const DESK = { x: 880, y: 709, w: 104, h: 24 }
 export const nearDesk = (x, y) => Math.hypot(x - DESK.x, y - DESK.y) < 78
 // Ruleta de la suerte, en la sala de la Tolva (arriba a la izquierda)
 // (rueda de pie contra la pared de arriba a la izquierda: a = dirección de la pared; len = diámetro, dep = grosor)
