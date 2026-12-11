@@ -10,9 +10,9 @@ export const IW = 2600
 export const IH = 1720
 export const ENTRY = { x: 1350, y: 1560 } // donde apareces al entrar (pasillo de la esclusa)
 export const PAD_R = 44
-// Tablero del diario, de pie contra la pared izquierda del Dormitorio (debajo de la puerta del Vestuario).
-// Como la ruleta: desde arriba solo se ve su canto. w × h = lo que ocupa (para chocar)
-export const DESK = { x: 660, y: 950, w: 18, h: 84 }
+// Tablero del diario, de pie y apoyado en la pared de arriba del Dormitorio (se le ve la cara, un poco
+// inclinada). w × h = lo que ocupa en el suelo (para chocar)
+export const DESK = { x: 880, y: 716, w: 100, h: 30 }
 export const nearDesk = (x, y) => Math.hypot(x - DESK.x, y - DESK.y) < 78
 // Ruleta de la suerte, en la sala de la Tolva (arriba a la izquierda)
 // (rueda de pie contra la pared de arriba a la izquierda: a = dirección de la pared; len = diámetro, dep = grosor)
@@ -555,41 +555,84 @@ function drawXmasTree(g, t) {
   g.restore()
 }
 
-// Tablero de corcho de pie contra la pared (como la ruleta, desde arriba solo se ve su canto):
-// marco de madera, el corcho con las notas clavadas asomando por arriba y chinchetas de colores.
-// Si hay algo nuevo en el diario, brilla y sale un «!» delante
+// Tablero de corcho apoyado en la pared de arriba: se ve su cara algo inclinada (más estrecha arriba, contra
+// la pared). Marco de madera, cartelito «DIARIO», notas, una foto y un mapa clavados con chinchetas y un hilo
+// rojo entre dos. Si hay algo nuevo en el diario, el piloto del cartel parpadea, brilla y sale un «!» delante
 function drawDesk(g, t, fresh) {
-  const { x, y, h } = DESK
-  const len = h - 6, dep = 12, R = len / 2, D2 = dep / 2
+  const { x, y } = DESK
+  const top = y - 15, bot = y + 11, wt = 86, wb = 98 // arriba (contra la pared) y abajo (patas en el suelo)
+  const lerp = (a, b, k) => a + (b - a) * k
+  const at = (u, v) => [x + u * lerp(wt, wb, v) / 2, lerp(top, bot, v)] // u: -1…1 a lo ancho · v: 0 arriba … 1 abajo
+  const quad = (u0, v0, u1, v1) => { const p = [at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1)]; g.beginPath(); g.moveTo(...p[0]); for (const q of p.slice(1)) g.lineTo(...q); g.closePath() }
   g.save()
-  g.translate(x, y)
-  g.rotate(-Math.PI / 2) // +x a lo largo de la pared (hacia arriba), +y hacia dentro de la sala
   if (fresh) {
     const p = 0.5 + 0.5 * Math.sin(t * 4)
-    const glow = g.createRadialGradient(0, 12, 6, 0, 12, 70)
-    glow.addColorStop(0, `rgba(251,191,36,${0.12 + p * 0.16})`); glow.addColorStop(1, 'rgba(251,191,36,0)')
-    g.fillStyle = glow; g.beginPath(); g.ellipse(0, 12, 72, 38, 0, 0, Math.PI * 2); g.fill()
+    const glow = g.createRadialGradient(x, bot, 8, x, bot, 90)
+    glow.addColorStop(0, `rgba(251,191,36,${0.14 + p * 0.16})`); glow.addColorStop(1, 'rgba(251,191,36,0)')
+    g.fillStyle = glow; g.beginPath(); g.ellipse(x, bot + 4, 90, 44, 0, 0, Math.PI * 2); g.fill()
   }
-  // sombra y patas (asoman un poco por delante)
-  g.fillStyle = 'rgba(15,23,42,0.22)'; g.beginPath(); g.roundRect(-R + 6, -D2 + 5, len - 8, dep, 3); g.fill()
-  g.fillStyle = '#5b3a22'
-  for (const u of [-R + 10, R - 10]) { g.beginPath(); g.roundRect(u - 3, -D2, 6, dep + 9, 2); g.fill() }
-  // canto: marco de madera con el corcho dentro
-  const wood = g.createLinearGradient(-R, 0, R, 0)
-  wood.addColorStop(0, '#6b4226'); wood.addColorStop(0.5, '#a16207'); wood.addColorStop(1, '#6b4226')
-  g.fillStyle = wood; g.beginPath(); g.roundRect(-R, -D2, len, dep, 3); g.fill()
-  g.fillStyle = '#c08a52'; g.beginPath(); g.roundRect(-R + 3, -D2 + 3, len - 6, dep - 6, 2); g.fill()
-  // notas clavadas: sus bordes asoman por encima del canto, de colores
-  const notes = [[-R + 9, 9, '#fef08a'], [-R + 21, 7, '#bfdbfe'], [-6, 10, '#fecdd3'], [8, 8, '#bbf7d0'], [R - 18, 9, '#fef3c7']]
-  for (const [u, w, c] of notes) { g.fillStyle = c; g.fillRect(u, -D2 + 2, w, 4) }
-  // chinchetas
-  const pins = ['#ef4444', '#3b82f6', '#22c55e', '#f59e0b', '#a855f7']
-  notes.forEach(([u, w], i) => { g.fillStyle = pins[i]; g.beginPath(); g.arc(u + w / 2, -D2 + 4, 1.6, 0, Math.PI * 2); g.fill() })
-  g.strokeStyle = 'rgba(15,23,42,0.6)'; g.lineWidth = 1.2; g.beginPath(); g.roundRect(-R, -D2, len, dep, 3); g.stroke()
+  // sombra en el suelo y patas
+  g.fillStyle = 'rgba(15,23,42,0.25)'; g.beginPath(); g.ellipse(x, bot + 4, wb / 2 + 2, 5, 0, 0, Math.PI * 2); g.fill()
+  g.fillStyle = '#3f2a1a'
+  for (const u of [-0.82, 0.82]) { const [px, py] = at(u, 1); g.beginPath(); g.roundRect(px - 3, py - 2, 6, 6, 2); g.fill() }
+  // marco
+  const wood = g.createLinearGradient(0, top, 0, bot)
+  wood.addColorStop(0, '#7c4a26'); wood.addColorStop(1, '#a0632f')
+  quad(-1, 0, 1, 1); g.fillStyle = wood; g.fill()
+  g.strokeStyle = '#3f2a1a'; g.lineWidth = 1.5; g.stroke()
+  // corcho
+  const m = 0.07, mv = 0.14
+  quad(-1 + m, mv, 1 - m, 1 - mv)
+  const cork = g.createLinearGradient(0, top, 0, bot)
+  cork.addColorStop(0, '#b98552'); cork.addColorStop(1, '#d4a36d')
+  g.fillStyle = cork; g.fill()
+  g.save(); g.clip()
+  g.fillStyle = 'rgba(92,52,20,0.25)'
+  for (let i = 0; i < 40; i++) { const u = ((i * 37) % 100) / 50 - 1, v = ((i * 53) % 100) / 100; const [px, py] = at(u, v); g.fillRect(px, py, 1, 1) }
+  // papeles (cada uno un poco torcido): [u, v, ancho, alto, color, giro]
+  const papers = [[-0.62, 0.42, 16, 11, '#fef08a', -0.12], [-0.22, 0.5, 14, 12, '#bfdbfe', 0.08], [0.62, 0.45, 15, 11, '#fecdd3', 0.1]]
+  for (const [u, v, w, h, c, r] of papers) {
+    const [px, py] = at(u, v)
+    g.save(); g.translate(px, py); g.rotate(r)
+    g.fillStyle = 'rgba(15,23,42,0.18)'; g.fillRect(-w / 2 + 1, -h / 2 + 1.5, w, h)
+    g.fillStyle = c; g.fillRect(-w / 2, -h / 2, w, h)
+    g.fillStyle = 'rgba(71,85,105,0.55)'; for (let k = 0; k < 3; k++) g.fillRect(-w / 2 + 2, -h / 2 + 3 + k * 2.6, w - 4 - (k % 2) * 3, 0.9)
+    g.restore()
+  }
+  // foto (polaroid con la Luna)
+  { const [px, py] = at(0.2, 0.5); g.save(); g.translate(px, py); g.rotate(-0.06)
+    g.fillStyle = 'rgba(15,23,42,0.18)'; g.fillRect(-6, -6.5, 13, 14)
+    g.fillStyle = '#f8fafc'; g.fillRect(-7, -7.5, 13, 14)
+    g.fillStyle = '#1e293b'; g.fillRect(-5.5, -6, 10, 8.5)
+    g.fillStyle = '#e2e8f0'; g.beginPath(); g.arc(-0.5, -2, 2.6, 0, Math.PI * 2); g.fill()
+    g.restore() }
+  // hilo rojo entre la nota amarilla y la rosa (pasando por la foto)
+  const pinsAt = [at(-0.62, 0.3), at(0.2, 0.36), at(0.62, 0.33)]
+  g.strokeStyle = 'rgba(220,38,38,0.85)'; g.lineWidth = 0.9
+  g.beginPath(); g.moveTo(...pinsAt[0]); g.quadraticCurveTo(x - 14, top + 16, ...pinsAt[1]); g.quadraticCurveTo(x + 22, top + 15, ...pinsAt[2]); g.stroke()
   g.restore()
-  // aviso de novedades: «!» delante del tablero, hacia la sala
+  // chinchetas
+  for (const [[px, py], c] of [[pinsAt[0], '#ef4444'], [at(-0.22, 0.36), '#3b82f6'], [pinsAt[1], '#22c55e'], [pinsAt[2], '#f59e0b']]) {
+    g.fillStyle = c; g.beginPath(); g.arc(px, py, 1.8, 0, Math.PI * 2); g.fill()
+    g.fillStyle = 'rgba(255,255,255,0.6)'; g.fillRect(px - 0.8, py - 1, 0.9, 0.9)
+  }
+  // cartelito «DIARIO» en el marco de arriba, con su piloto
+  const [lx, ly] = at(0, 0.07)
+  g.fillStyle = '#1e293b'; g.beginPath(); g.roundRect(lx - 17, ly - 3.5, 34, 7, 2); g.fill()
+  g.fillStyle = '#fde68a'; g.font = '700 6px "Chakra Petch", system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'
+  g.fillText('DIARIO', lx - 2, ly + 0.5)
+  const on = fresh ? 0.5 + 0.5 * Math.sin(t * 6) : 0
+  g.fillStyle = fresh ? `rgba(251,191,36,${0.5 + on * 0.5})` : '#475569'
+  if (fresh) { g.shadowColor = '#fbbf24'; g.shadowBlur = 6 * on }
+  g.beginPath(); g.arc(lx + 13, ly, 1.6, 0, Math.PI * 2); g.fill()
+  g.shadowBlur = 0
+  // brillo del canto de abajo
+  g.strokeStyle = 'rgba(255,255,255,0.18)'; g.lineWidth = 1
+  g.beginPath(); g.moveTo(...at(-0.97, 0.96)); g.lineTo(...at(0.97, 0.96)); g.stroke()
+  g.restore()
+  // aviso de novedades: «!» delante del tablero
   if (fresh) {
-    const bob = Math.sin(t * 4) * 3, bx = x + 26, by = y + bob
+    const bob = Math.sin(t * 4) * 3, bx = x, by = bot + 22 + bob
     g.save()
     g.fillStyle = '#fbbf24'; g.strokeStyle = '#78350f'; g.lineWidth = 2
     g.beginPath(); g.arc(bx, by, 10, 0, Math.PI * 2); g.fill(); g.stroke()
