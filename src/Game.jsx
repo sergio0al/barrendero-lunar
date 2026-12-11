@@ -545,7 +545,7 @@ export default function Game({ slot, onExit }) {
               <path d="M28 51h8" strokeLinecap="round" />
             </svg>
             <h2 className="mt-4 text-2xl font-bold">Gira el móvil</h2>
-            <p className="mt-2 text-slate-300">El Barrendero Lunar se juega en horizontal.</p>
+            <p className="mt-2 text-slate-300">Cleanse the Moon se juega en horizontal.</p>
           </div>
         </div>
       )}
