@@ -5,6 +5,11 @@
 
 // 'español': ['english', 'deutsch']
 export const D = {
+  // ---- carteles grandes (ventas, sectores, combos) e indicadores
+  '¡VENDIDO!': ['SOLD!', 'VERKAUFT!'], '¡SECTOR LIMPIO!': ['SECTOR CLEAN!', 'SEKTOR SAUBER!'], '¡ENCARGO COMPLETADO!': ['JOB DONE!', 'AUFTRAG ERLEDIGT!'],
+  '¡DOBLE!': ['DOUBLE!', 'DOPPEL!'], '¡TRIPLE!': ['TRIPLE!', 'DREIFACH!'], '¡CUÁDRUPLE!': ['QUADRUPLE!', 'VIERFACH!'], '¡MASACRE!': ['RAMPAGE!', 'MASSAKER!'],
+  '¡IMPARABLE!': ['UNSTOPPABLE!', 'UNAUFHALTSAM!'], '¡LEYENDA!': ['LEGENDARY!', 'LEGENDE!'], '¡DIOS LUNAR!': ['MOON GOD!', 'MONDGOTT!'],
+  'DIARIO': ['DIARY', 'TAGEBUCH'],
   // ---- salas de la base
   'Tolva': ['Hopper', 'Trichter'], 'Descarga el polvo': ['Unload dust', 'Staub abladen'],
   'Taller': ['Workshop', 'Werkstatt'], 'Herramientas': ['Tools', 'Werkzeuge'],
@@ -360,6 +365,8 @@ export const D = {
 
 // Avisos con números o nombres: [patrón, english, deutsch]
 const P = [
+  [/^\+(.+) MONEDAS$/, '+$1 COINS', '+$1 MÜNZEN'],
+  [/^eco de cueva · (.+) m$/, 'cave echo · $1 m', 'Höhlenecho · $1 m'],
   [/^🏆 Logro: (.+) \(\+(.+)\)$/, (m) => `🏆 Achievement: ${tr1(m[1], 0)} (+${m[2]})`, (m) => `🏆 Erfolg: ${tr1(m[1], 1)} (+${m[2]})`],
   [/^Derrotados: (.+)$/, 'Defeated: $1', 'Besiegt: $1'],
   [/^Daño: explota$/, 'Damage: explodes', 'Schaden: explodiert'],

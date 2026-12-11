@@ -1,7 +1,7 @@
 // Ajustes del jugador (se guardan en este navegador): volumen de la música y de los efectos,
 // temblor de pantalla, contador de FPS e idioma (i18n.js). La pantalla completa la lleva el navegador (ui.js).
 const KEY = 'barrendero_settings'
-const DEFAULTS = { music: 60, sfx: 80, shake: true, fps: false, lang: 'es' }
+const DEFAULTS = { music: 60, sfx: 80, shake: true, fps: false, lang: 'en' } // el juego empieza en inglés (se cambia en Ajustes)
 
 let cur = { ...DEFAULTS }
 try { cur = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || '{}') } } catch { /* ajustes rotos: los de siempre */ }

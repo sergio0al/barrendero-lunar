@@ -97,7 +97,7 @@ const T = {
   },
 }
 
-export const lang = () => (T[settings().lang] ? settings().lang : 'es')
+export const lang = () => (T[settings().lang] ? settings().lang : 'en')
 export const locale = () => ({ es: 'es-ES', en: 'en-GB', de: 'de-DE' })[lang()]
 
 export function t(key, vars) {
