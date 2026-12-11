@@ -225,7 +225,7 @@ export default function StartMenu({ onPlay, onJoin, notice }) {
       <div className="relative z-10 mx-auto grid min-h-full w-[min(1120px,94%)] content-center items-center gap-8 py-8 md:gap-x-16 lg:gap-x-24 md:grid-cols-[1fr_1fr]">
         {/* título y botón principal */}
         <div className="flex flex-col">
-          <img src="/logo.png" alt="" draggable="false" className="pointer-events-none -ml-[8%] mb-1 w-[min(460px,100%)] drop-shadow-[0_8px_18px_rgba(0,0,0,0.55)]" />
+          <img src={`${import.meta.env.BASE_URL}logo.png`} alt="" draggable="false" className="pointer-events-none -ml-[8%] mb-1 w-[min(460px,100%)] drop-shadow-[0_8px_18px_rgba(0,0,0,0.55)]" />
           <div className="ui-hazard h-2.5 w-44" />
           <h1 className="mt-3 text-[clamp(40px,6.4vw,84px)] font-bold leading-[0.88] tracking-tight drop-shadow-[0_4px_0_rgba(0,0,0,0.5)]">
             CLEANSE
