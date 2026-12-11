@@ -36,7 +36,7 @@ const DESIGN = [
     pts: [[260, 160], [800, 160], [860, 430], [600, 580], [220, 470]] },
   { id: 'weapons', name: 'Armería', sub: 'Armas', color: '#ef4444', off: [-130, 76], px: 2210, py: 400, sign: [1920, 345],
     pts: [[1880, 160], [2440, 160], [2500, 480], [1820, 480]] },
-  { id: 'heal', name: 'Dormitorio', sub: 'Enfermería', color: '#22c55e', off: [540, -10], px: 380, py: 975, sign: [285, 735],
+  { id: 'heal', name: 'Dormitorio', sub: 'Enfermería', color: '#22c55e', off: [540, -10], px: 380, py: 975, sign: [285, 735], noPad: true, // sin placa de curar: la vida se recupera sola
     pts: cham(100, 700, 370, 340, 50) },
   { id: 'suits', name: 'Vestuario', sub: 'Trajes', color: '#ec4899', off: [0, 0], px: 395, py: 905, sign: [395, 745],
     pts: [[300, 690], [490, 690], [560, 760], [560, 960], [490, 1040], [300, 1040], [230, 960], [230, 760]] },
