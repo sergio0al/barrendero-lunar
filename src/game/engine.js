@@ -3765,7 +3765,7 @@ export class Engine {
     const bdx = Math.cos(body), bdy = Math.sin(body)
     // cruzada sobre la espalda (vista desde arriba se ve encima del traje), centrada un poco detrás del cuerpo
     const ba = body + Math.PI / 2 - 0.6, half = (G.fore + 10) * 0.85 * 0.6
-    const back = { x: cx - bdx * 6 - Math.cos(ba) * half, y: cy - bdy * 6 - Math.sin(ba) * half, a: ba, k: 0.85 }
+    const back = { x: cx - bdx * 9 - Math.cos(ba) * half, y: cy - bdy * 9 - Math.sin(ba) * half, a: ba, k: 0.9 }
     // en las manos (según hacia dónde apunta)
     const ax = Math.cos(aim), ay = Math.sin(aim), rx = -ay, ry = ax
     const hold = G.one
@@ -3780,8 +3780,14 @@ export class Engine {
     const hands = inHands
       ? { x: gx, y: gy, x2: gx + Math.cos(ga) * G.fore, y2: gy + Math.sin(ga) * G.fore }
       : toolHands
+    if (inHands) {
+      drawPlayer(g, cx, cy, body, p.walk, riding, hands, fill, p.moving, t, look)
+      drawWeapon(g, gun.id, gx, gy, ga, gk, fl)
+      return
+    }
+    // a la espalda: el arma va debajo del cuerpo y asoma por los dos lados, tapada en el medio
+    drawWeapon(g, gun.id, gx, gy, ga, gk, 0)
     drawPlayer(g, cx, cy, body, p.walk, riding, hands, fill, p.moving, t, look)
-    drawWeapon(g, gun.id, gx, gy, ga, gk, inHands ? fl : 0)
   }
 
   // Fogonazo del último disparo: 1 justo al disparar … 0 a los 120 ms
