@@ -42,7 +42,7 @@ export const TIPS = [
   },
   {
     id: 'diary', title: 'Nueva entrada en tu diario',
-    text: 'Cada vez que descubras algo nuevo se apunta en tu diario. Léelo en la mesa del Dormitorio, en la base.',
+    text: 'Cada vez que descubras algo nuevo se apunta en tu diario. Léelo en el tablero del Dormitorio, en la base.',
     test: (s) => diaryUnread(s).length > 0,
   },
 ]
@@ -85,7 +85,7 @@ export function moonTips(m) {
   }
   const fresh = diaryOfMoon(m)
   const bugs = fresh.filter((d) => d.cat === 'creatures').map((d) => ENEMIES[d.id].name)
-  if (bugs.length) add('bugs', 'Bichos nuevos', `En esta luna viven: ${names(bugs)}. Sus fichas ya están en tu guía (el diario de la mesa del Dormitorio).`)
+  if (bugs.length) add('bugs', 'Bichos nuevos', `En esta luna viven: ${names(bugs)}. Sus fichas ya están en tu guía (el diario del tablero del Dormitorio).`)
   const bosses = fresh.filter((d) => d.cat === 'bosses').map((d) => BOSSES[d.id].name)
   if (bosses.length) add('bosses', 'Jefes nuevos en las cuevas', `Al fondo de las cuevas esperan jefes nuevos: ${names(bosses)}.`)
   if (moonUnlocks(m).length) add('shop', 'Cosas nuevas en la base', 'Las tiendas de la base tienen herramientas, armas, naves o robots nuevos. Al entrar, el encargado de cada sala te enseña lo nuevo.')

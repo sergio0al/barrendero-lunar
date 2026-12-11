@@ -94,7 +94,7 @@ export const STEPS = [
   {
     id: 'guide',
     title: 'Tu libro de guía',
-    text: 'En la mesa del Dormitorio está tu diario, el libro de guía del juego. Acércate y pulsa E: apunta todo lo que descubres (criaturas, minerales, jefes, cuevas, tripulación…) y te explica cómo funciona cada cosa. Cuando tenga algo nuevo, la mesa parpadea.',
+    text: 'En el tablero del Dormitorio está tu diario, el libro de guía del juego. Acércate y pulsa E: apunta todo lo que descubres (criaturas, minerales, jefes, cuevas, tripulación…) y te explica cómo funciona cada cosa. Cuando tenga algo nuevo, el tablero brilla.',
     guide: () => ({ scene: 'base', x: DESK.x, y: DESK.y }),
     done: (s) => !!s.diaryOpened,
     next: 'Más tarde',

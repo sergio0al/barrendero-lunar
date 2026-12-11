@@ -10,8 +10,9 @@ export const IW = 2600
 export const IH = 1720
 export const ENTRY = { x: 1350, y: 1560 } // donde apareces al entrar (pasillo de la esclusa)
 export const PAD_R = 44
-// Mesa del diario, pegada a la pared izquierda del Dormitorio (debajo de la puerta del Vestuario)
-export const DESK = { x: 672, y: 950, w: 56, h: 62 }
+// Tablero del diario, de pie contra la pared izquierda del Dormitorio (debajo de la puerta del Vestuario).
+// Como la ruleta: desde arriba solo se ve su canto. w × h = lo que ocupa (para chocar)
+export const DESK = { x: 660, y: 950, w: 18, h: 84 }
 export const nearDesk = (x, y) => Math.hypot(x - DESK.x, y - DESK.y) < 78
 // Ruleta de la suerte, en la sala de la Tolva (arriba a la izquierda)
 // (rueda de pie contra la pared de arriba a la izquierda: a = dirección de la pared; len = diámetro, dep = grosor)
@@ -554,89 +555,48 @@ function drawXmasTree(g, t) {
   g.restore()
 }
 
-// Mesa del diario: un cuaderno abierto, un flexo y, si hay algo nuevo que leer, una luz que parpadea
-
+// Tablero de corcho de pie contra la pared (como la ruleta, desde arriba solo se ve su canto):
+// marco de madera, el corcho con las notas clavadas asomando por arriba y chinchetas de colores.
+// Si hay algo nuevo en el diario, brilla y sale un «!» delante
 function drawDesk(g, t, fresh) {
-  const { x, y, w, h } = DESK
+  const { x, y, h } = DESK
+  const len = h - 6, dep = 12, R = len / 2, D2 = dep / 2
   g.save()
   g.translate(x, y)
+  g.rotate(-Math.PI / 2) // +x a lo largo de la pared (hacia arriba), +y hacia dentro de la sala
   if (fresh) {
-    const p = 0.5 + 0.5 * Math.sin(t * 5)
-    const glow = g.createRadialGradient(0, 0, 10, 0, 0, 70)
-    glow.addColorStop(0, `rgba(251,191,36,${0.18 + p * 0.22})`); glow.addColorStop(1, 'rgba(251,191,36,0)')
-    g.fillStyle = glow; g.beginPath(); g.arc(0, 0, 70, 0, Math.PI * 2); g.fill()
+    const p = 0.5 + 0.5 * Math.sin(t * 4)
+    const glow = g.createRadialGradient(0, 12, 6, 0, 12, 70)
+    glow.addColorStop(0, `rgba(251,191,36,${0.12 + p * 0.16})`); glow.addColorStop(1, 'rgba(251,191,36,0)')
+    g.fillStyle = glow; g.beginPath(); g.ellipse(0, 12, 72, 38, 0, 0, Math.PI * 2); g.fill()
   }
-  // sombra y mesa de madera (tablero con borde más oscuro y vetas)
-  g.fillStyle = 'rgba(15,23,42,0.3)'; g.beginPath(); g.roundRect(-w / 2 + 4, -h / 2 + 7, w, h, 6); g.fill()
-  g.fillStyle = '#5b3a22'; g.beginPath(); g.roundRect(-w / 2, -h / 2, w, h, 6); g.fill()
-  const wood = g.createLinearGradient(-w / 2, -h / 2, w / 2, h / 2)
-  wood.addColorStop(0, '#b07a4a'); wood.addColorStop(0.55, '#9a6538'); wood.addColorStop(1, '#85552e')
-  g.fillStyle = wood; g.beginPath(); g.roundRect(-w / 2 + 3, -h / 2 + 3, w - 6, h - 7, 4); g.fill()
-  g.save(); g.beginPath(); g.roundRect(-w / 2 + 3, -h / 2 + 3, w - 6, h - 7, 4); g.clip()
-  g.strokeStyle = 'rgba(70,40,18,0.22)'; g.lineWidth = 1
-  for (let k = 0; k < 7; k++) {
-    const vy = -h / 2 + 8 + k * 8
-    g.beginPath(); g.moveTo(-w / 2, vy); g.bezierCurveTo(-8, vy + 2.5, 6, vy - 2.5, w / 2, vy + 1); g.stroke()
-  }
-  g.fillStyle = 'rgba(255,255,255,0.12)'; g.fillRect(-w / 2 + 3, -h / 2 + 3, w - 6, 2)
+  // sombra y patas (asoman un poco por delante)
+  g.fillStyle = 'rgba(15,23,42,0.22)'; g.beginPath(); g.roundRect(-R + 6, -D2 + 5, len - 8, dep, 3); g.fill()
+  g.fillStyle = '#5b3a22'
+  for (const u of [-R + 10, R - 10]) { g.beginPath(); g.roundRect(u - 3, -D2, 6, dep + 9, 2); g.fill() }
+  // canto: marco de madera con el corcho dentro
+  const wood = g.createLinearGradient(-R, 0, R, 0)
+  wood.addColorStop(0, '#6b4226'); wood.addColorStop(0.5, '#a16207'); wood.addColorStop(1, '#6b4226')
+  g.fillStyle = wood; g.beginPath(); g.roundRect(-R, -D2, len, dep, 3); g.fill()
+  g.fillStyle = '#c08a52'; g.beginPath(); g.roundRect(-R + 3, -D2 + 3, len - 6, dep - 6, 2); g.fill()
+  // notas clavadas: sus bordes asoman por encima del canto, de colores
+  const notes = [[-R + 9, 9, '#fef08a'], [-R + 21, 7, '#bfdbfe'], [-6, 10, '#fecdd3'], [8, 8, '#bbf7d0'], [R - 18, 9, '#fef3c7']]
+  for (const [u, w, c] of notes) { g.fillStyle = c; g.fillRect(u, -D2 + 2, w, 4) }
+  // chinchetas
+  const pins = ['#ef4444', '#3b82f6', '#22c55e', '#f59e0b', '#a855f7']
+  notes.forEach(([u, w], i) => { g.fillStyle = pins[i]; g.beginPath(); g.arc(u + w / 2, -D2 + 4, 1.6, 0, Math.PI * 2); g.fill() })
+  g.strokeStyle = 'rgba(15,23,42,0.6)'; g.lineWidth = 1.2; g.beginPath(); g.roundRect(-R, -D2, len, dep, 3); g.stroke()
   g.restore()
-  // luz del flexo sobre el cuaderno
-  const lamp = g.createRadialGradient(0, 0, 2, 0, 0, 30)
-  lamp.addColorStop(0, `rgba(254,240,138,${fresh ? 0.42 : 0.3})`); lamp.addColorStop(1, 'rgba(254,240,138,0)')
-  g.fillStyle = lamp; g.beginPath(); g.arc(0, 0, 30, 0, Math.PI * 2); g.fill()
-  // cuaderno abierto: tapas, hojas un poco curvadas, cinta roja
-  g.save()
-  g.translate(-3, 3); g.rotate(-0.08)
-  g.fillStyle = 'rgba(30,20,10,0.3)'; g.beginPath(); g.roundRect(-18, -11, 38, 28, 3); g.fill()
-  g.fillStyle = '#1e3a5f'; g.beginPath(); g.roundRect(-20, -13, 40, 28, 3); g.fill()
-  for (const sd of [-1, 1]) {
-    g.fillStyle = '#fffbeb'; g.beginPath()
-    g.moveTo(0, -11); g.quadraticCurveTo(sd * 9, -13, sd * 18, -11); g.lineTo(sd * 18, 12); g.quadraticCurveTo(sd * 9, 10, 0, 12); g.closePath(); g.fill()
-  }
-  const fold = g.createLinearGradient(-5, 0, 5, 0)
-  fold.addColorStop(0, 'rgba(120,90,50,0)'); fold.addColorStop(0.5, 'rgba(120,90,50,0.35)'); fold.addColorStop(1, 'rgba(120,90,50,0)')
-  g.fillStyle = fold; g.fillRect(-5, -11, 10, 23)
-  g.strokeStyle = 'rgba(100,116,139,0.55)'; g.lineWidth = 1
-  for (let k = 0; k < 5; k++) {
-    const ly = -6 + k * 4
-    g.beginPath(); g.moveTo(-15, ly); g.lineTo(-4 - (k % 2) * 3, ly); g.stroke()
-    if (k < 4) { g.beginPath(); g.moveTo(4, ly); g.lineTo(15 - ((k + 1) % 2) * 4, ly); g.stroke() }
-  }
-  g.fillStyle = '#dc2626'; g.beginPath(); g.moveTo(1, -12); g.lineTo(4, -12); g.lineTo(4, 17); g.lineTo(2.5, 15); g.lineTo(1, 17); g.closePath(); g.fill()
-  g.restore()
-  // bolígrafo
-  g.save(); g.translate(-16, -20); g.rotate(0.5)
-  g.fillStyle = '#0ea5e9'; g.beginPath(); g.roundRect(-8, -1.5, 14, 3, 1.5); g.fill()
-  g.fillStyle = '#e2e8f0'; g.beginPath(); g.moveTo(6, -1.5); g.lineTo(10, 0); g.lineTo(6, 1.5); g.closePath(); g.fill()
-  g.restore()
-  // taza con vapor
-  g.fillStyle = '#e2e8f0'; g.beginPath(); g.arc(15, 22, 6, 0, Math.PI * 2); g.fill()
-  g.strokeStyle = '#e2e8f0'; g.lineWidth = 2; g.beginPath(); g.arc(15, 22, 8.5, Math.PI - 0.6, Math.PI + 0.6); g.stroke()
-  g.fillStyle = '#6b3f1d'; g.beginPath(); g.arc(15, 22, 4.2, 0, Math.PI * 2); g.fill()
-  for (let k = 0; k < 2; k++) {
-    const f = (t * 0.5 + k / 2) % 1
-    g.fillStyle = `rgba(241,245,249,${0.35 * (1 - f)})`
-    g.beginPath(); g.arc(15 + Math.sin(f * 5 + k * 2) * 3, 22 - f * 16, 2.5 + f * 3, 0, Math.PI * 2); g.fill()
-  }
-  // flexo: base, brazo articulado y pantalla que apunta al cuaderno
-  g.fillStyle = 'rgba(15,23,42,0.35)'; g.beginPath(); g.arc(19, -21, 6.5, 0, Math.PI * 2); g.fill()
-  g.fillStyle = '#334155'; g.beginPath(); g.arc(18, -22, 6, 0, Math.PI * 2); g.fill()
-  g.strokeStyle = '#475569'; g.lineWidth = 3; g.lineCap = 'round'
-  g.beginPath(); g.moveTo(18, -22); g.lineTo(19, -12); g.lineTo(12, -11); g.stroke()
-  g.fillStyle = '#64748b'; g.beginPath(); g.arc(19, -12, 2, 0, Math.PI * 2); g.fill()
-  g.save(); g.translate(12, -11); g.rotate(2.5)
-  g.fillStyle = '#0f766e'; g.beginPath(); g.moveTo(-3, -5); g.lineTo(5, -8); g.lineTo(5, 8); g.lineTo(-3, 5); g.closePath(); g.fill()
-  g.fillStyle = '#fef9c3'; g.shadowColor = '#fde047'; g.shadowBlur = 10; g.fillRect(4, -7, 2, 14); g.shadowBlur = 0
-  g.restore()
-  // aviso de novedades
+  // aviso de novedades: «!» delante del tablero, hacia la sala
   if (fresh) {
-    const bob = Math.sin(t * 4) * 3
+    const bob = Math.sin(t * 4) * 3, bx = x + 26, by = y + bob
+    g.save()
     g.fillStyle = '#fbbf24'; g.strokeStyle = '#78350f'; g.lineWidth = 2
-    g.beginPath(); g.arc(0, -h / 2 - 20 + bob, 11, 0, Math.PI * 2); g.fill(); g.stroke()
-    g.fillStyle = '#78350f'; g.font = '700 16px "Chakra Petch", system-ui'; g.textAlign = 'center'
-    g.fillText('!', 0, -h / 2 - 14 + bob)
+    g.beginPath(); g.arc(bx, by, 10, 0, Math.PI * 2); g.fill(); g.stroke()
+    g.fillStyle = '#78350f'; g.font = '700 15px "Chakra Petch", system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'
+    g.fillText('!', bx, by + 1)
+    g.restore()
   }
-  g.restore()
 }
 
 // Candado (sobre las puertas cerradas y en las salas bloqueadas)
